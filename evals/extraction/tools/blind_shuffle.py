@@ -49,7 +49,7 @@ def render_case(position: int, d: dict) -> str:
         "**Frozen context:**",
         "",
         f"- reference_time: {ctx.get('reference_time')}",
-        f"- job: {ctx.get('job', {}).get('name')}",
+        f"- job: {(ctx.get('job') or {}).get('name')}",
         f"- people: {json.dumps(ctx.get('people', []), ensure_ascii=False)}",
         f"- suppliers: {json.dumps(ctx.get('suppliers', []), ensure_ascii=False)}",
         f"- locations: {json.dumps(ctx.get('locations', []), ensure_ascii=False)}",

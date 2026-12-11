@@ -669,6 +669,23 @@ def test_blind_shuffle_refuses_incomplete_first_pass(tmp_path):
     assert not mapping.exists()
 
 
+def test_blind_shuffle_takes_a_case_whose_job_is_null(tmp_path):
+    """v0.2 lets an unassigned case leave its Job out or set it to null."""
+    row = v2_case("R-0001", gold=LABELLED, job_state="unassigned")
+    row["context"]["job"] = None
+    dataset = write_jsonl(tmp_path / "dataset.heldout.jsonl", [row])
+    worksheet = tmp_path / "relabel" / "worksheet.md"
+
+    proc = run(
+        SHUFFLE, str(dataset),
+        "--seed", "1",
+        "--worksheet", str(worksheet),
+        "--mapping", str(tmp_path / "relabel" / "mapping.json"),
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "- job: None" in worksheet.read_text(encoding="utf-8")
+
+
 def test_label_diff_refuses_null_gold(tmp_path):
     first = write_jsonl(
         tmp_path / "first.jsonl",

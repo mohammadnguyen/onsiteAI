@@ -104,6 +104,10 @@ Rules:
    chooses to generalise one.
 4. Founder-maintained, append-only in the private workspace:
    `ambiguity-log.md`.
+5. Model runs: `tools/baseline_runner.py` (contract: `../runner-spec.md`).
+   `smoke` uses made-up cases; `development` and `baseline` send real
+   utterances to a model provider, so they start only when a person
+   confirms at the keyboard — never from a script or by an AI tool.
 
 ## Current repository state (2026-08-14)
 
