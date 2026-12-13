@@ -108,6 +108,15 @@ Rules:
    `smoke` uses made-up cases; `development` and `baseline` send real
    utterances to a model provider, so they start only when a person
    confirms at the keyboard — never from a script or by an AI tool.
+6. Labelling: `tools/label_page.py` opens a page on 127.0.0.1 where the
+   founder types in real notes and labels them. It writes only the
+   private held-out set (`dataset.heldout.jsonl`, its manifest, and a
+   `.bak` of the file as it was before the latest save). It starts a set
+   only after the founder confirms the four provenance facts, refuses
+   legacy files and anything the validator or the baseline runner would
+   reject, proposes no labels, and prints only case ids and counts. The
+   founder starts it; an AI tool does not open it on real notes. The
+   blind relabel pass is not part of it yet.
 
 ## Current repository state (2026-08-14)
 
