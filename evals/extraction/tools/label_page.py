@@ -79,6 +79,7 @@ ATTR_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 CASE_NUMBER = re.compile(r"R-(\d+)")
 CASE_PATH = re.compile(r"/api/cases/([A-Za-z0-9._-]{1,64})")
 MAX_BODY = 1_000_000
+DRAIN_LIMIT = 16_000_000  # how much of a refused, oversized body is read and dropped
 
 # What the founder confirms before a held-out set starts. Only all four
 # true gives the manifest the full Baseline eligibility quintuple.
@@ -522,8 +523,15 @@ class Handler(BaseHTTPRequestHandler):
         if size < 0:
             raise Refused(400, "Bad Content-Length.")
         if size > MAX_BODY:
-            if size <= 4 * MAX_BODY:
-                self.rfile.read(size)
+            # Read and drop the body first: closing with unread bytes resets
+            # the connection, and the page would see a network error instead
+            # of this answer.
+            left = min(size, DRAIN_LIMIT)
+            while left > 0:
+                chunk = self.rfile.read(min(left, 65536))
+                if not chunk:
+                    break
+                left -= len(chunk)
             raise Refused(413, "Too much at once.")
         return self.rfile.read(size)
 
