@@ -2,8 +2,8 @@
 """Model providers for the baseline runner: one thin adapter each.
 
 The runner (baseline_runner.py) knows nothing about any vendor. An adapter
-turns ``call_model(system, user)`` into one request and answers in the
-neutral terms below. Adding a provider means a class here and a line in
+turns ``call_model(system, user, answer_schema)`` into one request and answers
+in the neutral terms below. Adding a provider means a class here and a line in
 PROVIDERS; the runner does not change (runner-spec.md, provider neutrality).
 
 Keys and sign-ins are the provider SDK's business: nothing here reads,
@@ -48,7 +48,13 @@ class Provider(Protocol):
     price: tuple[float, float] | None
     price_basis: str | None
 
-    def call_model(self, system: str, user: str) -> Reply: ...
+    def call_model(
+        self, system: str, user: str, answer_schema: dict | None = None
+    ) -> Reply:
+        """Given a JSON Schema, the provider must hold the answer to it. An
+        adapter that cannot do that raises ProviderRejected: it never drops
+        the schema and asks anyway."""
+        ...
 
 
 class OfflineProvider:
@@ -66,8 +72,10 @@ class OfflineProvider:
     def __init__(self, model: str):
         del model
 
-    def call_model(self, system: str, user: str) -> Reply:
-        del system, user
+    def call_model(
+        self, system: str, user: str, answer_schema: dict | None = None
+    ) -> Reply:
+        del system, user, answer_schema  # the one answer fits any facts schema
         return Reply(
             text='{"facts":[]}',
             model_version="offline",
@@ -126,13 +134,20 @@ class AnthropicProvider:
         except Exception as exc:
             raise ProviderRejected(type(exc).__name__) from None
 
-    def call_model(self, system: str, user: str) -> Reply:
+    def call_model(
+        self, system: str, user: str, answer_schema: dict | None = None
+    ) -> Reply:
+        extra = {}
+        if answer_schema is not None:
+            answer_format = {"type": "json_schema", "schema": answer_schema}
+            extra["output_config"] = {"format": answer_format}
         try:
             message = self._client.messages.create(
                 model=self._model,
                 max_tokens=self.settings["max_tokens"],
                 system=system,
                 messages=[{"role": "user", "content": user}],
+                **extra,
             )
         except self._sdk.APIConnectionError as exc:
             raise CallFailed(type(exc).__name__) from None
