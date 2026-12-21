@@ -117,6 +117,18 @@ Rules:
    reject, proposes no labels, and prints only case ids and counts. The
    founder starts it; an AI tool does not open it on real notes. The
    blind relabel pass is not part of it yet.
+   The founder can also bring in notes they typed into their own
+   spreadsheet (.xlsx; `tools/sheet_import.py`, `tools/xlsx_read.py`,
+   standard library only). Only a sheet no AI tool has seen qualifies, and
+   the page asks the founder to confirm that before anything comes in. The
+   rows wait, unlabelled, in a private list (`heldout-inbox.jsonl`, next
+   to the held-out set); each one reaches the held-out set only when the
+   founder opens it, swaps real names, amounts and addresses, labels it and
+   saves it like any other note. Besides copying the columns the founder
+   picks, the page only guesses the language from the characters and reads
+   a time where the sheet makes it plain, both shown for the founder to
+   check; labels always start empty. Importing the same sheet again brings
+   in only new rows.
 
 ## Current repository state (2026-08-14)
 

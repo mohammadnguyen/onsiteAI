@@ -49,6 +49,11 @@ const HELP = [
     "2. 当时的情况：什么时候写的、哪个工地、当时你知道的人和供应商（可不填）。",
     "3. 标注：这条里有哪些该记下来的事，一件事一条。一件都没有也行，直接勾“这条标完了”。",
   ]],
+  ["从表格导入", [
+    "自己打进 Excel 的记录，点左边“从表格导入”，选哪一列是原话、时间、工地，一次导入。只能导入没经过 AI 的。",
+    "导入的每一行先在左边“表格里的记录”里等着。一条条点开，跟上面一样改好、标好、保存，才算放进来。",
+    "不想要的点“不要这条”。以后表里加了新行，再导入一次，只会进来新的。",
+  ]],
   ["三种类型", TYPES.map(([, label, hint]) => `${label}：${hint}`)],
   ["细节和依据", [
     "每个细节（谁、什么时候、在哪……）都要选依据：",
@@ -162,6 +167,7 @@ function emptyForm() {
     jobMode: "confirmed", jobName: "",
     people: [], suppliers: "", locations: "", notes: "",
     facts: [], mustNot: "", done: false,
+    sheetId: null, sheetRow: null, sheetTimeText: "", // a waiting spreadsheet row (sheet.js)
   };
 }
 
@@ -244,7 +250,7 @@ function toPayload(f) {
   context.suppliers = lines(f.suppliers);
   context.locations = lines(f.locations);
   context.notes = f.notes.trim();
-  return {
+  const payload = {
     utterance: f.utterance,
     lang: f.lang,
     context,
@@ -255,6 +261,8 @@ function toPayload(f) {
       routing_case: f.jobMode === "multi" ? "multi_job" : null,
     },
   };
+  if (f.sheetId) payload.from_sheet = f.sheetId;
+  return payload;
 }
 
 function factPayload(fact) {
@@ -338,15 +346,24 @@ function confirmLeave() {
   return !dirty || window.confirm("这条改了还没保存。要放弃这些修改吗？");
 }
 
+// id: a case id, "new", "import", or a waiting spreadsheet row ("sheet:S-0001").
 function open(id) {
   if (id === selected || !confirmLeave()) return;
   selected = id;
-  const found = id === "new" ? null : findCase(id);
-  form = found ? toForm(found.record) : emptyForm();
+  form = formFor(id);
   dirty = false;
   notice = null;
   render();
   window.scrollTo(0, 0);
+}
+
+function formFor(id) {
+  if (id === "import") return null;
+  if (id === "new") return emptyForm();
+  const item = sheetItem(id);
+  if (item) return sheetForm(item);
+  const found = findCase(id);
+  return found ? toForm(found.record) : emptyForm();
 }
 
 async function load() {
@@ -394,11 +411,16 @@ async function save() {
     render();
     return;
   }
+  const fromSheet = Boolean(form.sheetId);
+  const warnings = result.data.warnings || [];
   state = result.data;
   selected = result.data.saved;
   form = toForm(findCase(selected).record);
   dirty = false;
-  notice = { kind: "ok", lines: [`已保存 ${selected}。`] };
+  notice = {
+    kind: warnings.length ? "error" : "ok",
+    lines: [`已保存 ${selected}${fromSheet ? "，这一行已经放进来了" : ""}。`, ...warnings],
+  };
   render();
 }
 
@@ -520,22 +542,29 @@ function listView() {
   });
   return h("aside", { class: "list" },
     h("button", { type: "button", class: "primary wide", onclick: () => open("new") }, "＋ 加一条记录"),
+    h("button", { type: "button", class: "wide gap", onclick: openImport }, "从表格导入"),
     selected === "new" ? h("p", { class: "new-hint" }, "正在右边填新的一条。") : null,
+    sheetListView(),
     items.length ? h("ul", {}, items) : h("p", { class: "empty" }, "还没有记录。点上面的按钮加第一条。"));
 }
 
 function editorView() {
+  if (selected === "import") return importView();
   if (!form) {
     return h("section", { class: "editor placeholder" },
       noticeView(),
       h("p", {}, "左边选一条记录，或者点“加一条记录”。"));
   }
   const saved = form.id ? findCase(form.id) : null;
+  const title = form.id ? `记录 ${form.id}` : form.sheetId ? `表格第 ${form.sheetRow} 行` : "新的一条记录";
   return h("section", { class: "editor" },
     h("div", { class: "editor-head" },
-      h("h2", {}, form.id ? `记录 ${form.id}` : "新的一条记录"),
+      h("h2", {}, title),
       form.collectedAt ? h("span", { class: "muted" }, `放进来的日期 ${form.collectedAt}`) : null,
       h("span", { id: "dirty-mark", class: "dirty" }, dirty ? "有修改，还没保存" : "")),
+    form.sheetId
+      ? h("p", { class: "hint" }, "从表格导入的，还没放进来。真名、金额、地址换掉，看看时间和工地，标好以后点“保存”，它就放进来了。")
+      : null,
     saved && saved.errors.length
       ? h("div", { class: "notice error" },
         h("p", {}, "文件里这条现在有问题，改好再保存："),
@@ -575,6 +604,9 @@ function contextSection() {
           },
         }),
         h("span", { id: "zone", class: "muted" }, zoneText(offset)))),
+    form.sheetTimeText
+      ? h("p", { class: "hint" }, `表里写的是“${form.sheetTimeText}”，程序没认出来。在上面填这条是什么时候写的。`)
+      : null,
     h("div", { class: "job" },
       h("span", { class: "label" }, "工地"),
       radio("confirmed", "App 里选了工地"),
@@ -674,11 +706,16 @@ function attrView(fact, attr, j) {
 }
 
 function actionsView() {
+  let second = h("button", { type: "button", onclick: dropNew }, "不加了");
+  if (form.id) second = h("button", { type: "button", class: "danger", onclick: remove }, "删除这条");
+  else if (form.sheetId) second = h("button", { type: "button", onclick: () => setAside(form.sheetId) }, "不要这条");
+  const next = nextSheetItem();
   return h("div", { class: "actions" },
     h("button", { type: "button", class: "primary", onclick: save }, "保存"),
-    form.id
-      ? h("button", { type: "button", class: "danger", onclick: remove }, "删除这条")
-      : h("button", { type: "button", onclick: dropNew }, "不加了"));
+    second,
+    next
+      ? h("button", { type: "button", onclick: () => open(sheetKey(next.id)) }, `下一条表格记录（第 ${next.row} 行）`)
+      : null);
 }
 
 function noticeView() {

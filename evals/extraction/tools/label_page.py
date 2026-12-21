@@ -9,6 +9,14 @@ reads and writes only the held-out set in the private workspace:
   <private root>/dataset.heldout.manifest.json   written once, at the start
   <private root>/dataset.heldout.jsonl.bak       the file as it was before
                                                  the latest save
+  <private root>/heldout-inbox.jsonl             rows brought in from the
+                                                 founder's own spreadsheet,
+                                                 waiting to be checked
+
+The founder can bring in notes they typed into a spreadsheet (.xlsx) instead
+of copying them over one by one (sheet_import.py, xlsx_read.py). The rows
+wait in the inbox file; a row reaches the held-out set only when the founder
+opens it, checks it, labels it and saves it like any other note.
 
 Nothing leaves the computer. The page is served on 127.0.0.1 only, loads
 nothing from elsewhere, and answers data requests only when they carry the
@@ -28,6 +36,8 @@ Exit codes: 0 = stopped, 2 = usage or policy problem.
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import hmac
 import json
 import os
@@ -45,8 +55,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import sheet_import  # noqa: E402
 from label_diff import fact_key  # noqa: E402
 from path_policy import guard_private_paths  # noqa: E402
+from xlsx_read import SheetError, cell_text, read_xlsx  # noqa: E402
 from validate_dataset import (  # noqa: E402
     BASELINE_ELIGIBILITY,
     MINIMUM_REAL_CASES,
@@ -64,6 +76,7 @@ STATIC = Path(__file__).resolve().parent / "label_page_static"
 PAGES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/page.js": ("page.js", "text/javascript; charset=utf-8"),
+    "/sheet.js": ("sheet.js", "text/javascript; charset=utf-8"),
     "/page.css": ("page.css", "text/css; charset=utf-8"),
 }
 TOKEN_SLOT = b"__LABEL_TOKEN__"
@@ -80,6 +93,17 @@ CASE_NUMBER = re.compile(r"R-(\d+)")
 CASE_PATH = re.compile(r"/api/cases/([A-Za-z0-9._-]{1,64})")
 MAX_BODY = 1_000_000
 DRAIN_LIMIT = 16_000_000  # how much of a refused, oversized body is read and dropped
+
+# Bringing in the founder's spreadsheet (sheet_import.py).
+INBOX = "heldout-inbox.jsonl"
+SHEET_UPLOADS = ("/api/sheet/read", "/api/sheet/import")  # requests that carry the file
+SHEET_ITEM_PATH = re.compile(r"/api/sheet/items/(S-\d{1,6})")
+MAX_SHEET_FILE = 8_000_000  # bytes of the spreadsheet itself
+MAX_SHEET_BODY = 11_000_000  # the file in base64, and the choices sent with it
+SHEET_ROWS_SHOWN = 8  # rows of each sheet shown while the columns are chosen
+SHEET_TOO_BIG = (
+    "表格文件太大（超过 8 MB）。把里面的图片删掉，或者只留文字另存一份，再试。"
+)
 
 # What the founder confirms before a held-out set starts. Only all four
 # true gives the manifest the full Baseline eligibility quintuple.
@@ -225,6 +249,20 @@ def progress(counts: dict) -> str:
     )
 
 
+def sheet_view(sheet) -> dict:
+    """One sheet of a spreadsheet as the page shows it while columns are chosen."""
+    return {
+        "name": sheet.name,
+        "hidden": sheet.hidden,
+        "rows": len(sheet.rows),
+        "width": sheet.width,
+        "first": [
+            [number, [cell_text(cell) for cell in cells]]
+            for number, cells in sheet.rows[:SHEET_ROWS_SHOWN]
+        ],
+    }
+
+
 def tidy_context(context: dict) -> dict:
     tidy = {key: context[key] for key in CONTEXT_KEYS if key in context}
     if tidy.get("job_state") == "unassigned" and tidy.get("job") is None:
@@ -269,11 +307,13 @@ class Corpus:
         self.path = known_files(priv)[CLASS]
         self.manifest_path = manifest_path_for(self.path)
         self.backup_path = self.path.with_name(self.path.name + ".bak")
+        self.inbox_path = self.path.with_name(INBOX)
         guard_private_paths(
             {
                 "dataset": self.path,
                 "manifest": self.manifest_path,
                 "backup": self.backup_path,
+                "inbox": self.inbox_path,
             }
         )
         self.today = today
@@ -281,6 +321,10 @@ class Corpus:
         self.records: list[dict] = []
         self.stamp: tuple[int, int] | None = None
         self.load()
+        try:
+            self.inbox = sheet_import.Inbox(self.inbox_path)
+        except sheet_import.Problem as exc:
+            raise Stop(exc.messages[0]) from None
 
     def load(self) -> None:
         has_data, has_manifest = self.path.exists(), self.manifest_path.exists()
@@ -344,7 +388,18 @@ class Corpus:
             "reasons": [] if eligible else reasons,
             "summary": summary(self.records),
             "cases": [{"record": r, "errors": problems(r)} for r in self.records],
+            "sheet": {"waiting": self.inbox.waiting(), "counts": self.inbox.counts()},
         }
+
+    def known_texts(self) -> set[str]:
+        """Note texts already here or brought in before, spaces aside: a
+        spreadsheet row with one of them is not brought in again."""
+        texts = {
+            sheet_import.text_key(record["utterance"])
+            for record in self.records
+            if isinstance(record.get("utterance"), str)
+        }
+        return texts | self.inbox.keys()
 
     def start(self, answers: object) -> None:
         if self.manifest is not None or self.path.exists() or self.manifest_path.exists():
@@ -487,12 +542,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_request(self, method: str) -> None:
         try:
+            path = self.path.split("?", 1)[0]
             # Read the body first, whatever happens next: an answer sent over
             # an unread body can be lost to a reset connection.
-            self.body = self.read_body()
+            if path in SHEET_UPLOADS:
+                self.body = self.read_body(MAX_SHEET_BODY, SHEET_TOO_BIG)
+            else:
+                self.body = self.read_body(MAX_BODY, "Too much at once.")
             if self.headers.get("Host") not in self.server.hosts:
                 raise Refused(403, "This page answers only on 127.0.0.1.")
-            path = self.path.split("?", 1)[0]
             if method == "GET" and path in PAGES:
                 self.send_page(path)
                 return
@@ -500,7 +558,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refused(404, "Not found.")
             self.check_caller(method)
             self.send_json(200, self.api(method, path))
-        except Refused as exc:
+        except (Refused, sheet_import.Problem) as exc:
             self.send_json(exc.status, {"errors": exc.messages})
         except Exception as exc:  # the console names the kind, never the content
             say(f"Error: {type(exc).__name__}")
@@ -512,7 +570,7 @@ class Handler(BaseHTTPRequestHandler):
                 ]},
             )
 
-    def read_body(self) -> bytes:
+    def read_body(self, limit: int, too_big: str) -> bytes:
         raw = self.headers.get("Content-Length")
         if raw is None:
             return b""
@@ -522,7 +580,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(400, "Bad Content-Length.") from None
         if size < 0:
             raise Refused(400, "Bad Content-Length.")
-        if size > MAX_BODY:
+        if size > limit:
             # Read and drop the body first: closing with unread bytes resets
             # the connection, and the page would see a network error instead
             # of this answer.
@@ -532,7 +590,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not chunk:
                     break
                 left -= len(chunk)
-            raise Refused(413, "Too much at once.")
+            raise Refused(413, too_big)
         return self.rfile.read(size)
 
     def read_json(self) -> object:
@@ -562,23 +620,105 @@ class Handler(BaseHTTPRequestHandler):
             return corpus.state()
         match = CASE_PATH.fullmatch(path)
         if (method, path) == ("POST", "/api/cases") or (match and method == "PUT"):
-            case_id = match.group(1) if match else None
-            try:
-                saved = corpus.save(case_id, self.read_json())
-            except Refused as exc:
-                if exc.status == 400:
-                    say(
-                        f"{case_id or 'New note'} not saved: "
-                        f"{len(exc.messages)} problem(s), listed on the page"
-                    )
-                raise
-            say(f"Saved {saved} | {progress(summary(corpus.records))}")
-            return {"saved": saved, **corpus.state()}
+            return self.save_note(match.group(1) if match else None)
         if match and method == "DELETE":
             corpus.delete(match.group(1))
             say(f"Deleted {match.group(1)} | {progress(summary(corpus.records))}")
             return corpus.state()
+        if path.startswith("/api/sheet/"):
+            corpus.require_started()
+            return self.sheet_api(method, path)
         raise Refused(404, "Not found.")
+
+    def save_note(self, case_id: str | None) -> dict:
+        """Save a note. A new note can come from a waiting spreadsheet row
+        ("from_sheet"): the row is marked done only once the note is saved."""
+        corpus = self.server.corpus
+        payload = self.read_json()
+        sheet_id = None
+        if isinstance(payload, dict) and "from_sheet" in payload:
+            payload = dict(payload)
+            sheet_id = payload.pop("from_sheet")
+            if case_id is not None or not isinstance(sheet_id, str):
+                raise Refused(400, "The page sent something that is not a note.")
+            corpus.inbox.find(sheet_id)
+        try:
+            saved = corpus.save(case_id, payload)
+        except Refused as exc:
+            if exc.status == 400:
+                say(
+                    f"{case_id or 'New note'} not saved: "
+                    f"{len(exc.messages)} problem(s), listed on the page"
+                )
+            raise
+        warnings: list[str] = []
+        if sheet_id is not None:
+            try:
+                corpus.inbox.settle(sheet_id, "saved", saved)
+            except sheet_import.Problem as exc:
+                say(f"Saved {saved}, but {sheet_id} could not be marked as done")
+                warnings.append(
+                    f"{saved} 已经保存了，但表格里的这一条没能标成已处理："
+                    f"{exc.messages[0]} 刷新页面，在“表格里的记录”里点这一条，"
+                    "再点“不要这条”。"
+                )
+        origin = f" from {sheet_id}" if sheet_id else ""
+        say(f"Saved {saved}{origin} | {progress(summary(corpus.records))}")
+        return {"saved": saved, "warnings": warnings, **corpus.state()}
+
+    def sheet_api(self, method: str, path: str) -> dict:
+        corpus = self.server.corpus
+        if (method, path) == ("POST", "/api/sheet/read"):
+            _, sheets = self.read_sheet()
+            rows = sum(len(sheet.rows) for sheet in sheets)
+            say(f"Read a spreadsheet: {len(sheets)} sheet(s), {rows} row(s)")
+            return {"sheets": [sheet_view(sheet) for sheet in sheets]}
+        if (method, path) == ("POST", "/api/sheet/import"):
+            payload, sheets = self.read_sheet()
+            mapping = sheet_import.mapping_from(payload, sheets)
+            planned = sheet_import.plan(
+                sheets[mapping.sheet], mapping, corpus.known_texts(), corpus.today()
+            )
+            if payload.get("dry_run") is not False:
+                return {"report": planned.report()}
+            if payload.get("confirmed") is not True:
+                raise Refused(
+                    400, "先勾上：表里每一条都是当时的原话，是你自己打进表的，没经过 AI。"
+                )
+            added = corpus.inbox.add(planned.items)
+            span = f" as {added[0]}..{added[-1]}" if added else ""
+            say(
+                f"Brought in {len(added)} spreadsheet row(s){span} | "
+                f"rows waiting: {len(corpus.inbox.waiting())}"
+            )
+            return {"report": planned.report(), "added": added, **corpus.state()}
+        item = SHEET_ITEM_PATH.fullmatch(path)
+        if item and method == "DELETE":
+            corpus.inbox.settle(item.group(1), "set_aside")
+            say(f"Set aside {item.group(1)} | rows waiting: {len(corpus.inbox.waiting())}")
+            return corpus.state()
+        if (method, path) == ("POST", "/api/sheet/clear"):
+            cleared = corpus.inbox.clear()
+            say(f"Cleared {cleared} waiting spreadsheet row(s)")
+            return corpus.state()
+        raise Refused(404, "Not found.")
+
+    def read_sheet(self) -> tuple[dict, list]:
+        """The spreadsheet the page sent (base64, inside JSON), read."""
+        payload = self.read_json()
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, str) or not data:
+            raise Refused(400, "没收到表格文件。再选一次。")
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except (binascii.Error, ValueError):
+            raise Refused(400, "表格文件没传完整。再选一次。") from None
+        if len(raw) > MAX_SHEET_FILE:
+            raise Refused(413, SHEET_TOO_BIG)
+        try:
+            return payload, read_xlsx(raw)
+        except SheetError as exc:
+            raise Refused(400, str(exc)) from None
 
     def send_page(self, path: str) -> None:
         name, kind = PAGES[path]
@@ -664,6 +804,9 @@ def main(
         say("Now: no held-out set yet. The page starts one.")
     else:
         say(f"Now: {progress(summary(corpus.records))}")
+        waiting = len(corpus.inbox.waiting())
+        if waiting:
+            say(f"Spreadsheet rows waiting: {waiting}")
     say("Keep this window open while you label. Close it, or press Ctrl+C, to stop.")
     if not args.no_browser:
         open_browser(server.url)

@@ -226,9 +226,9 @@ def test_the_page_carries_its_token_and_loads_nothing_from_elsewhere(page):
     assert "connect-src 'self'" in policy
     assert response.getheader("X-Content-Type-Options") == "nosniff"
     assert response.getheader("Referrer-Policy") == "no-referrer"
-    for path in ("/page.js", "/page.css"):
+    for path in ("/page.js", "/sheet.js", "/page.css"):
         assert page.call("GET", path, token=False)[0] == 200
-    for name in ("index.html", "page.js", "page.css"):
+    for name in ("index.html", "page.js", "sheet.js", "page.css"):
         assert "://" not in (label_page.STATIC / name).read_text(encoding="utf-8")
 
 
