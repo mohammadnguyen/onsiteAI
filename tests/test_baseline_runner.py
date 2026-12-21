@@ -387,6 +387,7 @@ def test_guided_prompt_and_format_are_word_for_word_the_spec(version):
     [
         ("naive-v0", "f9b7271a397df36083a5556a5a23e66fdb6e939536cc459eadedc1bde870273e"),
         ("guided-v1", "c0e666d43de7e20a7351544558dc92769211f09970e40c36dd7de920605903fe"),
+        ("guided-v2", "ee45d37181816d341f172fdbe926b9853dbe447e57066266fcc6e5cc0cb83921"),
     ],
 )
 def test_prompt_with_results_on_record_has_not_changed(version, digest):
