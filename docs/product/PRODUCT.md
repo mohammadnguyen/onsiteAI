@@ -104,11 +104,11 @@ Ack: b8e132b6c1ca
 
 A saved entry that has a Job is on that Job without another tap. The Job page shows the newest five and opens all of them, newest first, page by page. The Jobs list shows the newest one of each active Job, labelled as the latest entry, never as the state of the Job. An entry without text shows what it holds (for example "1 voice note"). The page of an entry names its Job, and its author when somebody else wrote it.
 
-Who: the builder lists every author's entries, any other user only their own, and the screens say so. In v1 the builder is the admin role. The rule for opening a single entry is unchanged. Listing a Job's entries for the whole team stays out until it is decided (Charter §21).
+Who: the builder lists every author's entries, any other user only their own, and the screens say so once the app knows who is reading. In v1 the builder is the admin role. The rule for opening a single entry is unchanged. Listing a Job's entries for the whole team stays out until it is decided (Charter §21).
 
-Linking: an entry saved without a Job can be given one from its own page by its author or the builder; the page says beforehand that only the builder can change it afterwards. A completed Job shows its entries and takes no new ones.
+Linking: an entry saved without a Job can be given one from its own page by its author or the builder. A completed Job shows its entries and takes no new ones.
 
-Moving (proposed, founder to confirm before this section is merged): the builder moves an entry that sits on the wrong Job, with a reason. The server has had this rule since the Site Log was built; what is new is that the page of an entry offers it.
+Moving (proposed, founder to confirm before this section is merged): once an entry has a Job, only the builder moves it to another one, with a reason, and the page says so before a Job is chosen. The server has had this rule since the Site Log was built; what is new is that the page of an entry offers it.
 
 Time: the day shown is the day the entry was recorded, never presented as the day the work happened (DEC-TIME-001). Recorded means that it reached the server: an entry written without signal carries the day it was sent.
 
