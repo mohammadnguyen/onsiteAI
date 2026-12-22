@@ -61,6 +61,7 @@ beforeEach(async () => {
   server.on('GET /jobs', () => [
     job('job-1', 'Smith House'),
     job('job-2', 'Lee Unit'),
+    job('job-3', 'Park Shed'),
     job('job-9', 'Old Shop', 'completed'),
   ]);
 });
@@ -77,6 +78,12 @@ async function type(tree: ReactTestRenderer, text: string): Promise<void> {
   await act(async () => {
     shown(tree, 'entry-job-reason')[0].props.onChangeText(text);
   });
+}
+
+/** The page reads the entry again, as it does when the app comes back. */
+async function readAgain(): Promise<void> {
+  void client.invalidateQueries({ queryKey: EVENT_KEY });
+  await flush();
 }
 
 /** The job as the page names it. */
@@ -102,6 +109,8 @@ describe('what the page says', () => {
     const tree = await render(<EntryPage />);
     expect(jobLine(tree)).toEqual(['Linked to a job']);
     expect(shown(tree, 'entry-job-open')).toHaveLength(0);
+    // This reader has nothing to choose, so there is nothing to explain.
+    expect(shown(tree, 'entry-job-jobs-failed')).toHaveLength(0);
   });
 
   it('names the writer only when it was somebody else, and only when the server said who', async () => {
@@ -162,6 +171,24 @@ describe('who may choose the job', () => {
       'job-picker-row-job-1',
     ]);
   });
+
+  it('nobody while the jobs cannot be read: it says so, and reads them again', async () => {
+    signIn(WORKER);
+    server.on('GET /jobs', () => Promise.reject(noSignal()));
+    server.on(READ, () => entry('e1', { job: null }));
+    const tree = await render(<EntryPage />);
+    expect(shown(tree, 'entry-job-pick')[0].props.disabled).toBe(true);
+    expect(linesIn(tree, 'entry-job-jobs-failed')).toEqual([
+      'Could not load your jobs, so none can be chosen yet.',
+      'Retry',
+    ]);
+
+    server.on('GET /jobs', () => [job('job-1', 'Smith House')]);
+    await press(tree, 'entry-job-jobs-retry');
+    expect(shown(tree, 'entry-job-jobs-failed')).toHaveLength(0);
+    await press(tree, 'entry-job-pick');
+    expect(shown(tree, 'job-picker-row-job-1')).toHaveLength(1);
+  });
 });
 
 describe('putting an entry on a job', () => {
@@ -213,10 +240,12 @@ describe('putting an entry on a job', () => {
     expect(shown(tree, 'entry-job-saving')).toHaveLength(0);
     expect(server.sentTo(ASSIGN)).toHaveLength(1);
   });
+
   it.each([
     ['the answer is lost', noSignal()],
     ['the server fails after saving', httpError(500)],
     ['the server is busy', httpError(429)],
+    ['the session ran out', httpError(401)],
     ['an earlier try had worked', httpError(409)],
   ])('it was saved, but %s: the page finds out and says nothing went wrong', async (_, failure) => {
     const tree = await render(<EntryPage />);
@@ -244,6 +273,45 @@ describe('putting an entry on a job', () => {
 
     server.on(ASSIGN, () => saved('job-2'));
     await choose(tree, 'job-2');
+    expect(jobLine(tree)).toEqual(['Job: Lee Unit']);
+    expect(shown(tree, 'entry-job-message')).toHaveLength(0);
+  });
+
+  it.each([401, 408, 409, 429, 500])(
+    'HTTP %i judges nothing: not confirmed, never "not saved"',
+    async (status) => {
+      const tree = await render(<EntryPage />);
+      server.on(ASSIGN, () => Promise.reject(httpError(status)));
+      await choose(tree, 'job-2');
+      expect(linesIn(tree, 'entry-job-message')).toEqual([
+        'We could not confirm that this was saved. Try again.',
+      ]);
+    },
+  );
+
+  it('not confirmed at first, then a later read shows it had worked: nothing left to say', async () => {
+    const tree = await render(<EntryPage />);
+    server.on(ASSIGN, () => Promise.reject(noSignal()));
+    server.on(READ, () => Promise.reject(noSignal()));
+    await choose(tree, 'job-2');
+    expect(shown(tree, 'entry-job-message')).toHaveLength(1);
+
+    saved('job-2');
+    await readAgain();
+    expect(jobLine(tree)).toEqual(['Job: Lee Unit']);
+    expect(shown(tree, 'entry-job-message')).toHaveLength(0);
+  });
+
+  it('the page knew that it had worked before the change was given up on: nothing to say', async () => {
+    const tree = await render(<EntryPage />);
+    const answer = held<unknown>();
+    server.on(ASSIGN, () => answer.answer);
+    await choose(tree, 'job-2');
+    saved('job-2');
+    await readAgain();
+    server.on(READ, () => Promise.reject(noSignal()));
+    answer.fail(noSignal());
+    await flush();
     expect(jobLine(tree)).toEqual(['Job: Lee Unit']);
     expect(shown(tree, 'entry-job-message')).toHaveLength(0);
   });
@@ -358,11 +426,56 @@ describe('moving an entry to another job', () => {
     expect(shown(tree, 'entry-job-reason')[0].props.value).toBe('Wrong site picked');
 
     server.on(MOVE, () => {
-      server.on(READ, () => entry('e1', { by: OTHER, job: 'job-2' }));
+      const looked = [entry('e1', { by: OTHER, job: 'job-2' })];
+      // The page's own second read never comes: what it shows is what that
+      // one look found out.
+      server.on(READ, () => looked.shift() ?? held().answer);
       throw httpError(409, 'Event is already linked to this job');
     });
     await press(tree, 'entry-job-confirm');
     expect(jobLine(tree)).toEqual(['Job: Lee Unit']);
+    expect(shown(tree, 'entry-job-confirm-box')).toHaveLength(0);
+    expect(shown(tree, 'entry-job-message')).toHaveLength(0);
+  });
+
+  it('without an answer, a later read that shows the move ends the question', async () => {
+    const tree = await render(<EntryPage />);
+    await choose(tree, 'job-2');
+    await type(tree, 'Wrong site picked');
+    server.on(MOVE, () => Promise.reject(noSignal()));
+    await press(tree, 'entry-job-confirm');
+    expect(shown(tree, 'entry-job-confirm-box')).toHaveLength(1);
+    expect(shown(tree, 'entry-job-message')).toHaveLength(1);
+
+    server.on(READ, () => entry('e1', { by: OTHER, job: 'job-2' }));
+    await readAgain();
+    expect(jobLine(tree)).toEqual(['Job: Lee Unit']);
+    expect(shown(tree, 'entry-job-confirm-box')).toHaveLength(0);
+    expect(shown(tree, 'entry-job-message')).toHaveLength(0);
+
+    // Ended, not hidden: it does not come back when the entry moves on.
+    server.on(READ, () => entry('e1', { by: OTHER, job: 'job-3' }));
+    await readAgain();
+    expect(jobLine(tree)).toEqual(['Job: Park Shed']);
+    expect(shown(tree, 'entry-job-confirm-box')).toHaveLength(0);
+    expect(shown(tree, 'entry-job-message')).toHaveLength(0);
+  });
+
+  it('what became of one choice is not said about the next, nor once it was left', async () => {
+    const tree = await render(<EntryPage />);
+    server.on(MOVE, () => Promise.reject(httpError(422, 'Job is completed')));
+    await choose(tree, 'job-2');
+    await type(tree, 'Wrong site picked');
+    await press(tree, 'entry-job-confirm');
+    expect(linesIn(tree, 'entry-job-message')[0]).toMatch(/^Not saved\./);
+
+    await choose(tree, 'job-3');
+    expect(linesIn(tree, 'entry-job-confirm-box')[0]).toBe('Move this entry to Park Shed? Say why.');
+    expect(shown(tree, 'entry-job-message')).toHaveLength(0);
+
+    await press(tree, 'entry-job-confirm');
+    expect(shown(tree, 'entry-job-message')).toHaveLength(1);
+    await press(tree, 'entry-job-cancel');
     expect(shown(tree, 'entry-job-confirm-box')).toHaveLength(0);
     expect(shown(tree, 'entry-job-message')).toHaveLength(0);
   });

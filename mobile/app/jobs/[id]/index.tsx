@@ -93,6 +93,9 @@ export default function JobDetailScreen() {
   const tokenUserId = useAuthStore((st) => st.userId);
   const myId = me.data?.user_id ?? tokenUserId;
   const siteLog = useJobEntries(jobId);
+  // Whether the server gives this user only the entries they wrote. Not
+  // known until it has said who they are.
+  const ownEntriesOnly = me.data ? !isAdmin : undefined;
   // C-09: summary query admin-gated client-side (no guaranteed-403
   // request for contributors); server stays authoritative.
   const summary = useJobBudgetSummary(isAdmin ? jobId : null);
@@ -291,8 +294,9 @@ export default function JobDetailScreen() {
           {tab === 'overview' ? (
             <>
               <JobSiteLogCard
-                rows={siteLog.rows}
+                entries={siteLog}
                 myId={myId}
+                ownOnly={ownEntriesOnly === true}
                 onOpenAll={() => setTab('site_log')}
               />
               {isAdmin ? (
@@ -414,11 +418,7 @@ export default function JobDetailScreen() {
           ) : null}
 
           {tab === 'site_log' ? (
-            <JobSiteLogList
-              entries={siteLog}
-              myId={myId}
-              ownOnly={me.data !== undefined && !isAdmin}
-            />
+            <JobSiteLogList entries={siteLog} myId={myId} ownOnly={ownEntriesOnly} />
           ) : null}
         </ScrollView>
       )}

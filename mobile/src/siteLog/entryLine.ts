@@ -8,7 +8,7 @@
  *
  * Pure: no rendering, no requests.
  */
-import type { AuthoredEntry, SiteLogEventOut } from '../api/siteLog';
+import type { AttachmentOut, AuthoredEntry, SiteLogEventOut } from '../api/siteLog';
 import { proposedTitleFrom } from '../tasks/proposedTitle';
 import { dateToISO, formatDateAU } from '../util/dates';
 import { describeMedia } from './summary';
@@ -18,10 +18,24 @@ type Translate = (key: string, opts?: { count: number }) => string;
 /** The first line that is not blank; without text, what the entry holds. */
 export function entryHeadline(e: SiteLogEventOut, t: Translate): string {
   return (
-    proposedTitleFrom(e.revision.body_text) ||
-    describeMedia(e.attachments, t) ||
-    t('siteLog.list.no_text')
+    proposedTitleFrom(e.revision.body_text) || entryFiles(e, t) || t('siteLog.list.no_text')
   );
+}
+
+const arrived = (a: AttachmentOut) => a.state === 'stored';
+
+/**
+ * The files the entry holds, by kind. Not one that was announced and never
+ * arrived: whoever opens the entry would look for it in vain.
+ */
+export function entryFiles(e: SiteLogEventOut, t: Translate): string | null {
+  return describeMedia(e.attachments.filter(arrived), t);
+}
+
+/** That some of its files have not arrived, in the words "My site log" uses. */
+export function entryIncomplete(e: SiteLogEventOut, t: Translate): string | null {
+  if (e.capture_status === 'complete' || e.attachments.every(arrived)) return null;
+  return t(`siteLog.status.${e.capture_status}`);
 }
 
 /** DD/MM, with the year when it is not this year. */

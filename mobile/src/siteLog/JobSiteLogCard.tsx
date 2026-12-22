@@ -2,10 +2,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
-import type { AuthoredEntry } from '../api/siteLog';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { entryDay, entryHeadline, entryWriter } from './entryLine';
+import type { JobEntries } from './useJobEntries';
 
 const SHOWN = 5;
 
@@ -14,14 +14,20 @@ const SHOWN = 5;
  * (DEC-SITELOG-JOB-001). Nobody puts an entry here: it is on the job because
  * it was saved with it. Without entries - or while they cannot be read -
  * there is no card; the full list behind the tile says which it is.
+ *
+ * These read as "the latest on this job". Where that may not be so - the last
+ * read failed, or this user is given only their own - the card says it.
  */
 export function JobSiteLogCard({
-  rows,
+  entries: { q, rows },
   myId,
+  ownOnly,
   onOpenAll,
 }: {
-  rows: AuthoredEntry[];
+  entries: JobEntries;
   myId: string | null;
+  /** This user is given only the entries they wrote. */
+  ownOnly: boolean;
   onOpenAll: () => void;
 }) {
   const s = useScaledStyles(base);
@@ -38,6 +44,16 @@ export function JobSiteLogCard({
         <Text style={s.title}>{t('siteLog.job.title')}</Text>
         <Text style={s.all}>{t('siteLog.job.view_all')} ›</Text>
       </Pressable>
+      {q.isRefetchError ? (
+        <Text style={[s.note, s.stale]} testID="job-card-stale">
+          {t('siteLog.job.not_refreshed')}
+        </Text>
+      ) : null}
+      {ownOnly ? (
+        <Text style={s.note} testID="job-card-own-only">
+          {t('siteLog.job.own_only')}
+        </Text>
+      ) : null}
       {rows.slice(0, SHOWN).map((e) => (
         <Pressable
           key={e.site_log_event_id}
@@ -79,6 +95,8 @@ const base = StyleSheet.create({
   pressed: { opacity: 0.6 },
   title: { fontSize: 13.5, fontWeight: '700', color: tokens.ink },
   all: { fontSize: 13, fontWeight: '600', color: tokens.primary },
+  note: { paddingBottom: 8, fontSize: 12.5, color: tokens.ink3 },
+  stale: { color: tokens.warnMid },
   row: {
     minHeight: 44,
     flexDirection: 'row',

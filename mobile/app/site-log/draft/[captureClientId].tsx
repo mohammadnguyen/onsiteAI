@@ -80,10 +80,11 @@ export default function ResumeSiteLogDraft() {
     } finally {
       store.endSubmit(draft.capture_client_id);
       setBusy(false);
+      // Whatever came of it - see new.tsx for why.
+      refreshEntryLists(qc);
     }
 
     // Bookkeeping first and unconditionally - see new.tsx for why.
-    if (outcome.kind !== 'error') refreshEntryLists(qc);
     if (outcome.kind === 'complete') {
       await store.removeAndRelease(draft.capture_client_id);
     }

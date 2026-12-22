@@ -59,4 +59,5 @@ async function ask(route: string, sent: Sent): Promise<{ data: unknown }> {
 export const api = {
   get: (url: string, config: { params?: Sent } = {}) => ask(`GET ${url}`, config.params ?? {}),
   post: (url: string, body: Sent = {}) => ask(`POST ${url}`, body),
+  patch: (url: string, body: Sent = {}) => ask(`PATCH ${url}`, body),
 };

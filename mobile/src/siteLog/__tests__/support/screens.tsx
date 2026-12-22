@@ -35,6 +35,9 @@ export function entry(
   o: {
     text?: string | null;
     files?: MediaType[];
+    /** Files that were announced and did not arrive. */
+    lost?: MediaType[];
+    place?: string;
     at?: string;
     by?: Person;
     job?: string | null;
@@ -44,6 +47,14 @@ export function entry(
   const by = o.by ?? WORKER;
   const jobId = o.job === undefined ? 'job-1' : o.job;
   const created = o.at ?? at(22, 12);
+  const file = (type: MediaType, i: number, state: 'stored' | 'failed') => ({
+    attachment_client_id: `${id}-${state}-${i}`,
+    declared_media_type: type,
+    declared_size_bytes: 1,
+    state,
+    evidence_id: state === 'stored' ? `${id}-evidence-${i}` : null,
+    is_inline_text: false,
+  });
   return {
     site_log_event_id: id,
     capture_client_id: `capture-${id}`,
@@ -51,24 +62,20 @@ export function entry(
     author: { user_id: by.user_id, full_name: by.full_name },
     job_id: jobId,
     job_state: jobId === null ? 'unassigned' : 'confirmed',
-    capture_status: 'complete',
+    capture_status: o.lost ? 'partial_failed' : 'complete',
     created_at: created,
     revision: {
       revision_no: 1,
       body_text: o.text === undefined ? `Entry ${id}` : o.text,
-      internal_location: null,
+      internal_location: o.place ?? null,
       occurred_at: null,
       withdrawn: o.withdrawn ?? false,
       created_at: created,
     },
-    attachments: (o.files ?? []).map((type, i) => ({
-      attachment_client_id: `${id}-file-${i}`,
-      declared_media_type: type,
-      declared_size_bytes: 1,
-      state: 'stored',
-      evidence_id: `${id}-evidence-${i}`,
-      is_inline_text: false,
-    })),
+    attachments: [
+      ...(o.files ?? []).map((type, i) => file(type, i, 'stored')),
+      ...(o.lost ?? []).map((type, i) => file(type, i, 'failed')),
+    ],
   };
 }
 
@@ -83,9 +90,17 @@ export function unnamed(e: AuthoredEntry): SiteLogEventOut {
 let client: QueryClient;
 const mounted: ReactTestRenderer[] = [];
 
-/** As the app sets it up: no automatic retries. */
+/**
+ * As the app sets it up: no automatic retries. Nothing is forgotten on a
+ * timer either - one left over would keep the test run open for minutes.
+ */
 export function freshCache(): QueryClient {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { gcTime: Infinity },
+    },
+  });
   return client;
 }
 

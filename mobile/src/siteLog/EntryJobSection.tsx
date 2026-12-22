@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -11,9 +11,15 @@ import { JobPickerSheet } from '../components/JobPickerSheet';
 import { useAuthStore } from '../store/auth';
 import { tokens } from '../ui/tokens';
 import { refreshEntryLists } from './entryLists';
-import { linkJob } from './linkJob';
+import { linkJob, type LinkOutcome } from './linkJob';
 
 const REASON_MAX_CHARS = 500;
+
+/** A change that was not seen to go through, and the job it was for. */
+type NotSaved = {
+  kind: Exclude<LinkOutcome['kind'], 'saved' | 'stale'>;
+  jobId: string;
+};
 
 /**
  * An entry's job and author, on the entry's page (DEC-SITELOG-JOB-001) - the
@@ -41,7 +47,7 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
   const [moveTo, setMoveTo] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [notSaved, setNotSaved] = useState<NotSaved | null>(null);
 
   const jobId = event.job_id;
   const jobName = nameOf(jobId);
@@ -57,12 +63,21 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
     setReason('');
   };
 
+  // The entry is on the job that was asked for, however this page came to
+  // know: the change had worked after all, or somebody else made it. Then
+  // there is nothing left to confirm, and "try again" would be wrong.
+  useEffect(() => {
+    if (jobId === null) return;
+    if (moveTo === jobId) closeMove();
+    if (notSaved?.jobId === jobId) setNotSaved(null);
+  }, [jobId, moveTo, notSaved]);
+
   const save = async (toJob: string, why: string | null) => {
     if (saving) return;
     const startedUnder = useAuthStore.getState().sessionNonce;
     const eventKey = ['site-log', 'event', event.site_log_event_id];
     setSaving(true);
-    setMessage(null);
+    setNotSaved(null);
     try {
       const outcome = await linkJob(event.site_log_event_id, toJob, why, startedUnder);
       if (outcome.kind === 'stale') return;
@@ -87,7 +102,7 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
       // The move stays open unless it is saved: trying again must not mean
       // typing the reason again.
       if (outcome.kind === 'saved') closeMove();
-      else setMessage(t(`siteLog.detail.job_${outcome.kind}`));
+      else setNotSaved({ kind: outcome.kind, jobId: toJob });
     } finally {
       setSaving(false);
     }
@@ -129,6 +144,19 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
           </Pressable>
         ) : null}
       </View>
+      {canPick && jobs.isError && pickDisabled ? (
+        <View style={s.row} testID="entry-job-jobs-failed">
+          <Text style={[s.job, s.note]}>{t('siteLog.detail.jobs_failed')}</Text>
+          <Pressable
+            onPress={() => void jobs.refetch()}
+            accessibilityRole="button"
+            hitSlop={12}
+            testID="entry-job-jobs-retry"
+          >
+            <Text style={s.link}>{t('common.retry')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {canPick && jobId === null ? (
         <Text style={s.note} testID="entry-job-hint">
           {t('siteLog.detail.set_job_hint')}
@@ -167,7 +195,10 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
               </Text>
             </Pressable>
             <Pressable
-              onPress={closeMove}
+              onPress={() => {
+                closeMove();
+                setNotSaved(null);
+              }}
               disabled={saving}
               accessibilityRole="button"
               hitSlop={12}
@@ -178,9 +209,9 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
           </View>
         </View>
       ) : null}
-      {message !== null ? (
+      {notSaved !== null ? (
         <Text style={s.message} testID="entry-job-message">
-          {message}
+          {t(`siteLog.detail.job_${notSaved.kind}`)}
         </Text>
       ) : null}
       <JobPickerSheet
@@ -192,6 +223,8 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
         onSelect={(picked) => {
           setPicking(false);
           if (picked === jobId) return;
+          // What became of an earlier choice says nothing about this one.
+          setNotSaved(null);
           if (jobId === null) void save(picked, null);
           else setMoveTo(picked);
         }}

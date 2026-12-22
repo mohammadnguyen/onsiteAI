@@ -5,8 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { JobEntriesUnsupported } from '../api/siteLog';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
-import { entryDayTime, entryWriter } from './entryLine';
-import { describeMedia } from './summary';
+import { entryDayTime, entryFiles, entryIncomplete, entryWriter } from './entryLine';
 import type { JobEntries } from './useJobEntries';
 
 /**
@@ -31,8 +30,8 @@ export function JobSiteLogList(props: Props) {
 type Props = {
   entries: JobEntries;
   myId: string | null;
-  /** This user is given only the entries they wrote. */
-  ownOnly: boolean;
+  /** This user is given only the entries they wrote; undefined: not known. */
+  ownOnly: boolean | undefined;
 };
 
 function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
@@ -65,6 +64,18 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
     );
   }
 
+  // "None on this job" could be wrong, and somebody who is given only their
+  // own could not tell.
+  const none = ownOnly === undefined ? 'empty_unknown' : ownOnly ? 'empty_own' : 'empty';
+
+  const loadMore = async () => {
+    // After a failed refresh the first part is read again before the next one
+    // is added. Otherwise a list that lacks the newest entries would grow at
+    // its other end and, with that read a success, count as up to date.
+    if (q.isRefetchError && (await q.refetch()).isError) return;
+    await q.fetchNextPage();
+  };
+
   return (
     <>
       {/* The last read failed: what is shown may be missing the newest. */}
@@ -77,9 +88,7 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
 
       {rows.length === 0 ? (
         <View style={s.box} testID="job-entries-empty">
-          <Text style={s.boxText}>
-            {t(ownOnly ? 'siteLog.job.empty_own' : 'siteLog.job.empty')}
-          </Text>
+          <Text style={s.boxText}>{t(`siteLog.job.${none}`)}</Text>
         </View>
       ) : ownOnly ? (
         <Text style={s.note} testID="job-entries-own-only">
@@ -88,14 +97,15 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
       ) : null}
 
       {rows.map((e) => {
-        const media = describeMedia(e.attachments, t);
+        const files = entryFiles(e, t);
         const body = e.revision.body_text?.trim();
         const meta = [
           entryDayTime(e.created_at),
           entryWriter(e, myId, t),
           e.revision.internal_location || null,
-          // The media line is the title when there is no text.
-          body && media ? media : null,
+          // The files are the title when there is no text.
+          body ? files : null,
+          entryIncomplete(e, t),
         ]
           .filter(Boolean)
           .join(' · ');
@@ -108,28 +118,36 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
             testID={`job-entry:${e.site_log_event_id}`}
           >
             <Text style={s.rowText} numberOfLines={2}>
-              {body || media || t('siteLog.list.no_text')}
+              {body || files || t('siteLog.list.no_text')}
             </Text>
             <Text style={s.rowMeta}>{meta}</Text>
           </Pressable>
         );
       })}
 
-      {q.isFetchNextPageError ? (
-        <Text style={s.note} testID="job-entries-more-failed">
-          {t('siteLog.job.more_failed')}
-        </Text>
-      ) : null}
       {q.isFetchingNextPage ? <ActivityIndicator style={s.spinner} /> : null}
       {q.hasNextPage && !q.isFetchingNextPage ? (
-        <Pressable
-          onPress={() => void q.fetchNextPage()}
-          style={s.action}
-          accessibilityRole="button"
-          testID="job-entries-more"
-        >
-          <Text style={s.actionText}>{t('siteLog.job.load_more')}</Text>
-        </Pressable>
+        <>
+          {/* Said here too: the notice on top is out of sight by now. */}
+          {q.isError && !q.isFetching ? (
+            <Text style={s.note} testID="job-entries-more-failed">
+              {t(q.isRefetchError ? 'siteLog.job.not_refreshed' : 'siteLog.job.more_failed')}
+            </Text>
+          ) : null}
+          <Pressable
+            onPress={() => void loadMore()}
+            // Asking for more while the list is being read again would cancel
+            // that read and keep the old first part.
+            disabled={q.isFetching}
+            style={s.action}
+            accessibilityRole="button"
+            testID="job-entries-more"
+          >
+            <Text style={[s.actionText, q.isFetching ? s.dim : null]}>
+              {t('siteLog.job.load_more')}
+            </Text>
+          </Pressable>
+        </>
       ) : null}
     </>
   );

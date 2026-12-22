@@ -553,16 +553,17 @@ export default function NewSiteLogEntry() {
     } finally {
       drafts.endSubmit(captureClientId);
       setBusy(false);
+      // Whatever came of it, and whether or not the user is still here: the
+      // server can hold the entry even when this ended in an error. The
+      // screens that list entries stay mounted behind this one, so without
+      // this they would still show the state from before.
+      refreshEntryLists(qc);
     }
 
     // ---- Bookkeeping: always, whether or not the user is still here ----
-    // The screens that list entries stay mounted behind this one, so
-    // without this they would still show the state from before this capture
-    // existed. And a capture the server confirmed must release its draft
-    // and its files even if the user walked away - otherwise it keeps a
-    // slot against the per-account limit and keeps files nothing will ever
-    // send.
-    if (outcome.kind !== 'error') refreshEntryLists(qc);
+    // A capture the server confirmed must release its draft and its files
+    // even if the user walked away - otherwise it keeps a slot against the
+    // per-account limit and keeps files nothing will ever send.
     if (outcome.kind === 'complete') {
       await drafts.removeAndRelease(captureClientId);
     }

@@ -1,5 +1,5 @@
 /** One entry in a line: its words, its day, its writer (DEC-SITELOG-JOB-001). */
-import { entryDay, entryDayTime, entryHeadline, entryWriter } from '../entryLine';
+import { entryDay, entryDayTime, entryHeadline, entryIncomplete, entryWriter } from '../entryLine';
 import { OTHER, WORKER, at, entry } from './support/screens';
 
 const t = (key: string, opts?: { count: number }) => (opts ? `${key}=${opts.count}` : key);
@@ -17,6 +17,25 @@ describe('the headline', () => {
 
   it('says so when there is neither', () => {
     expect(entryHeadline(entry('e1', { text: null }), t)).toBe('siteLog.list.no_text');
+  });
+
+  it('counts no file that did not arrive', () => {
+    const some = entry('e1', { text: null, files: ['image'], lost: ['image', 'audio'] });
+    expect(entryHeadline(some, t)).toBe('siteLog.list.count_image=1');
+    const none = entry('e2', { text: null, lost: ['image'] });
+    expect(entryHeadline(none, t)).toBe('siteLog.list.no_text');
+  });
+});
+
+describe('an entry that is not all there', () => {
+  it('says so while a file is missing', () => {
+    expect(entryIncomplete(entry('e1', { lost: ['image'] }), t)).toBe('siteLog.status.partial_failed');
+    expect(entryIncomplete(entry('e2', { files: ['image'] }), t)).toBeNull();
+  });
+
+  it('is not one whose phone only missed the last step: nothing is missing from it', () => {
+    const e = entry('e1', { files: ['image'] });
+    expect(entryIncomplete({ ...e, capture_status: 'pending_upload' }, t)).toBeNull();
   });
 });
 

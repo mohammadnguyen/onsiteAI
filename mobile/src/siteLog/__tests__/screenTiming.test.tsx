@@ -806,3 +806,41 @@ describe('the resume screen, when the user leaves mid-submission', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 });
+
+describe('the lists that show entries are read again, whatever came of the save', () => {
+  // The server may hold the entry in every one of these.
+  const ENDINGS: [string, () => Promise<Outcome>][] = [
+    ['partly saved', async () => ({ kind: 'partial', event: EVENT, failed: ['att-1'], blocked: [] })],
+    ['not confirmed', async () => ({ kind: 'unconfirmed' })],
+    ['an error after it was made', async () => ({ kind: 'error', messageKey: 'siteLog.error.lookup' })],
+    ['the phone could not write down how far it got', () => Promise.reject(new Error('disk full'))],
+  ];
+
+  it.each(ENDINGS)('the capture screen: %s', async (_, ending) => {
+    mockRunSubmit.mockImplementationOnce(ending);
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(React.createElement(NewSiteLogEntry));
+    });
+    typeInto(tree, 'Poured bay 3');
+    press(tree, 'siteLog.new.submit');
+    await flush();
+    await flush();
+    expect(mockRunSubmit).toHaveBeenCalledTimes(1);
+    expectEveryListRefreshed();
+  });
+
+  it.each(ENDINGS)('the resume screen: %s', async (_, ending) => {
+    mockSearchParams = { captureClientId: 'capture-9' };
+    useSiteLogDrafts.setState({ drafts: [draftFor('capture-9')], submitting: [] });
+    mockRunSubmit.mockImplementationOnce(ending);
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(React.createElement(ResumeSiteLogDraft));
+    });
+    press(tree, 'siteLog.draft.resume');
+    await flush();
+    expect(mockRunSubmit).toHaveBeenCalledTimes(1);
+    expectEveryListRefreshed();
+  });
+});

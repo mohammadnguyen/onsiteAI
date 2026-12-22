@@ -208,6 +208,7 @@ export default function JobsScreen() {
                 archived={item.job.status !== 'active'}
                 pressure={isAdmin}
                 latest={latest.byJob.get(item.job.job_id)}
+                latestIsOwn={me.data !== undefined && !isAdmin}
                 onPress={() =>
                   // navigate, not push: expo-router v6 REUSES the top
                   // route when the name matches, so a double-tap can't
@@ -265,6 +266,7 @@ function JobRow({
   archived,
   pressure,
   latest,
+  latestIsOwn,
   onPress,
 }: {
   job: JobPublic;
@@ -275,6 +277,8 @@ function JobRow({
   pressure?: boolean;
   /** The job's newest Site Log entry, if there is one to show. */
   latest?: SiteLogEventOut;
+  /** This user is given only the entries they wrote. */
+  latestIsOwn: boolean;
   onPress: () => void;
 }) {
   const s = useScaledStyles(base);
@@ -370,7 +374,7 @@ function JobRow({
       ) : null}
       {/* Active jobs only: one archived since the entries were read may
           still have one here. */}
-      {latest && !archived ? <JobLatestLine entry={latest} /> : null}
+      {latest && !archived ? <JobLatestLine entry={latest} ownOnly={latestIsOwn} /> : null}
       {/* F4: archived jobs settle to their realised net profit (admin
           only by construction — contributors' summary is null). */}
       {archived && pressure

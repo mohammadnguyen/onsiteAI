@@ -10,13 +10,20 @@ import { entryDay, entryHeadline } from './entryLine';
  * The newest Site Log entry of a job, on its card in the Jobs list
  * (DEC-SITELOG-JOB-001). Called the latest entry and given its day: it says
  * what was last written down, never what state the job is in.
+ *
+ * Anybody but an admin is given only their own entries, so for them it is
+ * THEIR latest: somebody else may have written a newer one.
  */
-export function JobLatestLine({ entry }: { entry: SiteLogEventOut }) {
+export function JobLatestLine({ entry, ownOnly }: { entry: SiteLogEventOut; ownOnly: boolean }) {
   const s = useScaledStyles(base);
   const { t } = useTranslation();
   return (
     <View style={s.box} testID={`job-latest-${entry.job_id}`}>
-      <Text style={s.label}>{t('siteLog.job.latest', { day: entryDay(entry.created_at) })}</Text>
+      <Text style={s.label}>
+        {t(ownOnly ? 'siteLog.job.latest_own' : 'siteLog.job.latest', {
+          day: entryDay(entry.created_at),
+        })}
+      </Text>
       <Text style={s.text} numberOfLines={1}>
         {entryHeadline(entry, t)}
       </Text>
