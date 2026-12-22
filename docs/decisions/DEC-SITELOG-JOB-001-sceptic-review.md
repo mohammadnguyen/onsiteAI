@@ -2,7 +2,7 @@
 
 PRODUCT.md §5 requires a sceptic-review record when a DIRECTION item is promoted into the active slice. This is that record for DEC-SITELOG-JOB-001 (Charter Amendment 12): two reviews verbatim, the reviewer's stated limits, what changed after each, and the founder's decision.
 
-Both reviews looked at larger versions than the one taken: first a list of work per Job to tick off, then a mark set by hand on an entry. What is built is the simpler alternative the second review describes in its Q5. Both used DEC-PROGRESS-001 as a working name; it was never registered and stays free for Progress in the sense of Charter §30.
+Both reviews looked at larger versions than the one taken: first a list of work per Job to tick off, then a mark set by hand on an entry. What is built starts from the simpler alternative the second review describes in its Q5. Both used DEC-PROGRESS-001 as a working name; it was never registered and stays free for Progress in the sense of Charter §30.
 
 File and line references are to the repository at `705538a` (the branch of PR #28), before Amendment 12. "Charter" is `docs/product/forey-charter-v1.0.md`.
 
