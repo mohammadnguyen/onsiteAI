@@ -55,7 +55,7 @@ Verdict: insufficient-evidence
 
 ## Founder decision (2026-12-22)
 
-1. **Order.** Progress comes before further work on the AI suggestions.
+1. **Order.** Progress comes before further work on the AI suggestions. ADR-002 exception 003 records that order; the question itself did not name that document.
 2. **Version.** Asked whether to build the recommended version or a list to tick off, the founder chose the recommended one. The question described: the newest entry under each active Job, the newest five on the Job page and all of them behind it, a Job for an entry saved without one, and that the builder sees everybody's entries while other users see only their own. It also said that this does not pick out which entry is about progress and does not show what is left to do.
 3. **Scope of the yes.** These documents, the code, the test server and a test build of the app. Merging and anything on the real server or the real app are asked separately.
 
@@ -63,4 +63,4 @@ Verdict: insufficient-evidence
 
 - that the value is unproven, with both verdicts `insufficient-evidence`;
 - the way it is judged and the stopping point (PRODUCT.md, section "A Job shows its Site Log entries"). The kill criteria in Q6 of both blocks belong to the versions set aside and are not adopted;
-- moving an entry that sits on the wrong Job, with a reason.
+- moving an entry that sits on the wrong Job, with a reason. It is therefore marked as proposed in PRODUCT.md and left out of the registry entry.
