@@ -15,7 +15,10 @@ import { useTranslation } from 'react-i18next';
 import { useJobs, type JobPublic } from '../../src/api/hooks/useJobs';
 import { useRouter, type Href } from 'expo-router';
 import { useMe } from '../../src/api/hooks/useAuth';
+import type { SiteLogEventOut } from '../../src/api/siteLog';
 import { NewJobModal } from '../../src/components/NewJobModal';
+import { JobLatestLine } from '../../src/siteLog/JobLatestLine';
+import { useLatestPerJob } from '../../src/siteLog/useJobEntries';
 import { formatMoney } from '../../src/util/format';
 import { localizeJobStatus } from '../../src/util/jobStatus';
 import { useScaledStyles } from '../../src/ui/type';
@@ -75,6 +78,9 @@ export default function JobsScreen() {
   const { t } = useTranslation();
   const jobsQuery = useJobs();
   const { data, isLoading, isError } = jobsQuery;
+  // The newest Site Log entry of each job (DEC-SITELOG-JOB-001). Its own
+  // request: the list never waits for it.
+  const latest = useLatestPerJob();
   // X-2: pull-to-refresh (house pattern — explicit "user pulled" flag
   // so background refetches never pin the spinner). B2: the stats
   // cards moved to Home, so this pull only refreshes the jobs list —
@@ -83,6 +89,7 @@ export default function JobsScreen() {
   const onRefresh = () => {
     setUserRefreshing(true);
     void jobsQuery.refetch().finally(() => setUserRefreshing(false));
+    void latest.refetch();
   };
   // O2-B: role drives the merged-dashboard surfaces. VISIBILITY ONLY —
   // the backend strips job money for contributors regardless (jobs
@@ -200,6 +207,7 @@ export default function JobsScreen() {
                 job={item.job}
                 archived={item.job.status !== 'active'}
                 pressure={isAdmin}
+                latest={latest.byJob.get(item.job.job_id)}
                 onPress={() =>
                   // navigate, not push: expo-router v6 REUSES the top
                   // route when the name matches, so a double-tap can't
@@ -256,6 +264,7 @@ function JobRow({
   job,
   archived,
   pressure,
+  latest,
   onPress,
 }: {
   job: JobPublic;
@@ -264,6 +273,8 @@ function JobRow({
    * (ex-Dashboard). Contributor rows never do — and their summary is
    * server-stripped to null anyway. */
   pressure?: boolean;
+  /** The job's newest Site Log entry, if there is one to show. */
+  latest?: SiteLogEventOut;
   onPress: () => void;
 }) {
   const s = useScaledStyles(base);
@@ -357,6 +368,9 @@ function JobRow({
           })}
         </Text>
       ) : null}
+      {/* Active jobs only: one archived since the entries were read may
+          still have one here. */}
+      {latest && !archived ? <JobLatestLine entry={latest} /> : null}
       {/* F4: archived jobs settle to their realised net profit (admin
           only by construction — contributors' summary is null). */}
       {archived && pressure

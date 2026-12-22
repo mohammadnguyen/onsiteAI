@@ -23,6 +23,7 @@ import { api } from '../../src/api/client';
 import { BackLink } from '../../src/siteLog/BackLink';
 import { getEvent, type AttachmentOut } from '../../src/api/siteLog';
 import { EntryPvSection } from '../../src/potentialVariations/EntryPvSection';
+import { EntryJobSection } from '../../src/siteLog/EntryJobSection';
 import { isSameLocalFile } from '../../src/siteLog/localDocument';
 import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useScreenActive } from '../../src/siteLog/useScreenActive';
@@ -161,8 +162,10 @@ async function refreshSession(): Promise<boolean> {
 }
 
 /**
- * Read-only. Opening a saved record grants no right to change it: this screen
- * has no edit affordance, and the backend has no revision writer either.
+ * What was recorded is read-only. Opening a saved record grants no right to
+ * change its text or its files: this screen has no edit affordance for them,
+ * and the backend has no revision writer either. Only which job it is on can
+ * be set or corrected (EntryJobSection), and the server decides by whom.
  *
  * WHAT THIS SCREEN NOW DOES WITH EACH KIND OF EVIDENCE, and why:
  *  - text is the body, shown once. The server keeps a copy of it as an
@@ -645,7 +648,7 @@ export default function SiteLogRecordDetail() {
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={s.body}>
+      <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
         <BackLink fallback="/site-log" />
         <View style={s.headRow}>
           <Text style={s.h1}>{t('siteLog.detail.title')}</Text>
@@ -655,11 +658,7 @@ export default function SiteLogRecordDetail() {
           />
         </View>
         <Text style={s.meta}>{new Date(e.created_at).toLocaleString()}</Text>
-        <Text style={s.meta}>
-          {e.job_state === 'unassigned'
-            ? t('siteLog.detail.unassigned')
-            : t('siteLog.detail.assigned')}
-        </Text>
+        <EntryJobSection event={e} />
 
         {e.revision.body_text ? (
           <Text style={s.text} testID="detail-body">

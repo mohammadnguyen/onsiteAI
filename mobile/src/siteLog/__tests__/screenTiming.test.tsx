@@ -78,6 +78,11 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
 const mockInvalidate = jest.fn();
+/** "My site log", the entries on a job, and the newest one per job. */
+function expectEveryListRefreshed(): void {
+  const keys = mockInvalidate.mock.calls.map(([filter]) => filter.queryKey.join('/'));
+  expect(keys.sort()).toEqual(['site-log/job', 'site-log/latest-per-job', 'site-log/mine']);
+}
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));
 
 jest.mock('../../api/hooks/useAuth', () => ({
@@ -462,7 +467,7 @@ describe('the capture screen, when the user leaves mid-submission', () => {
 
     // Confirmed saved: the draft goes, whether or not anyone is watching.
     expect(useSiteLogDrafts.getState().get(captureId as string)).toBeUndefined();
-    expect(mockInvalidate).toHaveBeenCalled();
+    expectEveryListRefreshed();
     expect(useSiteLogDrafts.getState().submitting).toEqual([]);
   });
 
@@ -758,6 +763,7 @@ describe('the resume screen, when the user leaves mid-submission', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
     // The draft it owned is still released: that is its own record.
     expect(useSiteLogDrafts.getState().get('capture-9')).toBeUndefined();
+    expectEveryListRefreshed();
   });
 
   it('DOES navigate when the user is still on it', async () => {
