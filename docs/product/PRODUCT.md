@@ -100,6 +100,23 @@ Site Log is the slice's core surface: facts captured by text, voice, photo and a
 Source: DEC-SITELOG-001 (Charter §16)
 Ack: b8e132b6c1ca
 
+### A Job shows its Site Log entries
+
+A saved entry that has a Job is on that Job without another tap. The Job page shows the newest five and opens all of them, newest first, page by page. The Jobs list shows the newest one of each active Job, labelled as the latest entry, never as the state of the Job. An entry without text shows what it holds (for example "1 voice note"). The page of an entry names its Job, and its author when somebody else wrote it.
+
+Who: the builder lists every author's entries, any other user only their own. In v1 the builder is the admin role. The rule for opening a single entry is unchanged. Listing a Job's entries for the whole team stays out until it is decided (Charter §21).
+
+Linking: an entry saved without a Job can be given one from its own page by its author or the builder; the page says beforehand that only the builder can change it afterwards. The builder moves an entry to another Job with a reason. A completed Job shows its entries and takes no new ones.
+
+Time: the day shown is the day the entry was recorded, never presented as the day the work happened (DEC-TIME-001).
+
+Out: any mark, tick, stage, count or percentage; the word "progress" on these screens; planned dates, payment, acceptance; writing an entry from the Job page; AI. Nothing new is stored except a Job chosen by a person, so the display can be taken off without losing anything.
+
+Validation (proposed, founder to confirm before it is released to the real app): after three weeks on real running Jobs, at least two dated times the builder found on the phone where a Job was up to instead of asking somebody, and a note of how often the answer was in the entries but too far down. Stopping point: this section; nothing is added to it before that reading. The build goes ahead of ADR-002's baseline step under a scoped exception (`docs/decisions/ADR-002-exception-003-job-site-log.md`).
+
+Source: DEC-SITELOG-JOB-001 (Charter §15, §16, Amendment 12)
+Ack: 77c0c819ff3e
+
 ### Capture-context metadata
 
 Site Log records carry Job, author, location, attachments (with metadata), original content, edit history and audit history where technically appropriate — on top of DEC-TIME-001 timestamps and DEC-EVIDENCE-001 retention. Schema requirement from the first migration that touches these records.

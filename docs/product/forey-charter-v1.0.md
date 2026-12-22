@@ -145,6 +145,11 @@ Applies-To: slice-1
 
 Site Log records preserve capture-context metadata where technically appropriate — Job, author, location, attachments and attachment metadata, original content, edit history and audit history — in addition to the timestamp requirements of DEC-TIME-001 and the evidence retention requirements of DEC-EVIDENCE-001.
 
+### DEC-SITELOG-JOB-001 — A Job shows its Site Log entries [DECIDED]
+Applies-To: slice-1
+
+In Slice 1 a Job shows the Site Log Events linked to it, newest first, and the Jobs list shows the newest one of each active Job, without any further act by the person who captured them. In both places the builder sees every author's entries and any other user sees only their own; showing them to the whole team needs a further decision. Each entry is shown with the day it was recorded, which is never presented as the day the work happened, and on the Job also with its author. The newest entry says only what was last recorded: it is not the state of the Job, a stage, a percentage, an inspection result, acceptance or entitlement to claim payment, and it is not the Progress of §30. An entry saved without a Job may be linked to one later by its author or the builder; an entry that already has a Job is moved only by the builder, with a reason.
+
 ### DEC-LOCATION-001 — Address vs internal location [DECIDED]
 Applies-To: slice-1
 
@@ -620,7 +625,9 @@ Automated authoritative quantity takeoff remains a separate future capability.
 
 ---
 
-# 15. Job as the Core Workspace — DIRECTION (original: DECIDED; Jobs themselves are active Slice-1 foundation)
+# 15. Job as the Core Workspace — DIRECTION (a Job's page and the Jobs list showing its Site Log entries: DECIDED per Amendment 12) (original: DECIDED; Jobs themselves are active Slice-1 foundation)
+
+Registry: DEC-SITELOG-JOB-001
 
 Once a project exists, its Job becomes the shared internal project workspace.
 
@@ -660,7 +667,7 @@ Mobile UX must remain substantially simpler than the underlying data model.
 
 # 16. Site Log — DECIDED (original: CORE CAPABILITY)
 
-Registry: DEC-SITELOG-001
+Registry: DEC-SITELOG-001, DEC-SITELOG-JOB-001
 
 Site Log is not merely a social activity feed.
 
@@ -1995,6 +2002,12 @@ DEC-ONTOLOGY-001's registry text is amended to state explicitly that the closed 
 Founder decision of 2026-11-07, new registry entry **DEC-PV-001**. It promotes one bounded part of §38 into Slice 1: a person flags an existing Site Log Event as a Potential Variation for the builder to check. The flag pins the entry version the person confirmed, is found by Job, and has three review states (To Check, Following Up, Follow-up Ended) with the reason kept when follow-up ends. Only the builder decides. A flag is never client approval, a price, entitlement to charge or authority to start work, and Task status never changes it. The rest of §38's lifecycle (Scope Review onwards) remains DIRECTION, and AI-proposed Potential Variations stay with the paused extraction line.
 
 Evidence position, stated plainly: the sceptic review returned `insufficient-evidence` (no documented case behind the variation-loss claim). The founder accepted that commercial value is unverified and chose to build a minimum test version. DEC-GATE-H3-001 is unchanged and remains the test of real usefulness; simulated cases used for design and testing are not H3 evidence; no automatic removal date is attached. Record: `docs/decisions/DEC-PV-001-sceptic-review.md`. The build goes ahead of ADR-002's baseline step under a separate exception limited to this package: `docs/decisions/ADR-002-exception-001-manual-potential-variation.md`. The amended §38 heading and the new registry entry are acknowledged in PRODUCT.md in the same commit.
+
+### Amendment 12 — A Job shows its Site Log entries (2026-12-22)
+
+Founder decision of 2026-12-22, new registry entry **DEC-SITELOG-JOB-001**. It promotes one bounded part of §15 into Slice 1: a Job's page shows the Site Log Events linked to it, and the Jobs list shows the newest one of each active Job. The founder had asked for project progress, expecting a saved note about finished work to be found on its Job. Two larger versions were reviewed first and are set aside for now: a list of work per Job to tick off, and a mark set by hand on an entry. Each asks for a further act that somebody has to keep doing. The rest of §15, team-wide visibility (§21) and Progress (§30) remain DIRECTION.
+
+Evidence position, stated plainly: both sceptic reviews returned `insufficient-evidence` (no documented case behind the request). The version taken is the simpler alternative the second review describes. That it answers "where is this Job up to" is unverified; PRODUCT.md states how that is proposed to be judged. Record: `docs/decisions/DEC-SITELOG-JOB-001-sceptic-review.md`. The build goes ahead of ADR-002's baseline step under a separate exception limited to this package: `docs/decisions/ADR-002-exception-003-job-site-log.md`. The amended §15 heading and the new registry entry are acknowledged in PRODUCT.md in the same commit.
 
 ### Repository Authority Split
 
