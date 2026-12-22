@@ -33,6 +33,7 @@ from app.models.job_audit_log import JobAuditLog
 from app.models.labour import LabourEntry
 from app.models.potential_variation import PotentialVariation
 from app.models.review_queue import ExpenseReviewQueue
+from app.models.site_log import SiteLogEvent
 from app.models.task import Task
 from app.models.user import LanguageCode, User
 
@@ -617,8 +618,8 @@ async def delete_empty_job(
     * ``SELECT COUNT(*) FROM expense_review_queue erq
         JOIN expenses e ON erq.expense_id = e.expense_id
         WHERE e.job_id = $1`` must be 0.
-    * labour entries, tasks and potential variations on the job must be 0
-      (checks 3, 4 and 5).
+    * labour entries, tasks, potential variations and Site Log entries on
+      the job must be 0 (checks 3 to 6).
 
     Audit row is written BEFORE the SQL DELETE so the trail survives
     via ``ON DELETE SET NULL`` on ``job_audit_log.job_id`` (v1A-1
@@ -730,6 +731,26 @@ async def delete_empty_job(
         noun = "potential variation" if pv_count == 1 else "potential variations"
         raise JobHasDependencies(
             f"Job has {pv_count} {noun} and cannot be deleted. "
+            "Archive it instead."
+        )
+
+    # Dependency check 6 (Site Log, DEC-SITELOG-JOB-001): an entry keeps the
+    # job a person gave it and that job is never cleared, so a job any entry is
+    # on is archived, not deleted. Withdrawn entries count: they stay on
+    # record. The foreign key on site_log_events.job_id is the backstop; this
+    # 409 is the contract (without it the delete fails as a 500).
+    entry_count = int(
+        (
+            await db.execute(
+                select(func.count()).where(SiteLogEvent.job_id == job_id)
+            )
+        ).scalar()
+        or 0
+    )
+    if entry_count > 0:
+        noun = "site log entry" if entry_count == 1 else "site log entries"
+        raise JobHasDependencies(
+            f"Job has {entry_count} {noun} and cannot be deleted. "
             "Archive it instead."
         )
 
