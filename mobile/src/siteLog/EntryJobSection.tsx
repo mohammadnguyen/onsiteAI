@@ -65,12 +65,17 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
 
   // The entry is on the job that was asked for, however this page came to
   // know: the change had worked after all, or somebody else made it. Then
-  // there is nothing left to confirm, and "try again" would be wrong.
+  // there is nothing left to confirm, and "try again" would be wrong. It is
+  // just as wrong for a reader who can no longer choose, because the entry
+  // has been put on another job since.
   useEffect(() => {
     if (jobId === null) return;
     if (moveTo === jobId) closeMove();
     if (notSaved?.jobId === jobId) setNotSaved(null);
-  }, [jobId, moveTo, notSaved]);
+    else if (notSaved?.kind === 'unconfirmed' && !canPick) {
+      setNotSaved({ ...notSaved, kind: 'other_job' });
+    }
+  }, [jobId, moveTo, notSaved, canPick]);
 
   const save = async (toJob: string, why: string | null) => {
     if (saving) return;
@@ -197,7 +202,9 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
             <Pressable
               onPress={() => {
                 closeMove();
-                setNotSaved(null);
+                // Not when the outcome is unknown: the move may have worked,
+                // and leaving the question does not undo it.
+                if (notSaved?.kind !== 'unconfirmed') setNotSaved(null);
               }}
               disabled={saving}
               accessibilityRole="button"

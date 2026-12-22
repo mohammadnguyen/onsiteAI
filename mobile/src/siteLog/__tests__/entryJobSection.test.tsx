@@ -302,6 +302,25 @@ describe('putting an entry on a job', () => {
     expect(shown(tree, 'entry-job-message')).toHaveLength(0);
   });
 
+  it('not confirmed, and since then on a third job: a worker is not told to try again', async () => {
+    signIn(WORKER);
+    server.on(READ, () => entry('e1', { job: null }));
+    const tree = await render(<EntryPage />);
+    server.on(ASSIGN, () => Promise.reject(noSignal()));
+    server.on(READ, () => Promise.reject(noSignal()));
+    await choose(tree, 'job-2');
+    expect(linesIn(tree, 'entry-job-message')).toEqual([
+      'We could not confirm that this was saved. Try again.',
+    ]);
+
+    server.on(READ, () => entry('e1', { job: 'job-3' }));
+    await readAgain();
+    expect(jobLine(tree)).toEqual(['Job: Park Shed']);
+    // Nothing to try again with.
+    expect(shown(tree, 'entry-job-pick')).toHaveLength(0);
+    expect(linesIn(tree, 'entry-job-message')).toEqual(['This entry is already on another job.']);
+  });
+
   it('the page knew that it had worked before the change was given up on: nothing to say', async () => {
     const tree = await render(<EntryPage />);
     const answer = held<unknown>();
@@ -461,7 +480,26 @@ describe('moving an entry to another job', () => {
     expect(shown(tree, 'entry-job-message')).toHaveLength(0);
   });
 
-  it('what became of one choice is not said about the next, nor once it was left', async () => {
+  it('left without an answer: it may have worked all the same, and the page keeps saying so', async () => {
+    const tree = await render(<EntryPage />);
+    await choose(tree, 'job-2');
+    await type(tree, 'Wrong site picked');
+    server.on(MOVE, () => Promise.reject(noSignal()));
+    await press(tree, 'entry-job-confirm');
+    await press(tree, 'entry-job-cancel');
+    expect(shown(tree, 'entry-job-confirm-box')).toHaveLength(0);
+    expect(jobLine(tree)).toEqual(['Job: Smith House']);
+    expect(linesIn(tree, 'entry-job-message')).toEqual([
+      'We could not confirm that this was saved. Try again.',
+    ]);
+
+    server.on(READ, () => entry('e1', { by: OTHER, job: 'job-2' }));
+    await readAgain();
+    expect(jobLine(tree)).toEqual(['Job: Lee Unit']);
+    expect(shown(tree, 'entry-job-message')).toHaveLength(0);
+  });
+
+  it('what became of one choice is not said about the next, nor a refusal once it was left', async () => {
     const tree = await render(<EntryPage />);
     server.on(MOVE, () => Promise.reject(httpError(422, 'Job is completed')));
     await choose(tree, 'job-2');

@@ -226,12 +226,14 @@ describe('the job page', () => {
       entry('e2', { text: null, lost: ['image'], at: at(21, 12) }),
     ]);
     const tree = await render(<JobDetailScreen />);
-    expect(linesIn(tree, 'job-card-entry:e2')[0]).toBe('(no text)');
+    expect(linesIn(tree, 'job-card-entry:e2')[0]).toBe('Not all files have arrived');
     await openAll(tree);
-    expect(linesIn(tree, 'job-entry:e1')[1]).toBe('22/12 15:40 · Wendy Worker · 1 photo · Partly saved');
+    expect(linesIn(tree, 'job-entry:e1')[1]).toBe(
+      '22/12 15:40 · Wendy Worker · 1 photo · Not all files have arrived',
+    );
     expect(linesIn(tree, 'job-entry:e2')).toEqual([
       '(no text)',
-      '21/12 15:40 · Wendy Worker · Partly saved',
+      '21/12 15:40 · Wendy Worker · Not all files have arrived',
     ]);
   });
 

@@ -22,20 +22,34 @@ describe('the headline', () => {
   it('counts no file that did not arrive', () => {
     const some = entry('e1', { text: null, files: ['image'], lost: ['image', 'audio'] });
     expect(entryHeadline(some, t)).toBe('siteLog.list.count_image=1');
-    const none = entry('e2', { text: null, lost: ['image'] });
-    expect(entryHeadline(none, t)).toBe('siteLog.list.no_text');
+  });
+
+  it('is not "no text" for one that holds nothing because its files never arrived', () => {
+    const e = entry('e1', { text: null, lost: ['image'] });
+    expect(entryHeadline(e, t)).toBe('siteLog.job.files_missing');
   });
 });
 
 describe('an entry that is not all there', () => {
-  it('says so while a file is missing', () => {
-    expect(entryIncomplete(entry('e1', { lost: ['image'] }), t)).toBe('siteLog.status.partial_failed');
-    expect(entryIncomplete(entry('e2', { files: ['image'] }), t)).toBeNull();
-  });
+  // The status is not to be trusted for this: "saving" stays for good when
+  // the phone no longer has the file, or was lost.
+  it.each(['pending_upload', 'partial_failed', 'complete'] as const)(
+    'says so while a file is missing, whatever its status (%s)',
+    (capture_status) => {
+      const some = entry('e1', { files: ['image'], lost: ['audio'] });
+      expect(entryIncomplete({ ...some, capture_status }, t)).toBe('siteLog.job.files_missing');
+      const all = entry('e2', { files: ['image'] });
+      expect(entryIncomplete({ ...all, capture_status }, t)).toBeNull();
+    },
+  );
 
-  it('is not one whose phone only missed the last step: nothing is missing from it', () => {
-    const e = entry('e1', { files: ['image'] });
-    expect(entryIncomplete({ ...e, capture_status: 'pending_upload' }, t)).toBeNull();
+  it('is not one that lacks only the server’s own copy of its text: the text is there', () => {
+    const e = entry('e1', { text: 'Fence posts are in', lost: ['text'] });
+    e.attachments[0].is_inline_text = true;
+    expect(entryIncomplete(e, t)).toBeNull();
+    // A text file somebody added is a file like any other.
+    e.attachments[0].is_inline_text = false;
+    expect(entryIncomplete(e, t)).toBe('siteLog.job.files_missing');
   });
 });
 

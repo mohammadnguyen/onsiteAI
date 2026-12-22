@@ -716,6 +716,7 @@
       "empty_own": "You have not written a site log entry on this job yet. Entries by other people are not shown to you.",
       "empty_unknown": "No entries to show.",
       "own_only": "Only the entries you wrote are shown.",
+      "files_missing": "Not all files have arrived",
       "load_failed": "Could not load the site log. Check your connection and try again.",
       "unsupported": "Site log entries cannot be shown on a job yet.",
       "not_refreshed": "Could not refresh, so the newest entries may be missing.",
