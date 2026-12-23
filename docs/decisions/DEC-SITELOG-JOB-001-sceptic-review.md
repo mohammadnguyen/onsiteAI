@@ -55,12 +55,19 @@ Verdict: insufficient-evidence
 
 ## Founder decision (2026-12-22)
 
-1. **Order.** Progress comes before further work on the AI suggestions. ADR-002 exception 003 records that order; the question itself did not name that document.
+1. **Order.** Progress comes before further work on the AI suggestions. ADR-002 exception 003 records that order; this question did not name that document, the one of 2026-12-23 did.
 2. **Version.** Asked whether to build the recommended version or a list to tick off, the founder chose the recommended one. The question described: the newest entry under each active Job, the newest five on the Job page and all of them behind it, a Job for an entry saved without one, and that the builder sees everybody's entries while other users see only their own. It also said that this does not pick out which entry is about progress and does not show what is left to do.
 3. **Scope of the yes.** These documents, the code, the test server and a test build of the app. Merging and anything on the real server or the real app are asked separately.
 
-**Not part of that question, and open until the founder confirms or changes it before this record is merged:**
+## Founder decision (2026-12-23)
 
-- that the value is unproven, with both verdicts `insufficient-evidence`;
-- the way it is judged and the stopping point (PRODUCT.md, section "A Job shows its Site Log entries"). The kill criteria in Q6 of both blocks belong to the versions set aside and are not adopted;
-- moving an entry that sits on the wrong Job, with a reason. It is therefore marked as proposed in PRODUCT.md and left out of the registry entry.
+Asked after the founder had tried the test build on a phone: whether to merge on these four points, or which of them to change.
+
+1. The value is unproven, with both verdicts `insufficient-evidence`.
+2. It is judged after three weeks on real Jobs, by at least two times the phone answered where a Job was up to without asking anybody. In those weeks one thing may change, an easier choice of the Job; nothing else is added.
+3. Once an entry has a Job, only the builder moves it to another one, with a reason.
+4. The documents say that the founder put this package ahead of the baseline (ADR-002 exception 003).
+
+The answer: get it done first, and change the interface and the way the app is operated as a whole once all features are live. No point was named for a change. This is taken as a yes to the four points, with one difference in the second: an easier choice of the Job is a change to how the app is operated, so it waits for that later pass as well.
+
+Moving an entry is therefore a rule in PRODUCT.md. The registry entry stays as it was and does not mention it. The kill criteria in Q6 of both blocks belong to the versions set aside and are not adopted.

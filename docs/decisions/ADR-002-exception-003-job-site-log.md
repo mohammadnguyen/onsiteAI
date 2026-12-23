@@ -1,6 +1,6 @@
 # ADR-002 exception 003 — A Job's Site Log entries ahead of the baseline
 
-**Status:** Accepted (founder, 2026-12-22)
+**Status:** Accepted (founder: the order on 2026-12-22, that it is recorded as an exception on 2026-12-23)
 **Excepts:** ADR-002 "Backlog discipline" (a new idea is recorded in the backlog only) and "Execution order (binding sequence)": step 8 (Code) before step 6 (Baseline v0.1)
 **Decision it serves:** DEC-SITELOG-JOB-001 (Charter Amendment 12)
 
@@ -22,6 +22,6 @@ The package that shows a Job's Site Log entries on its page and the newest one i
 
 ## Consequences
 
-- The value is unverified: both sceptic reviews returned `insufficient-evidence` (`DEC-SITELOG-JOB-001-sceptic-review.md`). PRODUCT.md states how it is proposed to be judged.
+- The value is unverified: both sceptic reviews returned `insufficient-evidence` (`DEC-SITELOG-JOB-001-sceptic-review.md`). PRODUCT.md states how it is judged.
 - Baseline v0.1 is still required where ADR-002 requires it. The CLAUDE.md eval rule is unaffected: nothing here changes extraction.
 - Exception 002 belongs to the extraction line and is recorded separately; the two do not depend on each other.
