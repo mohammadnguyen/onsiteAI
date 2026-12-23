@@ -29,6 +29,10 @@ import {
 import { useMe } from '../../../src/api/hooks/useAuth';
 import { RecentCapturesList } from '../../../src/components/RecentCapturesList';
 import { JobPvRow } from '../../../src/potentialVariations/JobPvRow';
+import { JobSiteLogCard } from '../../../src/siteLog/JobSiteLogCard';
+import { JobSiteLogList } from '../../../src/siteLog/JobSiteLogList';
+import { useJobEntries } from '../../../src/siteLog/useJobEntries';
+import { useAuthStore } from '../../../src/store/auth';
 import {
   formatDays,
   formatMoney,
@@ -64,12 +68,15 @@ import { tokens, type Tone } from '../../../src/ui/tokens';
  * placeholder pending its own project (receipts need backend +
  * storage decisions).
  *
+ * The job's Site Log entries (DEC-SITELOG-JOB-001) come first on
+ * Overview, for every role; the fourth tile opens all of them.
+ *
  * Money rules unchanged: everything financial is admin-only (server
  * strips regardless; C-05/C-09 double-gate posture); the labour
  * rollup stays contributor-safe (money-free metrics for all roles).
  */
 
-type DetailTab = 'overview' | 'expenses' | 'labour' | 'files' | 'notes';
+type DetailTab = 'overview' | 'expenses' | 'labour' | 'files' | 'site_log';
 
 export default function JobDetailScreen() {
   const s = useScaledStyles(base);
@@ -83,6 +90,12 @@ export default function JobDetailScreen() {
   const { isLoading, data } = useJob(jobId);
   const me = useMe();
   const isAdmin = me.data?.role === 'admin';
+  const tokenUserId = useAuthStore((st) => st.userId);
+  const myId = me.data?.user_id ?? tokenUserId;
+  const siteLog = useJobEntries(jobId);
+  // Whether the server gives this user only the entries they wrote. Not
+  // known until it has said who they are.
+  const ownEntriesOnly = me.data ? !isAdmin : undefined;
   // C-09: summary query admin-gated client-side (no guaranteed-403
   // request for contributors); server stays authoritative.
   const summary = useJobBudgetSummary(isAdmin ? jobId : null);
@@ -175,12 +188,15 @@ export default function JobDetailScreen() {
   };
 
   // M5: Delete only when the expense query loaded and returned zero
-  // RAW rows (raw includes rejected — zero genuinely means empty).
+  // RAW rows (raw includes rejected — zero genuinely means empty), and
+  // not on a job that has Site Log entries: the server refuses those too.
   // The server's 409 guard remains the authority.
   const emptyForDelete =
     isAdmin &&
     jobExpenses.isSuccess &&
-    (jobExpenses.data?.items.length ?? 1) === 0;
+    (jobExpenses.data?.items.length ?? 1) === 0 &&
+    !siteLog.q.isLoading &&
+    siteLog.rows.length === 0;
 
   const subline = data
     ? [
@@ -197,7 +213,7 @@ export default function JobDetailScreen() {
     { key: 'expenses', label: t('job.tab_expenses') },
     { key: 'labour', label: t('job.tab_labour') },
     { key: 'files', label: t('job.tab_files') },
-    { key: 'notes', label: t('job.tab_notes') },
+    { key: 'site_log', label: t('siteLog.job.title') },
   ];
 
   return (
@@ -277,6 +293,12 @@ export default function JobDetailScreen() {
 
           {tab === 'overview' ? (
             <>
+              <JobSiteLogCard
+                entries={siteLog}
+                myId={myId}
+                ownOnly={ownEntriesOnly === true}
+                onOpenAll={() => setTab('site_log')}
+              />
               {isAdmin ? (
                 <>
                   <FinancialOverviewCard job={data} summary={summary} />
@@ -289,14 +311,14 @@ export default function JobDetailScreen() {
                   value={localizeJobStatus(data.status, t)}
                 />
               )}
-              {/* Fidelity §8 入口宫格: 4 tiles — 支出/用工/文件/备注. */}
+              {/* Fidelity §8 入口宫格: 4 tiles — 支出/用工/文件/现场记录. */}
               <View style={s.entryGrid} testID="job-entry-grid">
                 {(
                   [
                     ['expenses', t('job.tab_expenses'), ReceiptIcon],
                     ['labour', t('job.tab_labour'), UsersIcon],
                     ['files', t('job.tab_files'), FolderIcon],
-                    ['notes', t('job.tab_notes'), NoteIcon],
+                    ['site_log', t('siteLog.job.title'), NoteIcon],
                   ] as const
                 ).map(([key, label, Icon]) => (
                   <TouchableOpacity
@@ -395,14 +417,8 @@ export default function JobDetailScreen() {
             </View>
           ) : null}
 
-          {/* Notes: placeholder like Files — the backend has no notes
-              field yet, so the real feature needs its own project. */}
-          {tab === 'notes' ? (
-            <View style={s.comingSoonBox} testID="job-notes-placeholder">
-              <Text style={s.comingSoonText}>
-                {t('job.notes_coming_soon')}
-              </Text>
-            </View>
+          {tab === 'site_log' ? (
+            <JobSiteLogList entries={siteLog} myId={myId} ownOnly={ownEntriesOnly} />
           ) : null}
         </ScrollView>
       )}

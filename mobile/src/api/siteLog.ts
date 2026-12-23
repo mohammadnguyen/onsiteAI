@@ -46,7 +46,19 @@ export type SiteLogEventOut = {
   created_at: string;
   revision: RevisionOut;
   attachments: AttachmentOut[];
+  /**
+   * Who wrote it. Sent only by the reads that say so: one entry by id, and
+   * the lists a job shows. The answers to saving and the caller's own lists
+   * do not carry it, and neither does an older server - so absent means "not
+   * known", and an answer without it must not wipe a name already shown.
+   */
+  author?: SiteLogAuthor;
 };
+
+export type SiteLogAuthor = { user_id: string; full_name: string };
+
+/** An entry from one of the lists a job shows: its author is always there. */
+export type AuthoredEntry = SiteLogEventOut & { author: SiteLogAuthor };
 
 export type AttachmentDeclare = {
   attachment_client_id: string;
@@ -142,9 +154,23 @@ export async function finalizeCapture(eventId: string): Promise<SiteLogEventOut>
   return r.data;
 }
 
+/** Put an entry that has no job on one. Its author or an admin, once. */
 export async function assignJob(eventId: string, jobId: string): Promise<SiteLogEventOut> {
   const r = await api.post<SiteLogEventOut>(`/site-log-events/${eventId}/assign-job`, {
     job_id: jobId,
+  });
+  return r.data;
+}
+
+/** Move an entry from its job to another. An admin only, and with a reason. */
+export async function relinkJob(
+  eventId: string,
+  jobId: string,
+  reason: string,
+): Promise<SiteLogEventOut> {
+  const r = await api.post<SiteLogEventOut>(`/site-log-events/${eventId}/relink-job`, {
+    job_id: jobId,
+    reason,
   });
   return r.data;
 }
@@ -161,6 +187,47 @@ export async function listMine(offset = 0, limit = MINE_PAGE_SIZE): Promise<Site
     params: { offset, limit },
   });
   return r.data;
+}
+
+export const JOB_PAGE_SIZE = 20;
+
+/**
+ * The answer came from a server that does not know DEC-SITELOG-JOB-001.
+ *
+ * Such a server lists EVERY author's entries to whoever asks, all at once and
+ * without names. Shown, that would put other people's entries in front of
+ * somebody who may only list their own. So it is refused here, whole.
+ */
+export class JobEntriesUnsupported extends Error {}
+
+function allAuthored(entries: SiteLogEventOut[]): AuthoredEntry[] {
+  const isAuthored = (e: SiteLogEventOut): e is AuthoredEntry => e.author !== undefined;
+  if (!entries.every(isAuthored)) throw new JobEntriesUnsupported();
+  return entries;
+}
+
+/**
+ * The entries on one job, newest first, one page at a time. The server
+ * decides whose: an admin gets every author's, anybody else their own.
+ */
+export async function listJobEntries(
+  jobId: string,
+  offset = 0,
+  limit = JOB_PAGE_SIZE,
+): Promise<AuthoredEntry[]> {
+  const r = await api.get<SiteLogEventOut[]>(`/jobs/${jobId}/site-log-events`, {
+    params: { offset, limit },
+  });
+  return allAuthored(r.data);
+}
+
+/**
+ * The newest entry of each active job, by the same rule: at most one per job,
+ * none for a job without one. An older server has no such route and refuses.
+ */
+export async function listLatestPerJob(): Promise<AuthoredEntry[]> {
+  const r = await api.get<SiteLogEventOut[]>('/site-log-events/latest-per-job');
+  return allAuthored(r.data);
 }
 
 /**

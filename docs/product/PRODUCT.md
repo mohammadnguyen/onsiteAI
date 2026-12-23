@@ -100,6 +100,25 @@ Site Log is the slice's core surface: facts captured by text, voice, photo and a
 Source: DEC-SITELOG-001 (Charter §16)
 Ack: b8e132b6c1ca
 
+### A Job shows its Site Log entries
+
+A saved entry that has a Job is on that Job without another tap. The Job page shows the newest five and opens all of them, newest first, page by page. The Jobs list shows the newest one of each active Job, labelled as the latest entry, never as the state of the Job. An entry without text shows what it holds (for example "1 voice note"). The page of an entry names its Job, and its author when somebody else wrote it.
+
+Who: the builder lists every author's entries, any other user only their own, and the screens say so once the app knows who is reading. In v1 the builder is the admin role. The rule for opening a single entry is unchanged. Listing a Job's entries for the whole team stays out until it is decided (Charter §21).
+
+Linking: an entry saved without a Job can be given one from its own page by its author or the builder. A completed Job shows its entries and takes no new ones.
+
+Moving: once an entry has a Job, only the builder moves it to another one, with a reason, and the page says so before a Job is chosen. The server has had this rule since the Site Log was built; what is new is that the page of an entry offers it.
+
+Time: the day shown is the day the entry was recorded, never presented as the day the work happened (DEC-TIME-001). Recorded means that it reached the server: an entry written without signal carries the day it was sent.
+
+Out: any mark, tick, stage, count or percentage; the word "progress" on these screens; planned dates, payment, acceptance; writing an entry from the Job page; AI. Nothing new is stored except a Job chosen by a person, so the display can be taken off without losing anything.
+
+Validation: after three weeks on real running Jobs, at least two dated times the builder found on the phone where a Job was up to instead of asking somebody, and a note of how often the answer was in the entries but too far down. Stopping point: this section; nothing is added to it before that reading. Changes to how these screens look and are operated, an easier choice of the Job among them, wait until the planned features are live and the interface is gone over as a whole (founder, 2026-12-23). The build goes ahead of ADR-002's baseline step under a scoped exception (`docs/decisions/ADR-002-exception-003-job-site-log.md`).
+
+Source: DEC-SITELOG-JOB-001 (Charter §15, §16, Amendment 12)
+Ack: f81238ff5412
+
 ### Capture-context metadata
 
 Site Log records carry Job, author, location, attachments (with metadata), original content, edit history and audit history where technically appropriate — on top of DEC-TIME-001 timestamps and DEC-EVIDENCE-001 retention. Schema requirement from the first migration that touches these records.

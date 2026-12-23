@@ -382,11 +382,14 @@ async def test_assign_relink_routes(
     ev = await client.get(f"/evidence/{evidence_id}", headers=_auth(other_token))
     assert ev.json()["job_id"] == str(job_b.job_id)
 
-    # listings
-    lst = await client.get(f"/jobs/{job_b.job_id}/site-log-events", headers=_auth(other_token))
-    assert lst.status_code == 200 and [e["site_log_event_id"] for e in lst.json()] == [eid]
+    # listings: an admin sees every author's entries, anybody else their own
+    # (DEC-SITELOG-JOB-001)
+    for token, listed in ((admin_token, [eid]), (contributor_token, [eid]), (other_token, [])):
+        lst = await client.get(f"/jobs/{job_b.job_id}/site-log-events", headers=_auth(token))
+        assert lst.status_code == 200
+        assert [e["site_log_event_id"] for e in lst.json()] == listed
     assert (await client.get(f"/jobs/{job_a.job_id}/site-log-events",
-                             headers=_auth(other_token))).json() == []
+                             headers=_auth(admin_token))).json() == []
     assert (await client.get(f"/jobs/{uuid.uuid4()}/site-log-events",
                              headers=_auth(other_token))).status_code == 404
 
@@ -407,7 +410,7 @@ async def test_unassigned_listing_scoped_and_get_denials(
     assert g.status_code == 404
     g = await client.get(f"/site-log-events/{theirs['site_log_event_id']}",
                          headers=_auth(admin_token))
-    assert g.status_code == 200 and set(g.json()) == EVENT_KEYS
+    assert g.status_code == 200 and set(g.json()) == EVENT_KEYS | {"author"}
     assert (await client.get(f"/site-log-events/{uuid.uuid4()}",
                              headers=_auth(admin_token))).status_code == 404
 

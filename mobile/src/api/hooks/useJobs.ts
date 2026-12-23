@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { api } from '../client';
+import { LATEST_PER_JOB_KEY } from '../../siteLog/entryLists';
 import { useAuthStore } from '../../store/auth';
 import { hasCJK } from '../../util/text';
 import type { components } from '../types';
@@ -155,6 +156,8 @@ export function useUpdateJob(jobId: string) {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['jobs'] });
+      // Read for active jobs only, and this may have reopened one.
+      void qc.invalidateQueries({ queryKey: LATEST_PER_JOB_KEY });
     },
   });
 }

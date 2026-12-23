@@ -9,8 +9,9 @@ because the job-scoped listing lives under ``/jobs``):
 * ``POST /site-log-events/{id}/finalize``.
 * ``POST /site-log-events/{id}/assign-job`` / ``relink-job``.
 * ``GET  /site-log-events/unassigned`` (declared before ``/{id}``).
+* ``GET  /site-log-events/latest-per-job`` (declared before ``/{id}``).
 * ``GET  /site-log-events/{id}``.
-* ``GET  /jobs/{job_id}/site-log-events``.
+* ``GET  /jobs/{job_id}/site-log-events`` — newest first, paged.
 
 Routes map domain exceptions to status codes and hold no business or
 transaction logic. Denials: existence-hiding → 404; admin-only role
@@ -47,7 +48,9 @@ from app.schemas.site_log import (
     RelinkJobIn,
     ResetAttachmentIn,
     RevisionOut,
+    SiteLogAuthorOut,
     SiteLogEventOut,
+    SiteLogEventWithAuthorOut,
     UploadOut,
 )
 from app.services import evidence as evidence_service
@@ -95,6 +98,15 @@ def _out(view: svc.EventView) -> SiteLogEventOut:
         created_at=e.created_at,
         revision=RevisionOut.model_validate(view.revision),
         attachments=[_attachment_out(a, e.capture_client_id) for a in view.attachments],
+    )
+
+
+def _out_with_author(view: svc.AuthoredEventView) -> SiteLogEventWithAuthorOut:
+    return SiteLogEventWithAuthorOut(
+        **dict(_out(view)),
+        author=SiteLogAuthorOut(
+            user_id=view.author.user_id, full_name=view.author.full_name
+        ),
     )
 
 
@@ -301,25 +313,44 @@ async def list_unassigned(
     return [_out(v) for v in await svc.list_unassigned(db, user)]
 
 
-@router.get("/site-log-events/{event_id}", response_model=SiteLogEventOut)
+@router.get(
+    "/site-log-events/latest-per-job", response_model=list[SiteLogEventWithAuthorOut]
+)
+async def latest_per_job(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The newest entry of each active Job that the caller may see listed, for
+    the Jobs list. Declared before ``/{event_id}`` so the literal path wins."""
+    return [_out_with_author(v) for v in await svc.latest_per_job(db, user)]
+
+
+@router.get("/site-log-events/{event_id}", response_model=SiteLogEventWithAuthorOut)
 async def get_event(
     event_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     try:
-        return _out(await svc.get_event(db, user, event_id))
+        return _out_with_author(await svc.get_event(db, user, event_id))
     except svc.SiteLogError as exc:
         raise _map(exc) from exc
 
 
-@router.get("/jobs/{job_id}/site-log-events", response_model=list[SiteLogEventOut])
+@router.get(
+    "/jobs/{job_id}/site-log-events", response_model=list[SiteLogEventWithAuthorOut]
+)
 async def list_job_events(
     job_id: uuid.UUID,
+    limit: int = Query(svc.JOB_PAGE_DEFAULT, ge=1, le=svc.JOB_PAGE_MAX),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    """The entries on one Job, newest first, one capped page at a time: every
+    author's for an admin, the caller's own for anybody else."""
     try:
-        return [_out(v) for v in await svc.list_job_events(db, user, job_id)]
+        views = await svc.list_job_events(db, user, job_id, limit=limit, offset=offset)
     except svc.SiteLogError as exc:
         raise _map(exc) from exc
+    return [_out_with_author(v) for v in views]
