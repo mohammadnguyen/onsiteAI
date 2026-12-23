@@ -21,10 +21,10 @@ describe('AI suggestions copy', () => {
     expect(keys(ZH as Tree)).toEqual(keys(EN as Tree));
   });
 
-  it('says beside the button: made-up notes only, and where the text goes', () => {
-    expect(EN.ask_note).toMatch(/made-up notes only/);
-    expect(ZH.ask_note).toContain('只写编的内容');
-    for (const text of [EN.ask_note, ZH.ask_note]) expect(text).toContain('Anthropic');
+  // PRODUCT.md, "What leaves the app": all three, and the screen says so.
+  it('says beside the button: made-up notes only, what is sent, and to whom', () => {
+    expect(EN.ask_note).toMatch(/made-up notes only.*text.*date and time.*job's name.*Anthropic/);
+    expect(ZH.ask_note).toMatch(/只写编的内容.*文字.*日期时间.*项目名称.*Anthropic/);
   });
 
   it('says what AI did not find, never that there is nothing to do', () => {

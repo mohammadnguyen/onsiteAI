@@ -108,6 +108,9 @@ export function SuggestionCard({
             editable={!working}
             autoFocus
             multiline
+            // Done closes the keyboard: Add stands below the field.
+            submitBehavior="blurAndSubmit"
+            returnKeyType="done"
             style={[s.input, tooLong ? s.inputError : null]}
             testID={`suggestion-input:${id}`}
           />
@@ -202,7 +205,7 @@ const s = StyleSheet.create({
     padding: 12,
   },
   dismissed: { opacity: 0.55 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   wording: { color: tokens.ink, fontSize: 16 },
   small: { color: tokens.ink3, fontSize: 13 },
   input: {
@@ -219,7 +222,7 @@ const s = StyleSheet.create({
   inputError: { borderColor: tokens.bad },
   error: { color: tokens.bad, fontSize: 13 },
   problem: { color: tokens.warnMid, fontSize: 13 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 24 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 24 },
   action: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   link: { color: tokens.primary, fontWeight: '600', fontSize: 16 },
   quiet: { color: tokens.ink3 },

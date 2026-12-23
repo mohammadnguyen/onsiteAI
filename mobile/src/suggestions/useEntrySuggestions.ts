@@ -16,7 +16,7 @@ import { isJobChanged } from '../potentialVariations/createFlow';
 import { useAuthStore } from '../store/auth';
 
 /** How often the server is asked while an entry is being read. */
-const CHECK_EVERY_MS = 3000;
+const CHECK_EVERY_MS = 2000;
 
 /** A suggestion a person decides about. Plain facts are only shown. */
 export type Card = SuggestionOut & { kind: 'task' | 'potential_variation' };
@@ -72,7 +72,10 @@ function problemWith(err: unknown): Problem {
     return 'unconfirmed';
   }
   const detail: unknown = axios.isAxiosError(err) ? err.response?.data?.detail : null;
-  return typeof detail === 'string' && isJobChanged(status, detail) ? 'job_changed' : 'not_added';
+  if (typeof detail !== 'string') return 'not_added';
+  // Sent before with another wording, and saved then: "not added" would be wrong.
+  if (detail.startsWith('create_client_id reused')) return 'unconfirmed';
+  return isJobChanged(status, detail) ? 'job_changed' : 'not_added';
 }
 
 /**
@@ -88,7 +91,7 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
   const eventId = event.site_log_event_id;
   const key = ['suggestions', eventId, event.revision.revision_no];
   const [asking, setAsking] = useState(false);
-  const [askFailed, setAskFailed] = useState(false);
+  const [noAnswer, setNoAnswer] = useState(false);
 
   const q = useQuery({
     queryKey: key,
@@ -99,6 +102,17 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
       data?.state === 'reading' || (asking && data?.state !== 'read') ? CHECK_EVERY_MS : false,
   });
   const state = q.data?.state;
+
+  /** One suggestion as it is now. The others may be newer and stay as they are. */
+  const replace = (id: string, now: Partial<SuggestionOut>) =>
+    qc.setQueryData<SuggestionsOut | null>(
+      key,
+      (prev) =>
+        prev && {
+          ...prev,
+          suggestions: prev.suggestions.map((s) => (s.candidate_id === id ? { ...s, ...now } : s)),
+        },
+    );
 
   /** The suggestions, and the entry they belong to, as the server has them now. */
   const reread = () =>
@@ -116,19 +130,23 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
   const ask = async (): Promise<void> => {
     const isStale = sessionGuard();
     setAsking(true);
-    setAskFailed(false);
+    setNoAnswer(false);
     try {
       const answer = await askForSuggestions(eventId);
       if (isStale()) return;
       // A check in between may have brought the result already, and something
-      // may have been decided since: then this answer is the older one.
+      // may have been decided since: then this answer is the older one. One
+      // that found nothing to show (any more) stands as well.
       const known = qc.getQueryData<SuggestionsOut | null>(key);
-      if (known?.state !== 'read') qc.setQueryData(key, answer);
+      if (!known?.available || known.state === 'read') return;
+      // A check still on its way is older than this answer.
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      qc.setQueryData(key, answer);
     } catch {
       if (isStale()) return;
       // Seen only if the entry is still unread. Any other state, which the
       // server is asked for now, speaks for itself.
-      setAskFailed(true);
+      setNoAnswer(true);
       await reread();
     } finally {
       setAsking(false);
@@ -143,18 +161,7 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
     try {
       const recordId = await create(event, card, title);
       if (isStale()) return null;
-      qc.setQueryData<SuggestionsOut | null>(
-        key,
-        (prev) =>
-          prev && {
-            ...prev,
-            suggestions: prev.suggestions.map((s) =>
-              s.candidate_id === card.candidate_id
-                ? { ...s, status: 'accepted', final_wording: title, record_id: recordId }
-                : s,
-            ),
-          },
-      );
+      replace(card.candidate_id, { status: 'accepted', final_wording: title, record_id: recordId });
     } catch (err) {
       if (isStale()) return null;
       problem = problemWith(err);
@@ -172,9 +179,10 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
   const dismiss = async (card: Card): Promise<Problem | null> => {
     const isStale = sessionGuard();
     try {
-      const answer = await dismissSuggestion(card.candidate_id);
+      const { suggestions } = await dismissSuggestion(card.candidate_id);
       if (isStale()) return null;
-      qc.setQueryData(key, answer);
+      const mine = suggestions.find((s) => s.candidate_id === card.candidate_id);
+      if (mine) replace(card.candidate_id, mine);
       void reread();
       return null;
     } catch {
@@ -186,10 +194,14 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
   return {
     /** Null or not `available`: draw nothing. Undefined: not known yet. */
     view: q.data,
-    loadFailed: q.data === undefined && q.isError,
+    /** Stays while it is tried again, until something is known. */
+    loadFailed: q.data === undefined && q.errorUpdateCount > 0,
     reload: () => void q.refetch(),
-    reading: asking ? state !== 'read' : state === 'reading',
-    readFailed: state === 'failed' || askFailed,
+    /** Asked, and not yet known to have reached the server. */
+    sending: asking && state !== 'reading' && state !== 'read',
+    reading: state === 'reading',
+    /** The last try: failed on the server, or nothing came back from it. */
+    failure: state === 'failed' ? ('failed' as const) : noAnswer ? ('no_answer' as const) : null,
     ask,
     add,
     dismiss,

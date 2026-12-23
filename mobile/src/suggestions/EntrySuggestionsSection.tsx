@@ -26,7 +26,7 @@ export function EntrySuggestionsSection({ event }: { event: SiteLogEventOut }) {
 
 function Suggestions({ event }: { event: SiteLogEventOut }) {
   const { t } = useTranslation();
-  const { view, loadFailed, reload, reading, readFailed, ask, add, dismiss } =
+  const { view, loadFailed, reload, sending, reading, failure, ask, add, dismiss } =
     useEntrySuggestions(event);
 
   let body: ReactNode;
@@ -39,11 +39,12 @@ function Suggestions({ event }: { event: SiteLogEventOut }) {
     );
   } else if (!view?.available) {
     return null;
-  } else if (reading) {
+  } else if (sending || reading) {
+    // That one may leave is said only once the server has the request.
     body = (
       <View style={s.row} testID="suggestions-reading">
         <ActivityIndicator size="small" />
-        <Text style={[s.note, s.grow]}>{t('suggestions.reading')}</Text>
+        <Text style={[s.note, s.grow]}>{t(`suggestions.${reading ? 'reading' : 'sending'}`)}</Text>
       </View>
     );
   } else if (view.state === 'too_long') {
@@ -60,13 +61,13 @@ function Suggestions({ event }: { event: SiteLogEventOut }) {
   } else {
     body = (
       <>
-        {readFailed ? (
+        {failure !== null ? (
           <Text style={s.note} testID="suggestions-failed">
-            {t('suggestions.failed')}
+            {t(`suggestions.${failure}`)}
           </Text>
         ) : null}
         <Pill
-          label={t(readFailed ? 'suggestions.try_again' : 'suggestions.ask')}
+          label={t(failure !== null ? 'suggestions.try_again' : 'suggestions.ask')}
           onPress={() => void ask()}
           testID="suggestions-ask"
         />
@@ -139,7 +140,7 @@ function Found({
           style={s.row}
           testID="suggestions-facts-toggle"
         >
-          <Text style={s.note}>{t('suggestions.more_facts', { n: facts.length })}</Text>
+          <Text style={[s.note, s.shrink]}>{t('suggestions.more_facts', { n: facts.length })}</Text>
           <Text style={s.link}>{t(open ? 'suggestions.hide' : 'suggestions.show')}</Text>
         </Pressable>
       ) : null}
@@ -171,6 +172,7 @@ const s = StyleSheet.create({
   note: { color: tokens.ink3, fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   grow: { flex: 1 },
+  shrink: { flexShrink: 1 },
   link: { color: tokens.primary, fontWeight: '600', fontSize: 13 },
   fact: { color: tokens.ink2, fontSize: 14 },
   pill: {

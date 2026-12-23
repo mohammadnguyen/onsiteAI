@@ -110,6 +110,9 @@ const OFF: SuggestionsOut = { ...found(), available: false, state: null };
 
 const taskOut = (id: string, title: string) => ({ task_id: id, title, status: 'to_do' });
 
+const WHAT_IS_SENT =
+  "For testing: made-up notes only. The text, its date and time and the job's name are sent to Anthropic (Claude).";
+
 let client: QueryClient;
 
 beforeAll(async () => {
@@ -234,11 +237,15 @@ describe('having an entry read', () => {
     expect(section(tree)).toEqual([
       'AI suggestions',
       'Have AI read this entry',
-      'For testing: made-up notes only. The text is sent to Anthropic (Claude).',
+      WHAT_IS_SENT,
     ]);
     expect(server.sentTo(ASK)).toHaveLength(0);
 
     await press(tree, 'suggestions-ask');
+    // Not known to have arrived: whoever leaves now may find nothing.
+    expect(section(tree)).toEqual(['AI suggestions', 'Sending…']);
+    server.on(LOOK, () => without('reading'));
+    await readAgain();
     expect(section(tree)).toEqual([
       'AI suggestions',
       'AI is reading… You can leave this page. The result will be here when you come back.',
@@ -272,7 +279,7 @@ describe('having an entry read', () => {
   it.each([
     ['somebody comes back to it', false],
     ["this page's own request is still out", true],
-  ])('is checked every three seconds until there is a result: %s', async (_, asks) => {
+  ])('is checked every two seconds until there is a result: %s', async (_, asks) => {
     withCheckClock();
     server.on(LOOK, () => without(asks ? 'unread' : 'reading'));
     server.on(ASK, () => held<SuggestionsOut>().answer);
@@ -281,14 +288,14 @@ describe('having an entry read', () => {
     server.on(LOOK, () => without('reading'));
     const before = server.sentTo(LOOK).length;
 
-    await pass(2900);
+    await pass(1900);
     expect(server.sentTo(LOOK)).toHaveLength(before);
     await pass(100);
     expect(server.sentTo(LOOK)).toHaveLength(before + 1);
     expect(shown(tree, 'suggestions-reading')).toHaveLength(1);
 
     server.on(LOOK, () => found(TASK));
-    await pass(3000);
+    await pass(2000);
     expect(card(tree, 's-task')).toContain('Call the plumber back');
     await pass(30_000);
     expect(server.sentTo(LOOK)).toHaveLength(before + 2);
@@ -310,7 +317,7 @@ describe('having an entry read', () => {
       'AI suggestions',
       'It could not be read this time.',
       'Try again',
-      'For testing: made-up notes only. The text is sent to Anthropic (Claude).',
+      WHAT_IS_SENT,
     ]);
     await press(tree, 'suggestions-ask');
     expect(section(tree)).toEqual([
@@ -319,13 +326,13 @@ describe('having an entry read', () => {
     ]);
   });
 
-  it('that never reached the server says so', async () => {
+  it('without an answer says just that: it may have been read all the same', async () => {
     server.on(LOOK, () => without('unread'));
     server.on(ASK, () => Promise.reject(noSignal()));
     const tree = await render(<EntryPage />);
     server.on(LOOK, () => Promise.reject(noSignal()));
     await press(tree, 'suggestions-ask');
-    expect(shown(tree, 'suggestions-failed')).toHaveLength(1);
+    expect(linesIn(tree, 'suggestions-failed')).toEqual(['No answer came back.']);
     expect(linesIn(tree, 'suggestions-ask')).toEqual(['Try again']);
   });
 
@@ -369,6 +376,43 @@ describe('having an entry read', () => {
     late.give(found(TASK));
     await flush();
     expect(card(tree, 's-task')).toContain('You said no. You can still add it.');
+  });
+
+  it('has its result: a check that is still on its way takes nothing back', async () => {
+    withCheckClock();
+    server.on(LOOK, () => without('unread'));
+    const reading = held<SuggestionsOut>();
+    server.on(ASK, () => reading.answer);
+    const tree = await render(<EntryPage />);
+    await press(tree, 'suggestions-ask');
+    const check = held<SuggestionsOut>();
+    server.on(LOOK, () => check.answer);
+    await pass(2000);
+
+    reading.give(found(TASK));
+    await flush();
+    await press(tree, 'suggestion-edit:s-task');
+    await type(tree, 's-task', 'Half typed');
+    check.give(without('reading'));
+    await flush();
+    expect(shown(tree, 'suggestion-input:s-task')[0].props.value).toBe('Half typed');
+  });
+
+  it.each([
+    ['may no longer be read', () => Promise.reject(httpError(404, 'Site log event not found'))],
+    ['is no longer offered', () => OFF],
+  ])('has its result, but the entry %s: nothing is shown', async (_, look) => {
+    server.on(LOOK, () => without('unread'));
+    const late = held<SuggestionsOut>();
+    server.on(ASK, () => late.answer);
+    const tree = await render(<EntryPage />);
+    await press(tree, 'suggestions-ask');
+    server.on(LOOK, look);
+    await readAgain();
+    late.give(found(TASK));
+    await flush();
+    expect(shown(tree, 'entry-suggestions')).toHaveLength(0);
+    expect(JSON.stringify(client.getQueriesData({ queryKey: ['suggestions'] }))).not.toContain('plumber');
   });
 });
 
@@ -414,7 +458,7 @@ describe('what was found', () => {
   });
 
   it.each([
-    ['no job', null, 'Added without a job: this entry has none.'],
+    ['no job', null, 'Adding puts it on no job: this entry has none.'],
     ['a job whose name is not known here', 'job-7', 'Adding puts it on this entry’s job.'],
   ])('says where it goes for an entry on %s', async (_, jobId, text) => {
     server.on(ENTRY, () => entry('e1', { job: jobId }));
@@ -541,6 +585,17 @@ describe('adding', () => {
     await press(tree, 'suggestion-edit:s-task');
     expect(card(tree, 's-task')).toEqual(['Task', 'Call the plumber back', 'Add', 'Edit', 'No']);
   });
+
+  it('one tap at a time: no button works while an answer is out', async () => {
+    server.on(LOOK, () => found(TASK));
+    const answer = held<unknown>();
+    server.on(ADD_TASK, () => answer.answer);
+    const tree = await render(<EntryPage />);
+    await press(tree, 'suggestion-add:s-task');
+    for (const button of ['add', 'edit', 'no']) {
+      expect(shown(tree, `suggestion-${button}:s-task`)[0].props.disabled).toBe(true);
+    }
+  });
 });
 
 describe('saying no', () => {
@@ -593,6 +648,21 @@ describe('saying no', () => {
     ]);
     expect(card(tree, 's-task')).toContain('No');
   });
+
+  it('answers late: another card that was added since then stays added', async () => {
+    server.on(LOOK, () => found(TASK, FLAG));
+    const late = held<SuggestionsOut>();
+    server.on('POST /suggestions/s-flag/dismiss', () => late.answer);
+    server.on(ADD_TASK, () => taskOut('t-1', TASK.wording));
+    const tree = await render(<EntryPage />);
+    await press(tree, 'suggestion-no:s-flag');
+    server.on(LOOK, () => Promise.reject(noSignal()));
+    await press(tree, 'suggestion-add:s-task');
+    late.give(found(TASK, { ...FLAG, status: 'dismissed' }));
+    await flush();
+    expect(card(tree, 's-flag')).toContain('You said no. You can still add it.');
+    expect(card(tree, 's-task')).toEqual(['Task', 'Added', 'Call the plumber back', 'Open task']);
+  });
 });
 
 describe('when the answer to Add does not come', () => {
@@ -633,6 +703,27 @@ describe('when the answer to Add does not come', () => {
   });
 });
 
+describe('when the answer to Add settles nothing', () => {
+  // The card must not say "not added" about something that may be there.
+  it.each([
+    ['the server had a problem', 500, 'Internal Server Error'],
+    ['the server was not reached behind its door', 503, null],
+    ['the sign-in has run out', 401, 'Not authenticated'],
+    ['it took too long', 408, null],
+    ['too much at once', 429, null],
+    ['it was sent before with another wording', 409, 'create_client_id reused with a different task'],
+  ])('because %s', async (_, status, detail) => {
+    server.on(LOOK, () => found(TASK));
+    server.on(ADD_TASK, () => Promise.reject(httpError(status, detail ?? undefined)));
+    const tree = await render(<EntryPage />);
+    server.on(LOOK, () => Promise.reject(noSignal()));
+    await press(tree, 'suggestion-add:s-task');
+    expect(linesIn(tree, 'suggestion-problem:s-task')).toEqual([
+      'We could not confirm that this was saved. Try again.',
+    ]);
+  });
+});
+
 describe('when Add is refused', () => {
   it('because the job has moved: the entry is read again and says so', async () => {
     server.on(LOOK, () => found(FLAG));
@@ -651,7 +742,9 @@ describe('when Add is refused', () => {
 
   it('because it was added already: the card shows what was saved', async () => {
     server.on(LOOK, () => found(TASK));
-    server.on(ADD_TASK, () => Promise.reject(httpError(409, 'suggestion_unusable: used')));
+    server.on(ADD_TASK, () =>
+      Promise.reject(httpError(409, 'create_client_id reused with a different task')),
+    );
     const tree = await render(<EntryPage />);
     server.on(LOOK, () =>
       found({ ...TASK, status: 'accepted', final_wording: 'Ring the plumber', record_id: 't-1' }),
@@ -660,9 +753,12 @@ describe('when Add is refused', () => {
     expect(card(tree, 's-task')).toEqual(['Task', 'Added', 'Ring the plumber', 'Open task']);
   });
 
-  it('for any other reason: not added', async () => {
+  it.each([
+    [422, 'Title is too long'],
+    [409, 'suggestion_unusable: the suggestion can no longer be used'],
+  ])('for any other reason: not added (%i)', async (status, detail) => {
     server.on(LOOK, () => found(TASK));
-    server.on(ADD_TASK, () => Promise.reject(httpError(422, 'Title is too long')));
+    server.on(ADD_TASK, () => Promise.reject(httpError(status, detail)));
     const tree = await render(<EntryPage />);
     await press(tree, 'suggestion-add:s-task');
     expect(linesIn(tree, 'suggestion-problem:s-task')).toEqual([
@@ -698,9 +794,14 @@ describe('what stays on the page', () => {
   it('a first read that failed can be repeated', async () => {
     server.on(LOOK, () => Promise.reject(noSignal()));
     const tree = await render(<EntryPage />);
-    expect(section(tree)).toEqual(['AI suggestions', 'Could not load the AI suggestions.', 'Retry']);
-    server.on(LOOK, () => without('unread'));
+    const couldNotLoad = ['AI suggestions', 'Could not load the AI suggestions.', 'Retry'];
+    expect(section(tree)).toEqual(couldNotLoad);
+    const second = held<SuggestionsOut>();
+    server.on(LOOK, () => second.answer);
     await press(tree, 'suggestions-reload');
+    expect(section(tree)).toEqual(couldNotLoad);
+    second.give(without('unread'));
+    await flush();
     expect(shown(tree, 'suggestions-ask')).toHaveLength(1);
   });
 
@@ -718,6 +819,8 @@ describe('what stays on the page', () => {
     server.on(LOOK, () => Promise.reject(noSignal()));
     act(() => useAuthStore.setState({ sessionNonce: 2 }));
     client.clear();
+    // The next person has the same entry open, and nothing was read for them.
+    client.setQueryData(['suggestions', 'e1', 1], without('unread'));
     late.give(found(TASK));
     await flush();
     expect(JSON.stringify(client.getQueriesData({ queryKey: ['suggestions'] }))).not.toContain('plumber');

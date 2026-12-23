@@ -1072,9 +1072,11 @@
   "suggestions": {
     "title": "AI 建议",
     "ask": "让 AI 读这条记录",
-    "ask_note": "测试用，只写编的内容。文字会发给 Anthropic（Claude）。",
+    "ask_note": "测试用，只写编的内容。文字、日期时间和项目名称会发给 Anthropic（Claude）。",
+    "sending": "正在发送…",
     "reading": "AI 正在读…可以先离开，回来就能看到结果。",
     "failed": "这次没有读成。",
+    "no_answer": "没有收到回答。",
     "try_again": "再试一次",
     "too_long": "这条记录太长。AI 最多读 {{max}} 个字。",
     "load_failed": "无法加载 AI 建议。",
