@@ -54,6 +54,23 @@ async def _lifespan(app: "FastAPI"):
 error_logger = logging.getLogger("app.errors")
 
 
+def _show_own_log_lines() -> None:
+    """Let the INFO lines of ``app.*`` reach the server's output.
+
+    uvicorn sets up its own loggers and nothing else, and Python's default
+    drops what is below WARNING: without this no INFO line of this codebase,
+    the start-up lines below included, is ever seen in ``flyctl logs``.
+    """
+    own = logging.getLogger("app")
+    own.setLevel(logging.INFO)
+    if not own.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("%(levelname)s:     %(name)s %(message)s")
+        )
+        own.addHandler(handler)
+
+
 def create_app() -> FastAPI:
     """Build and return the FastAPI application.
 
@@ -64,6 +81,7 @@ def create_app() -> FastAPI:
     Phase 1 URLs are unprefixed (no ``/api/v1`` yet).
     """
     settings = get_settings()
+    _show_own_log_lines()
 
     # Prod-readiness Slice 1 / ADR 0002: emit a single startup line that
     # confirms the resolved environment + booleans only. NEVER log a
