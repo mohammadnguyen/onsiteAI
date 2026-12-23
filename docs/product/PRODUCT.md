@@ -112,7 +112,7 @@ Moving: once an entry has a Job, only the builder moves it to another one, with 
 
 Time: the day shown is the day the entry was recorded, never presented as the day the work happened (DEC-TIME-001). Recorded means that it reached the server: an entry written without signal carries the day it was sent.
 
-Out: any mark, tick, stage, count or percentage; the word "progress" on these screens; planned dates, payment, acceptance; writing an entry from the Job page; AI. Nothing new is stored except a Job chosen by a person, so the display can be taken off without losing anything.
+Out: any mark, tick, stage, count or percentage; the word "progress" on these screens; planned dates, payment, acceptance; writing an entry from the Job page; AI on the Job page or in the Jobs list. (The trial on an entry's own page in the test app is a section of its own, "AI suggestions (test app)", and adds nothing to these screens.) Nothing new is stored except a Job chosen by a person, so the display can be taken off without losing anything.
 
 Validation: after three weeks on real running Jobs, at least two dated times the builder found on the phone where a Job was up to instead of asking somebody, and a note of how often the answer was in the entries but too far down. Stopping point: this section; nothing is added to it before that reading. Changes to how these screens look and are operated, an easier choice of the Job among them, wait until the planned features are live and the interface is gone over as a whole (founder, 2026-12-23). The build goes ahead of ADR-002's baseline step under a scoped exception (`docs/decisions/ADR-002-exception-003-job-site-log.md`).
 
@@ -148,10 +148,31 @@ Evidence: the flag pins the entry version the user saw; if the entry changed bef
 
 Who: anyone who can read the entry may flag it; the flagger and the builder may view the flag; only the builder changes its state and reads the builder's note. A viewer who cannot read the entry sees no entry-derived text (the flag's title included) and no attachment summary. In v1 the builder is the admin role; before release the founder confirms that the real accounts' roles match this.
 
-Out: AI-proposed Potential Variations (extraction line paused) and every later stage of the §38 lifecycle (scope review, draft, send, sign, authorise, invoice, pay) stay DIRECTION. The build goes ahead of ADR-002's baseline step under a scoped exception (`docs/decisions/ADR-002-exception-001-manual-potential-variation.md`); validation stays with H3.
+Out: AI-proposed Potential Variations, except as suggestions in the test app ("AI suggestions (test app)" below). Every later stage of the §38 lifecycle (scope review, draft, send, sign, authorise, invoice, pay) stays DIRECTION. The build goes ahead of ADR-002's baseline step under a scoped exception (`docs/decisions/ADR-002-exception-001-manual-potential-variation.md`); validation stays with H3.
 
 Source: DEC-PV-001 (Charter §38, Amendment 11)
 Ack: 320ab15b0725
+
+### AI suggestions (test app)
+
+In the Forey Test app (ADR-005) a person can ask AI to read one Site Log entry, on that entry's page. It is there and nowhere else: not on the Job page, not in the Jobs list, no badge, no reminder. The real app does not show it and the real server does not offer it.
+
+What comes back: Tasks and Potential Variations as cards, plain facts as a list that is only shown. The original text stays above them. When it finds none, the page says that AI found no task or variation, never that there is nothing to do.
+
+Adding: one tap creates an ordinary Task or flag in that person's name, through the same create route and under the same rules as one made by hand; a flag still pins the version and the Job on the screen. The wording can be changed first. Nothing else of the suggestion is taken over: no assignee, due date, Job or approval, and the suggested wording of a flag carries no amount. "No" puts a card aside; it can still be added afterwards. Nothing is selected in advance.
+
+Who: the person who asked, while they can read the entry. Nobody else sees the suggestions, not even the builder.
+
+Boundary: the code that calls the model cannot reach the database, and the database refuses a Task or flag of AI origin that does not name a suggestion accepted by the person who created it (DEC-AI-BOUNDARY-001). Kept for every suggestion: the entry version, the item as the model returned it, the wording as shown, the final wording, who decided and when (DEC-EVIDENCE-001).
+
+What leaves the app: the entry's text, its date and time, and the Job's name or that it has none; nothing else, and only when somebody asks. The screen says so and asks for made-up notes only. An entry that AI has read cannot serve as an unseen note in the held-out set; it is marked before the text leaves.
+
+Out: asking back about unclear notes; reading without being asked; voice, photos and PDFs; a suggested assignee, due date or Job; notifications; several entries at once; anything about progress.
+
+Validation: whether it works on a real phone, and whether reading the cards and tapping is less work than typing the same things in by hand. The founder judges it on made-up notes, which count towards no gate (H1, H2, H3). Stopping point: this section. It switches itself off eight weeks after it is switched on, and it is switched off the same day if a record of AI origin exists without its accepted suggestion, or if the feature answers anywhere but the test server. The real app waits for three things: Baseline v0.1 on record; the model, prompt, answer format and input in use measured on the same unseen notes; and a separate founder decision. The build goes ahead of ADR-002's baseline step under a scoped exception (`docs/decisions/ADR-002-exception-004-ai-suggestions-test-app.md`).
+
+Source: DEC-AI-SUGGEST-001 (Charter §22, §38, Amendment 13)
+Ack: 1170f57241f3
 
 ### Active recall / passive precision
 

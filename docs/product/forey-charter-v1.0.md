@@ -165,6 +165,11 @@ Applies-To: slice-1
 
 In Slice 1 a Potential Variation is created by explicit human action from an existing Site Log Event, without the user re-entering its information. It records only that someone flagged a possible scope or commercial change for the builder to check, and it pins the entry version that person confirmed when flagging; if the entry changed before saving, the person confirms again. It is found by Job. Its review states are To Check, Following Up and Follow-up Ended; ending keeps a reason. Anyone who may read the source entry may flag it; the flagger and the builder may view the flag; only the builder changes its state and reads the builder's note; the source entry's text and attachments stay behind the entry's own read rule. A flag is not client approval, a price, entitlement to charge or authority to start work, and it is independent of Task status. AI-proposed Potential Variations and every later stage of the Variation lifecycle remain outside this decision.
 
+### DEC-AI-SUGGEST-001 — AI suggestions from an entry's text, test app only [DECIDED]
+Applies-To: slice-1
+
+In the test app a person may ask AI to read the text of one Site Log Event they can read. What it finds is shown on that entry's page, with the original text, to the person who asked and to nobody else: Tasks and Potential Variations, which that person can add, reword or turn down, and plain facts, which are only shown. A Candidate becomes a Task or a Potential Variation only when that person adds it; the record is then theirs, under the same rules as one made by hand. Of a suggestion only the wording is taken over, never an assignee, due date, Job or approval, and the suggested wording of a Potential Variation carries no amount. AI reads only when asked; of the entry it is sent the text, the date and time, and the Job's name or that it has none, and nothing else. The trial ends by itself eight weeks after it is switched on. The real app does not offer this until Baseline v0.1 is on record, the model, prompt, answer format and input in use have been measured on the same unseen notes, and the founder decides separately.
+
 ### DEC-GATE-H4-001 — H4 action gate (provisional) [DECIDED]
 Applies-To: h4
 
@@ -846,7 +851,7 @@ This does not mean every conversation must happen inside Forey.
 
 # 22. Tasks — DECIDED (original: CORE CAPABILITY)
 
-Registry: DEC-TASK-001, DEC-ONTOLOGY-001
+Registry: DEC-TASK-001, DEC-ONTOLOGY-001, DEC-AI-SUGGEST-001
 
 Forey should support project Tasks.
 
@@ -1261,9 +1266,9 @@ It determines how financial information is rendered and interpreted.
 
 ---
 
-# 38. Variation — DECIDED (Potential Variation concept, builder-determination principle, and the human flag with its three review states per Amendment 11; full lifecycle: DIRECTION) (original: CORE COMMERCIAL CASE)
+# 38. Variation — DECIDED (Potential Variation concept, builder-determination principle, the human flag with its three review states per Amendment 11, and AI suggestions of one in the test app only per Amendment 13; full lifecycle: DIRECTION) (original: CORE COMMERCIAL CASE)
 
-Registry: DEC-ONTOLOGY-001, DEC-AI-BOUNDARY-001, DEC-PV-001
+Registry: DEC-ONTOLOGY-001, DEC-AI-BOUNDARY-001, DEC-PV-001, DEC-AI-SUGGEST-001
 
 Forey should help prevent additional work from being:
 
@@ -2008,6 +2013,12 @@ Evidence position, stated plainly: the sceptic review returned `insufficient-evi
 Founder decision of 2026-12-22, new registry entry **DEC-SITELOG-JOB-001**. It promotes one bounded part of §15 into Slice 1: a Job's page shows the Site Log Events linked to it, and the Jobs list shows the newest one of each active Job. The founder had asked for project progress, expecting a saved note about finished work to be found on its Job. Two larger versions were reviewed first and are set aside for now: a list of work per Job to tick off, and a mark set by hand on an entry. Each asks for a further act that somebody has to keep doing. The rest of §15, team-wide visibility (§21) and Progress (§30) remain DIRECTION.
 
 Evidence position, stated plainly: both sceptic reviews returned `insufficient-evidence` (no documented case behind the request). The version taken starts from the simpler alternative the second review describes; the record lists where it differs, the line in the Jobs list among them. That it answers "where is this Job up to" is unverified; PRODUCT.md states how that is judged. Record: `docs/decisions/DEC-SITELOG-JOB-001-sceptic-review.md`. The build goes ahead of ADR-002's baseline step under a separate exception limited to this package: `docs/decisions/ADR-002-exception-003-job-site-log.md`. The amended §15 heading and the new registry entry are acknowledged in PRODUCT.md in the same commit.
+
+### Amendment 13 — AI suggestions from an entry's text, in the test app only (2026-12-24)
+
+Founder decision of 2026-12-24, new registry entry **DEC-AI-SUGGEST-001**. Slice 1 runs from capture through Candidate and human confirmation to Site Truth (§62, Amendment 2); so far AI Candidates exist only in the eval tools. This amendment lets the Forey Test app try it in one bounded form: a person asks AI to read one saved entry and gets Tasks and Potential Variations as suggestions, which become records only when that person adds them. For the test app only, it sets aside the line of Amendment 11 that keeps AI-proposed Potential Variations with the paused extraction line. The real app keeps that line and ADR-002's order. Asking back about unclear notes, reading without being asked, voice, photos, and a suggested assignee, date or Job are not part of it.
+
+Evidence position, stated plainly: the sceptic review returned `insufficient-evidence`. No case is on record where making Tasks and flags by hand failed, and the results with this prompt so far come from notes it was tuned on. The trial settles neither point. It shows whether suggestions work on a phone and save work against typing; made-up notes count towards no gate (H1, H2, H3). Record: `docs/decisions/DEC-AI-SUGGEST-001-sceptic-review.md`. The build goes ahead of ADR-002's baseline step under a separate exception limited to the test app: `docs/decisions/ADR-002-exception-004-ai-suggestions-test-app.md`. The amended §38 heading and the new registry entry are acknowledged in PRODUCT.md in the same commit.
 
 ### Repository Authority Split
 
