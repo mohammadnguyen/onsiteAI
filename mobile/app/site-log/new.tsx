@@ -26,6 +26,7 @@ import { useMe } from '../../src/api/hooks/useAuth';
 import { useJobs } from '../../src/api/hooks/useJobs';
 import { JobPickerSheet } from '../../src/components/JobPickerSheet';
 import { BackLink } from '../../src/siteLog/BackLink';
+import { refreshEntryLists } from '../../src/siteLog/entryLists';
 import { useLeaveGuard } from '../../src/siteLog/useLeaveGuard';
 import { useScreenActive } from '../../src/siteLog/useScreenActive';
 import { notify } from '../../src/siteLog/dialogs';
@@ -552,17 +553,17 @@ export default function NewSiteLogEntry() {
     } finally {
       drafts.endSubmit(captureClientId);
       setBusy(false);
+      // Whatever came of it, and whether or not the user is still here: the
+      // server can hold the entry even when this ended in an error. The
+      // screens that list entries stay mounted behind this one, so without
+      // this they would still show the state from before.
+      refreshEntryLists(qc);
     }
 
     // ---- Bookkeeping: always, whether or not the user is still here ----
-    // The list screen stays mounted behind this one, so without this it
-    // would still show the state from before this capture existed. And a
-    // capture the server confirmed must release its draft and its files
+    // A capture the server confirmed must release its draft and its files
     // even if the user walked away - otherwise it keeps a slot against the
     // per-account limit and keeps files nothing will ever send.
-    if (outcome.kind !== 'error') {
-      qc.invalidateQueries({ queryKey: ['site-log', 'mine'] });
-    }
     if (outcome.kind === 'complete') {
       await drafts.removeAndRelease(captureClientId);
     }

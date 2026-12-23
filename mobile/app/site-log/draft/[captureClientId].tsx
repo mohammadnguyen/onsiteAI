@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { useMe } from '../../../src/api/hooks/useAuth';
 import { BackLink } from '../../../src/siteLog/BackLink';
+import { refreshEntryLists } from '../../../src/siteLog/entryLists';
 import { useScreenActive } from '../../../src/siteLog/useScreenActive';
 import { confirmDestructive, notify } from '../../../src/siteLog/dialogs';
 import { runSubmit } from '../../../src/siteLog/submit';
@@ -79,12 +80,11 @@ export default function ResumeSiteLogDraft() {
     } finally {
       store.endSubmit(draft.capture_client_id);
       setBusy(false);
+      // Whatever came of it - see new.tsx for why.
+      refreshEntryLists(qc);
     }
 
     // Bookkeeping first and unconditionally - see new.tsx for why.
-    if (outcome.kind !== 'error') {
-      qc.invalidateQueries({ queryKey: ['site-log', 'mine'] });
-    }
     if (outcome.kind === 'complete') {
       await store.removeAndRelease(draft.capture_client_id);
     }

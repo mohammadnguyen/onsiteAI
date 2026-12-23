@@ -69,6 +69,12 @@ jest.mock('../BackLink', () => ({ BackLink: () => null }));
 // about the entry itself, and its query mock answers every query with the
 // entry.
 jest.mock('../../tasks/EntryTasksSection', () => ({ EntryTasksSection: () => null }));
+// The same for the entry's job (entryJobSection.test.tsx). What this screen
+// owes it is the entry it is showing.
+const mockJobSection = jest.fn((_: { event: unknown }) => null);
+jest.mock('../EntryJobSection', () => ({
+  EntryJobSection: (props: { event: unknown }) => mockJobSection(props),
+}));
 jest.mock('../../ui/kit', () => ({ StatusBadge: () => null }));
 jest.mock('expo-file-system/legacy', () => require('./support/memfs'));
 
@@ -295,6 +301,12 @@ describe('what is listed', () => {
     expect(countHost(tree, 'attachment-row')).toBe(2);
     expect(has(tree, 'share:notes')).toBe(true);
     expect(has(tree, 'share:csv')).toBe(true);
+  });
+
+  it('names the job of the entry it is showing', () => {
+    mockEvent = eventWith([]);
+    render();
+    expect(mockJobSection).toHaveBeenLastCalledWith({ event: mockEvent });
   });
 
   it('offers nothing to open for an attachment that is not stored', () => {

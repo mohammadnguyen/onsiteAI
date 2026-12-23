@@ -13,6 +13,8 @@ declare module 'react-test-renderer' {
     /** A string for a host node ('View', 'Text'); the component otherwise. */
     type: unknown;
     props: Record<string, any>;
+    /** What it is rendered in; null at the top. */
+    parent: ReactTestInstance | null;
     /** Rendered children: instances, or the strings of text nodes. */
     children: Array<ReactTestInstance | string>;
     findByProps(props: Record<string, unknown>): ReactTestInstance;
