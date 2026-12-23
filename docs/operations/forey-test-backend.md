@@ -109,25 +109,32 @@ nothing of it and the server says "not available":
 **Never set them on the real backend.** It refuses to use them (`APP_ENV` is
 `staging` there), but the key would lie on a server that has no use for it.
 
-The key is typed without being shown and never stands in a command line:
+The key is typed without being shown and never stands in a command line. In
+PowerShell:
 
-```bash
-read -rs KEY && printf 'ANTHROPIC_API_KEY=%s\n' "$KEY" \
-  | flyctl secrets import --app forey-test-api; unset KEY
+```powershell
+$key = [System.Net.NetworkCredential]::new('', (Read-Host 'Key' -AsSecureString)).Password
+"ANTHROPIC_API_KEY=$key" | flyctl secrets import --app forey-test-api
+Remove-Variable key
 ```
 
-Then on, off, and what the server made of it. Each `secrets` command restarts
-the machine:
+In Bash:
 
 ```bash
-flyctl secrets set --app forey-test-api \
-  AI_SUGGESTIONS_ENABLED=true AI_SUGGESTIONS_END_DATE=<YYYY-MM-DD>
+read -rs KEY && printf 'ANTHROPIC_API_KEY=%s\n' "$KEY" | flyctl secrets import --app forey-test-api; unset KEY
+```
+
+Then on, off, and what the server made of it, in either shell. Each `secrets`
+command restarts the machine:
+
+```
+flyctl secrets set --app forey-test-api AI_SUGGESTIONS_ENABLED=true AI_SUGGESTIONS_END_DATE=<YYYY-MM-DD>
 flyctl secrets unset --app forey-test-api AI_SUGGESTIONS_ENABLED
-
-# One line per start: "on last_day=…", "off", or "switched on but not
-# available: <why>".
-flyctl logs --app forey-test-api --no-tail | grep ai_suggestions
+flyctl logs --app forey-test-api --no-tail
 ```
+
+The log has one line with `ai_suggestions` per start: `on last_day=…`, `off`,
+or why it is not on although something was set.
 
 Going back to an image from before this feature needs two statements first,
 or lists with a record made from a suggestion fail to load. They are in the
@@ -244,6 +251,42 @@ flyctl machine restart <api-machine-id> --app forey-test-api
 Recovery is finished when section (b) of
 [Verification](#verification--and-what-it-does-not-prove) passes, not when
 `/healthz` returns 200.
+
+## Updating — a new version on the environment that exists
+
+**The migration first, the deployment second.** A new image on the old schema
+answers 500 for every Task and flag while `/healthz` says 200. The other way
+round the old image goes on serving, as long as the migration only adds
+something. One that changes or removes something needs a plan of its own.
+
+The migration runs on a machine made for it from the new image: it has the
+app's secrets, no public address and no volume, and ends by itself after an
+hour. Start it from an empty folder, because `backend/fly.toml` names the real
+backend; steps 1 and 4 run from `backend/` of a clean copy of the reviewed
+commit. A version without a migration needs only steps 1 and 4. The commands
+work in PowerShell and in Bash:
+
+```
+# 1. Build the image. Nothing is deployed yet.
+flyctl deploy --build-only --push --remote-only --config fly.test.toml --app forey-test-api --image-label ft-<sha7>
+
+# 2. The machine for the migration. Note its id.
+flyctl machine run registry.fly.io/forey-test-api:ft-<sha7> sleep 3600 --app forey-test-api --region syd --vm-size shared-cpu-1x --vm-memory 512 --rm
+
+# 3. Migrate from it, and look before and after.
+flyctl ssh console --app forey-test-api --machine <id> --command "alembic current"
+flyctl ssh console --app forey-test-api --machine <id> --command "alembic upgrade head"
+flyctl ssh console --app forey-test-api --machine <id> --command "alembic current"
+
+# 4. Deploy that same image.
+flyctl deploy --image registry.fly.io/forey-test-api:ft-<sha7> --config fly.test.toml --app forey-test-api
+
+# 5. Remove the machine from step 2, and only that one. One must be left.
+flyctl machine destroy <id> --app forey-test-api --force
+flyctl machines list --app forey-test-api
+```
+
+Then [Verification](#verification--and-what-it-does-not-prove).
 
 ## Creation from scratch
 

@@ -19,6 +19,7 @@ logger = logging.getLogger("app.startup")
 # Real Forey runs as "staging". It must never answer here, switch or not.
 _ALLOWED_ENVIRONMENTS = frozenset({"test", "development"})
 _ON = frozenset({"1", "true", "yes", "on"})
+_OFF = frozenset({"", "0", "false", "no", "off"})
 
 
 def in_sydney(moment: datetime) -> datetime:
@@ -43,20 +44,23 @@ def problem_with(settings: Settings, now: datetime) -> str | None:
     return "over" if today > last_day else None
 
 
-def _switched_on(settings: Settings) -> bool:
-    return settings.ai_suggestions_enabled.strip().lower() in _ON
+def _switch(settings: Settings) -> str:
+    return settings.ai_suggestions_enabled.strip().lower()
 
 
 def is_available() -> bool:
     settings = get_settings()
-    return _switched_on(settings) and problem_with(settings, datetime.now().astimezone()) is None
+    return _switch(settings) in _ON and problem_with(settings, datetime.now().astimezone()) is None
 
 
 def log_at_start(settings: Settings) -> None:
     """One line when the server starts: on, off, or on but unusable and why.
     Never anything about the key beyond whether there is one."""
-    if not _switched_on(settings):
+    if _switch(settings) in _OFF:
         logger.info("ai_suggestions off")
+        return
+    if _switch(settings) not in _ON:
+        logger.error("ai_suggestions off: AI_SUGGESTIONS_ENABLED says neither yes nor no")
         return
     problem = problem_with(settings, datetime.now().astimezone())
     if problem is None:

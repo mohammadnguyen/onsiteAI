@@ -79,8 +79,15 @@ def shown_text(kind: AiCandidateKind, text: str) -> str:
     return line if any(char.isalnum() for char in line) else ""
 
 
+def _all_of(kind: AiCandidateKind, item: dict) -> tuple:
+    """The whole item, spacing aside. Only the very same is a repeat: two
+    whose cards look alike ("Order tiles", for two bathrooms) are two."""
+    attrs = ((name, " ".join(value.split())) for name, value in item["attrs"].items())
+    return (kind, " ".join(item["summary"].split()), *sorted(a for a in attrs if a[1]))
+
+
 def read_answer(text: str) -> list[Item]:
-    """The items worth showing, without empty ones and exact repeats."""
+    """The items worth showing, without empty ones and repeats."""
     try:
         answer = json.loads(text, parse_constant=_refuse)
     except (ValueError, RecursionError):
@@ -90,12 +97,13 @@ def read_answer(text: str) -> list[Item]:
         raise NotUsable("wrong_shape")
 
     items: list[Item] = []
-    seen: set[tuple[AiCandidateKind, str]] = set()
+    seen: set[tuple] = set()
     for position, fact in enumerate(facts, start=1):
         kind = AiCandidateKind(fact["type"].lower())
         wording = shown_text(kind, fact["summary"])
-        if wording and (kind, wording) not in seen:
-            seen.add((kind, wording))
+        whole = _all_of(kind, fact)
+        if wording and whole not in seen:
+            seen.add(whole)
             items.append(Item(position, kind, wording, fact))
     return items
 

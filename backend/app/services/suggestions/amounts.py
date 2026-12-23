@@ -7,9 +7,9 @@ the wording.
 
 Only what is plainly money goes. The hard case is 块: the spoken word for a
 dollar, and also the counter for tiles, boards and panes. "加 25 块瓷砖" must
-keep its number, so a number with 块 stays whenever it may be a count. What
-is left in by that rule is still only the note's own words on a card that a
-person reads before adding.
+keep its number and "换玻璃门加 800 块" must not, so the words right beside the
+number decide. What slips through is still only the note's own words on a card
+that a person reads before adding.
 """
 
 from __future__ import annotations
@@ -26,11 +26,24 @@ _NUMERALS = "零〇一二两三四五六七八九十百千万亿几"
 _CHINESE = rf"(?<![{_NUMERALS}])[{_NUMERALS}]++"
 _NUMBER = rf"(?:{_DIGITS}|{_CHINESE})(?:多|来)?"
 _RANGE = r"\s?[-–—~～到至]\s?"
+# "three hundred", "a couple of thousand". At most eight words, for the same
+# reason as above.
+_WORD = (
+    r"(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+    r"|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty"
+    r"|hundred|thousand|couple|few|half)"
+)
+_SPELLED = rf"(?<![a-z]){_WORD}(?:[\s-](?:{_WORD}|of|and)){{0,7}}"
 
-_SIGN = r"(?:(?:au|a|us|nz)?\$|(?<![a-z])(?:aud|usd|rmb)|[¥￥€£]|澳币|澳元|人民币)"
+_SIGN = r"(?:(?:au|a|us|nz)?[$＄]|(?<![a-z])(?:aud|usd|nzd|rmb)|[¥￥€£]|澳币|澳元|人民币)"
+# "3 grand" and "two grand for the door", not "12 Grand Ave" or "a grand stair".
+_SPOKEN_UNIT = (
+    r"(?:(?:(?:us|nz|aussie|australian)\s)?dollars?(?![a-z])|bucks?(?![a-z])"
+    r"|grand(?=\s?(?:$|[^\sa-z]|(?:extra|more|plus|for|or|and|to|each)(?![a-z]))))"
+)
 _UNIT = (
-    r"(?:(?:dollars?|bucks?|grand|aud|usd|rmb)(?![a-z])"
-    r"|澳币|澳元|澳刀|人民币|块钱|元(?![件素旦])|刀(?![切片具把架]))"
+    rf"(?:{_SPOKEN_UNIT}|(?:aud|usd|nzd|rmb)(?![a-z])|[$＄€£](?!\s?\d)"
+    r"|[澳美纽欧]元|[澳美纽]币|[澳美]刀|美金|人民币|块钱|元(?![件素旦])|刀(?![切片具把架]))"
 )
 # "plus GST", "ex GST", "含 GST", "+GST"
 _GST = (
@@ -40,14 +53,29 @@ _GST = (
 _MONEY = re.compile(
     rf"{_SIGN}\s?{_NUMBER}(?:{_RANGE}(?:{_SIGN}\s?)?{_NUMBER})?(?:\s?{_UNIT})?(?:{_GST})?"
     rf"|{_NUMBER}(?:{_RANGE}{_NUMBER})?\s?{_UNIT}(?:{_GST})?"
-    rf"|{_NUMBER}{_GST}",
+    rf"|{_NUMBER}{_GST}"
+    rf"|{_SPELLED}\s{_SPOKEN_UNIT}(?:{_GST})?",
     re.IGNORECASE,
 )
 
 _KUAI = re.compile(rf"(?P<number>{_NUMBER}(?:{_RANGE}{_NUMBER})?)\s?块(?:{_GST})?", re.IGNORECASE)
-_COUNTED_IN_KUAI = "砖|板|瓦|玻璃|石|木|毯|草皮|镜"
-_COUNT_FOLLOWS = re.compile(rf"\s?[^\s，。；、,.;:：]{{0,3}}?(?:{_COUNTED_IN_KUAI})")
-_PRICE_WORD = re.compile("贵|便宜|价|钱|费|付|多收|赔")
+# Counted in 块, unless it is about the work, the price or the door made of it.
+_THING = (
+    r"(?:砖|板|瓦|玻璃|石(?!膏)[材头]?+|木(?!匠)[料头方]?+|毯|草皮|镜子?+|棉|砌块)"
+    r"(?!的?[钱费价工门窗])"
+)
+_ENGLISH_THING = r"[a-z]*(?:tile|brick|board|sheet|panel|paver|slab|block|batt|pane)s?(?![a-z])"
+# "120 块灰色地砖", "120 块 grey tiles", but not "800 块换玻璃" or "500 块 for the tiles".
+_THING_AFTER = re.compile(
+    rf"\s?[^\s，。；、,.;:：换改做装给用买修拆送把让就]{{0,3}}?{_THING}"
+    rf"|\s?(?:(?!(?:for|per|on|to|of|the|in|and|or)\s)[a-z]+\s)?{_ENGLISH_THING}",
+    re.IGNORECASE,
+)
+# "地板砖再要 120 块", "保温棉还差 200 块".
+_THING_BEFORE = re.compile(rf"{_THING}\s?[再多还又只共差少缺补买订要][加要了补买订差]{{0,2}}\s?$")
+# "多收 80 块", "贵了 50 块".
+_PRICE_BEFORE = re.compile(r"(?:贵|便宜|价|钱|费用?|付|收|赔|花)[了是要约再多]{0,3}\s?$")
+_BESIDE = 12
 
 _CUT = "…"
 
@@ -61,20 +89,19 @@ def _is_a_hundred_or_more(number: str) -> bool:
 
 
 def _cut_kuai(text: str) -> str:
-    """块 after a number is money from a hundred up, unless it counts
-    something: a thing counted in 块 follows, or stands anywhere in the text
-    and no word about price does."""
-    about_counts = re.search(_COUNTED_IN_KUAI, text) and not _PRICE_WORD.search(text)
+    """块 after a number: a count when a thing that is counted so stands right
+    after it; money when a word about price stands right before it; otherwise
+    money from a hundred up, unless such a thing stands right before it."""
 
-    def decide(found: re.Match[str]) -> str:
-        is_a_count = (
-            about_counts
-            or not _is_a_hundred_or_more(found["number"])
-            or _COUNT_FOLLOWS.match(text, found.end())
-        )
-        return found.group() if is_a_count else _CUT
+    def is_a_count(found: re.Match[str]) -> bool:
+        if _THING_AFTER.match(text, found.end()):
+            return True
+        before = text[max(0, found.start() - _BESIDE) : found.start()]
+        if _PRICE_BEFORE.search(before):
+            return False
+        return not _is_a_hundred_or_more(found["number"]) or bool(_THING_BEFORE.search(before))
 
-    return _KUAI.sub(decide, text)
+    return _KUAI.sub(lambda found: found.group() if is_a_count(found) else _CUT, text)
 
 
 def without_amounts(text: str) -> str:

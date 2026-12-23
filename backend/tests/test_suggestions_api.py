@@ -142,6 +142,15 @@ async def _count(db, model) -> int:
     return (await db.execute(select(func.count()).select_from(model))).scalar_one()
 
 
+async def _put_on(db, event, job_id) -> None:
+    """What relinking an entry does to it."""
+    await db.execute(
+        update(SiteLogEvent)
+        .where(SiteLogEvent.site_log_event_id == event.site_log_event_id)
+        .values(job_id=job_id)
+    )
+
+
 async def _transitions(db, event) -> list[CaptureEligibilityTransition]:
     q = (
         select(CaptureEligibilityTransition)
@@ -545,18 +554,45 @@ async def test_records_made_by_hand_are_as_before(client, db_session, seeded_con
     assert created.changed_fields["origin"] == "manual"
 
 
-async def test_a_job_with_added_records_stays_one_job(
+async def test_the_entry_moves_to_another_job_in_between(
     client, db_session, seeded_admin, seeded_contributor, model
 ):
-    """The entry moves to another Job between reading and adding: a flag asks
-    what the person saw, a task takes the entry's Job, as by hand."""
-    job = await mk_job(db_session, seeded_admin, name="First")
-    entry = await mk_entry(db_session, seeded_contributor, job=job)
-    _, flag, _ = await _suggestions(client, seeded_contributor, entry)
-    other = await mk_job(db_session, seeded_admin, name="Second")
-    r = await _add_flag(client, seeded_contributor, entry, flag, job_id=str(other.job_id))
+    """Between reading and adding. A flag is for the Job the person saw, a
+    task goes where the entry is now, both as by hand."""
+    first = await mk_job(db_session, seeded_admin, name="First")
+    second = await mk_job(db_session, seeded_admin, name="Second")
+    before, now = str(first.job_id), str(second.job_id)
+    entry = await mk_entry(db_session, seeded_contributor, job=first)
+    _, flag, task = await _suggestions(client, seeded_contributor, entry)
+    await _put_on(db_session, entry, second.job_id)
+
+    r = await _add_flag(client, seeded_contributor, entry, flag, job_id=before)
     assert r.status_code == 409 and r.json()["detail"].startswith("job_changed")
     assert all(c.status == "open" for c in await _rows(db_session, AiCandidate))
+    r = await _add_task(client, seeded_contributor, entry, task)
+    assert r.status_code == 201 and r.json()["job"]["job_id"] == now
+    # Once the person has seen the new Job, the flag can be added there.
+    r = await _add_flag(client, seeded_contributor, entry, flag, job_id=now)
+    assert r.status_code == 201 and r.json()["job"]["job_id"] == now
+
+
+async def test_a_resend_after_the_end_still_gets_its_record(
+    client, db_session, seeded_contributor, model, monkeypatch
+):
+    """The answer to "Add" was lost, and the trial ended before the phone
+    asked again. A refusal would have the person add it a second time."""
+    entry = await mk_entry(db_session, seeded_contributor)
+    _, flag, task = await _suggestions(client, seeded_contributor, entry)
+    for add, suggestion, record in (
+        (_add_task, task, Task), (_add_flag, flag, PotentialVariation),
+    ):
+        switch(monkeypatch)
+        first = await add(client, seeded_contributor, entry, suggestion)
+        assert first.status_code == 201
+        switch(monkeypatch, ai_suggestions_end_date="2026-01-01")
+        resent = await add(client, seeded_contributor, entry, suggestion)
+        assert resent.status_code == 200 and resent.json() == first.json()
+        assert await _count(db_session, record) == 1
 
 
 # ------------------------------------------------------------------ "No"
@@ -630,15 +666,28 @@ async def test_losing_the_entry_loses_its_suggestions(
     entry = await mk_entry(db_session, seeded_contributor, job=job)
     worker = await mk_user(db_session)
     task = (await _suggestions(client, worker, entry))[TASK_AT]
-    await db_session.execute(
-        update(SiteLogEvent)
-        .where(SiteLogEvent.site_log_event_id == entry.site_log_event_id)
-        .values(job_id=None)
-    )
+    await _put_on(db_session, entry, None)
     assert (await _get(client, worker, entry)).status_code == 404
     assert (await _dismiss(client, worker, task)).status_code == 404
     assert (await _add_task(client, worker, entry, task)).status_code == 404
     assert await _count(db_session, Task) == 0
+
+
+async def test_losing_the_entry_while_it_is_being_read(
+    client, db_session, seeded_admin, seeded_contributor, model
+):
+    """Whether the person may read it is asked again after the call."""
+    job = await mk_job(db_session, seeded_admin)
+    entry = await mk_entry(db_session, seeded_contributor, job=job)
+    worker = await mk_user(db_session)
+
+    async def taken_off_the_job():
+        await _put_on(db_session, entry, None)
+
+    model.meanwhile = taken_off_the_job
+    r = await _ask(client, worker, entry)
+    assert len(model.sent) == 1
+    assert r.status_code == 404 and r.json() == {"detail": "Site log event not found"}
 
 
 # -------------------------------------------------------------- failures

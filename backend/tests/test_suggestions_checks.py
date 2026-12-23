@@ -111,7 +111,7 @@ def test_empty_items_and_exact_repeats_are_left_out():
         answer(
             fact(summary="  \n "),
             fact(summary="Call Dave"),
-            fact(summary="Call  Dave "),
+            fact(summary="Call  Dave ", location=" "),
             fact("site_log_fact", "Call Dave"),
             fact("potential_variation", "$1,200"),
         )
@@ -120,6 +120,20 @@ def test_empty_items_and_exact_repeats_are_left_out():
         (2, TASK, "Call Dave"),
         (4, FACT, "Call Dave"),
     ]
+
+
+def test_two_that_only_look_alike_are_two():
+    """Leaving one out would lose it without a trace. What tells them apart
+    may even be something the card does not show: an amount, the change."""
+    alike = [
+        fact(summary="Order tiles", location="ensuite"),
+        fact(summary="Order tiles", location="laundry"),
+        fact("potential_variation", "Extra door, $900"),
+        fact("potential_variation", "Extra door, $1,200"),
+        fact("potential_variation", "Move the door", change="400 mm to the left"),
+        fact("potential_variation", "Move the door", change="into the hall"),
+    ]
+    assert [i.as_returned for i in checks.read_answer(answer(*alike))] == alike
 
 
 def test_a_long_wording_is_cut_to_a_title():
@@ -165,8 +179,15 @@ def test_a_date_the_note_does_not_hold_was_worked_out():
         ("Extra bracing A$2k", "Extra bracing …"),
         ("Extra bracing AUD 1,800", "Extra bracing …"),
         ("Extra bracing, about 1800 dollars", "Extra bracing, about …"),
-        ("New door for two grand or $1.5k-2k", "New door for two grand or …"),
+        ("New door for two grand or $1.5k-2k", "New door for … or …"),
         ("New door 3 grand", "New door …"),
+        ("A grand extra for the pergola", "… extra for the pergola"),
+        ("Extra bracing for three hundred dollars", "Extra bracing for …"),
+        ("Extra bracing, a couple of hundred bucks", "Extra bracing, …"),
+        ("Extra bracing, sixteen hundred and forty-five dollars", "Extra bracing, …"),
+        ("Extra bracing, 300$", "Extra bracing, …"),
+        ("Extra bracing, ＄1500", "Extra bracing, …"),
+        ("Extra bracing, 300 US dollars", "Extra bracing, …"),
         ("Between $1,000 and $1,500", "Between … and …"),
         ("$1000-1500 for the door", "… for the door"),
         ("New door 1200 ex GST", "New door …"),
@@ -180,7 +201,20 @@ def test_a_date_the_note_does_not_hold_was_worked_out():
         ("加一个插座 350 刀", "加一个插座 …"),
         ("加一个插座 ¥2000 不含 GST", "加一个插座 …"),
         ("换门 2 万澳元", "换门 …"),
+        ("加一个插座 300 美元", "加一个插座 …"),
         ("瓷砖贵了 500 块", "瓷砖贵了 …"),
+        ("瓷砖贵了 50 块", "瓷砖贵了 …"),
+        ("每个插座多收 80 块", "每个插座多收 …"),
+        # About a thing made of what is counted in 块, not about pieces of it.
+        ("换木门加 1200 块", "换木门加 …"),
+        ("换玻璃门加 800 块", "换玻璃门加 …"),
+        ("加 800 块玻璃门", "加 …玻璃门"),
+        ("加 800 块换玻璃", "加 …换玻璃"),
+        ("加 1200 块把石材换掉", "加 …把石材换掉"),
+        ("天花板降低加 500 块", "天花板降低加 …"),
+        ("加 500 块石膏板钱", "加 …石膏板钱"),
+        ("付 500 块木工费", "付 …木工费"),
+        ("加 500 块 for the tiles", "加 … for the tiles"),
     ],
 )
 def test_amounts_go(text, left):
@@ -199,6 +233,9 @@ def test_amounts_go(text, left):
         "Level 2, unit 14",
         "2026-12-24",
         "Grand entrance gets a new door",
+        "12 Grand Ave: owner wants a taller fence",
+        "A grand stair instead of the plain one",
+        "Two extra doors, one hundred mm wider",
         "加 25 块瓷砖",
         "瓷砖多加 25 块",
         "地板砖再要 120 块",
@@ -206,6 +243,13 @@ def test_amounts_go(text, left):
         "两块玻璃换成双层",
         "把这一块改大",
         "多加一百块红砖",
+        "赔 3 块玻璃",
+        "保温棉再要 200 块",
+        "砌块再加 300 块",
+        "玻璃还差 200 块",
+        "加 150 块石膏板",
+        "加 120 块 tiles",
+        "加 120 块 grey plasterboard",
         "4K 摄像头",
         "一刀切",
         "两刀具柜",
@@ -217,7 +261,10 @@ def test_counts_and_sizes_stay(text):
     assert without_amounts(text) == text
 
 
-@pytest.mark.parametrize("piece", ["1", "一", "$", "1-", "1,000 ", "百万 块 ", "$1 "])
+@pytest.mark.parametrize(
+    "piece",
+    ["1", "一", "$", "1-", "1,000 ", "百万 块 ", "$1 ", "a ", "two hundred ", "1 grand ", "砖再"],
+)
 def test_a_text_of_absurd_length_is_handled_like_any_other(piece):
     long = "Move the door " + piece * (50_000 // len(piece)) + " 块"
     assert checks.shown_text(FLAG, long).startswith("Move the door")
@@ -274,14 +321,28 @@ def test_the_last_day_is_a_sydney_day():
     assert availability.problem_with(settings(), midnight) == "over"
 
 
-@pytest.mark.parametrize("value", ["", "0", "false", "no", "off", "maybe"])
-def test_anything_but_a_clear_yes_is_off(value, monkeypatch, caplog):
+@pytest.mark.parametrize("value", ["", "0", "false", " No ", "off"])
+def test_off(value, monkeypatch, caplog):
     off = settings(ai_suggestions_enabled=value, ai_suggestions_end_date="2999-01-01")
     monkeypatch.setattr(availability, "get_settings", lambda: off)
     assert availability.is_available() is False
     with caplog.at_level(logging.INFO, logger="app.startup"):
         availability.log_at_start(off)
-    assert [r.getMessage() for r in caplog.records] == ["ai_suggestions off"]
+    [line] = caplog.records
+    assert (line.levelno, line.getMessage()) == (logging.INFO, "ai_suggestions off")
+
+
+@pytest.mark.parametrize("value", ["ture", "maybe", "sk-ant-in-the-wrong-place"])
+def test_a_mistyped_switch_is_off_and_said_to_be_wrong(value, monkeypatch, caplog):
+    mistyped = settings(ai_suggestions_enabled=value, ai_suggestions_end_date="2999-01-01")
+    monkeypatch.setattr(availability, "get_settings", lambda: mistyped)
+    assert availability.is_available() is False
+    with caplog.at_level(logging.INFO, logger="app.startup"):
+        availability.log_at_start(mistyped)
+    [line] = caplog.records
+    assert line.levelno == logging.ERROR
+    assert "AI_SUGGESTIONS_ENABLED says neither yes nor no" in line.getMessage()
+    assert value not in caplog.text
 
 
 @pytest.mark.parametrize("value", ["1", "true", " TRUE ", "yes", "on"])

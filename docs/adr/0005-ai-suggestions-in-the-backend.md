@@ -64,5 +64,5 @@ measured with one exact prompt, answer format and model.
   the expense parser and this one.
 - Reading voice, photos or several entries, asking back, or offering this in
   the real app needs a new decision, not a wider setting.
-- Deploying needs the migration first; settings and commands are in
-  `docs/operations/forey-test-backend.md`.
+- Deploying needs the migration first: "Updating" in
+  `docs/operations/forey-test-backend.md`, which also has the settings.
