@@ -32,6 +32,7 @@ Any new idea arriving mid-sequence (quoting, Gantt, new candidate types, integra
 Each exception to the sequence above is a separate founder decision with its own reason and scope.
 
 - [Exception 001](ADR-002-exception-001-manual-potential-variation.md) — manual Potential Variation (DEC-PV-001) built ahead of Baseline v0.1; that package only; the AI line stays paused (founder, 2026-11-07).
+- [Exception 003](ADR-002-exception-003-job-site-log.md) — a Job shows its Site Log entries (DEC-SITELOG-JOB-001), built ahead of Baseline v0.1; that package only (founder, 2026-12-22).
 
 ## Re-entry bar for strategy discussion
 
