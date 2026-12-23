@@ -336,6 +336,34 @@ describe('having an entry read', () => {
     expect(linesIn(tree, 'suggestions-ask')).toEqual(['Try again']);
   });
 
+  it('tried again without an answer: the failure from before is not told again', async () => {
+    server.on(LOOK, () => without('failed'));
+    server.on(ASK, () => Promise.reject(noSignal()));
+    const tree = await render(<EntryPage />);
+    expect(linesIn(tree, 'suggestions-failed')).toEqual(['It could not be read this time.']);
+    server.on(LOOK, () => Promise.reject(noSignal()));
+    await press(tree, 'suggestions-ask');
+    expect(linesIn(tree, 'suggestions-failed')).toEqual(['No answer came back.']);
+    // The server is heard again, and it did fail.
+    server.on(LOOK, () => without('failed'));
+    await readAgain();
+    expect(linesIn(tree, 'suggestions-failed')).toEqual(['It could not be read this time.']);
+  });
+
+  it('that failed is told while its own answer is still missing', async () => {
+    withCheckClock();
+    server.on(LOOK, () => without('unread'));
+    server.on(ASK, () => held<SuggestionsOut>().answer);
+    const tree = await render(<EntryPage />);
+    await press(tree, 'suggestions-ask');
+    server.on(LOOK, () => without('reading'));
+    await pass(2000);
+    server.on(LOOK, () => without('failed'));
+    await pass(2000);
+    expect(shown(tree, 'suggestions-reading')).toHaveLength(0);
+    expect(linesIn(tree, 'suggestions-failed')).toEqual(['It could not be read this time.']);
+  });
+
   it('that goes on although the connection was lost is waited for', async () => {
     server.on(LOOK, () => without('unread'));
     server.on(ASK, () => Promise.reject(noSignal()));
@@ -557,10 +585,15 @@ describe('adding', () => {
     });
     const tree = await render(<EntryPage />);
     await press(tree, 'suggestion-edit:s-task');
-    expect(shown(tree, 'suggestion-input:s-task')[0].props.value).toBe('Call the plumber back');
+    expect(shown(tree, 'suggestion-input:s-task')[0].props).toMatchObject({
+      value: 'Call the plumber back',
+      // Done closes the keyboard, which may lie over Add.
+      submitBehavior: 'blurAndSubmit',
+      returnKeyType: 'done',
+    });
     expect(card(tree, 's-task')).toEqual([
       'Task',
-      'Only this text is saved. Write the place or the day in here if you need it.',
+      'Add saves only this text. Write the place or the day in here if you need it.',
       'Add',
       'Cancel',
     ]);
@@ -679,6 +712,19 @@ describe('when the answer to Add does not come', () => {
     await press(tree, 'suggestion-add:s-task');
     expect(card(tree, 's-task')).toEqual(['Task', 'Added', 'Call the plumber back', 'Open task']);
     expect(linesIn(tree, 'entry-task:t-1')).toContain('Call the plumber back');
+  });
+
+  it('nothing is said before the server has been asked', async () => {
+    server.on(LOOK, () => found(TASK));
+    server.on(ADD_TASK, () => Promise.reject(noSignal()));
+    const tree = await render(<EntryPage />);
+    const look = held<SuggestionsOut>();
+    server.on(LOOK, () => look.answer);
+    await press(tree, 'suggestion-add:s-task');
+    expect(shown(tree, 'suggestion-problem:s-task')).toHaveLength(0);
+    look.give(found(added));
+    await flush();
+    expect(card(tree, 's-task')).toContain('Added');
   });
 
   it.each([
@@ -821,8 +867,22 @@ describe('what stays on the page', () => {
     client.clear();
     // The next person has the same entry open, and nothing was read for them.
     client.setQueryData(['suggestions', 'e1', 1], without('unread'));
+    const cancel = jest.spyOn(client, 'cancelQueries');
     late.give(found(TASK));
     await flush();
+    expect(JSON.stringify(client.getQueriesData({ queryKey: ['suggestions'] }))).not.toContain('plumber');
+    // Nor is a look of theirs called off.
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('nor when the account changes at the very last moment', async () => {
+    server.on(LOOK, () => without('unread'));
+    server.on(ASK, () => found(TASK));
+    const tree = await render(<EntryPage />);
+    jest.spyOn(client, 'cancelQueries').mockImplementation(async () => {
+      useAuthStore.setState({ sessionNonce: 2 });
+    });
+    await press(tree, 'suggestions-ask');
     expect(JSON.stringify(client.getQueriesData({ queryKey: ['suggestions'] }))).not.toContain('plumber');
   });
 });

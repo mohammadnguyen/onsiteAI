@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -103,6 +103,12 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
   });
   const state = q.data?.state;
 
+  // From here on the server's state tells how it went, not our own request:
+  // its answer may be lost, and "Sending" would come back.
+  useEffect(() => {
+    if (state === 'reading') setAsking(false);
+  }, [state]);
+
   /** One suggestion as it is now. The others may be newer and stay as they are. */
   const replace = (id: string, now: Partial<SuggestionOut>) =>
     qc.setQueryData<SuggestionsOut | null>(
@@ -141,7 +147,7 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
       if (!known?.available || known.state === 'read') return;
       // A check still on its way is older than this answer.
       await qc.cancelQueries({ queryKey: key, exact: true });
-      qc.setQueryData(key, answer);
+      if (!isStale()) qc.setQueryData(key, answer);
     } catch {
       if (isStale()) return;
       // Seen only if the entry is still unread. Any other state, which the
@@ -200,8 +206,14 @@ export function useEntrySuggestions(event: SiteLogEventOut) {
     /** Asked, and not yet known to have reached the server. */
     sending: asking && state !== 'reading' && state !== 'read',
     reading: state === 'reading',
-    /** The last try: failed on the server, or nothing came back from it. */
-    failure: state === 'failed' ? ('failed' as const) : noAnswer ? ('no_answer' as const) : null,
+    /** The last try: failed on the server, or nothing is known about it. A
+     *  "failed" from before that try, with no newer word, says nothing. */
+    failure:
+      state === 'failed' && !(noAnswer && q.isError)
+        ? ('failed' as const)
+        : noAnswer
+          ? ('no_answer' as const)
+          : null,
     ask,
     add,
     dismiss,

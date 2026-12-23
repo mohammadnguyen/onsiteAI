@@ -1103,7 +1103,7 @@
       "add": "Add",
       "edit": "Edit",
       "no": "No",
-      "edit_hint": "Only this text is saved. Write the place or the day in here if you need it.",
+      "edit_hint": "Add saves only this text. Write the place or the day in here if you need it.",
       "added": "Added",
       "open_task": "Open task",
       "open_flag": "Open flag",
