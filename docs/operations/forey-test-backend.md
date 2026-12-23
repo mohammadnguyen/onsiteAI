@@ -9,6 +9,7 @@ Read this before running anything:
 | If you are | Go to | Do NOT |
 |---|---|---|
 | Fixing the environment that exists | [Recovery](#recovery--the-environment-that-exists) | Run the creation sequence. It rotates `JWT_SECRET`, signing the test phone out mid-acceptance, and re-seeds the accounts, re-promoting the contributor the isolation test depends on |
+| Bringing a new version to it | [Updating](#updating--a-new-version-on-the-environment-that-exists) | Deploy before the migration, or run the creation sequence |
 | Building a new one from nothing | [Creation from scratch](#creation-from-scratch) | Run it while the current one is alive unless you mean to replace it |
 
 The existing backend (`sitetracker-backend-staging.fly.dev`) carries the
@@ -273,10 +274,14 @@ flyctl deploy --build-only --push --remote-only --config fly.test.toml --app for
 # 2. The machine for the migration. Note its id.
 flyctl machine run registry.fly.io/forey-test-api:ft-<sha7> sleep 3600 --app forey-test-api --region syd --vm-size shared-cpu-1x --vm-memory 512 --rm
 
-# 3. Migrate from it, and look before and after.
-flyctl ssh console --app forey-test-api --machine <id> --command "alembic current"
-flyctl ssh console --app forey-test-api --machine <id> --command "alembic upgrade head"
-flyctl ssh console --app forey-test-api --machine <id> --command "alembic current"
+# 3. Migrate from it, and look before and after. On Windows each of these ends
+#    with "Error: The handle is invalid." even when all went well: judge by
+#    what `alembic current` prints.
+flyctl ssh console --app forey-test-api --machine <id> --command "sh -c 'cd /app && .venv/bin/alembic current'"
+flyctl ssh console --app forey-test-api --machine <id> --command "sh -c 'cd /app && .venv/bin/alembic upgrade head'"
+flyctl ssh console --app forey-test-api --machine <id> --command "sh -c 'cd /app && .venv/bin/alembic current'"
+#    STOP if the last one does not show the new revision with "(head)". Leave
+#    out step 4: the old image goes on serving.
 
 # 4. Deploy that same image.
 flyctl deploy --image registry.fly.io/forey-test-api:ft-<sha7> --config fly.test.toml --app forey-test-api

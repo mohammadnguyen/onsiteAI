@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 import uuid
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
@@ -181,6 +182,9 @@ def test_a_date_the_note_does_not_hold_was_worked_out():
         ("Extra bracing, about 1800 dollars", "Extra bracing, about …"),
         ("New door for two grand or $1.5k-2k", "New door for … or …"),
         ("New door 3 grand", "New door …"),
+        ("Extra 5 grand all up", "Extra … all up"),
+        ("New doors, 3 grand per door", "New doors, … per door"),
+        ("New door, 2 grand if approved", "New door, … if approved"),
         ("A grand extra for the pergola", "… extra for the pergola"),
         ("Extra bracing for three hundred dollars", "Extra bracing for …"),
         ("Extra bracing, a couple of hundred bucks", "Extra bracing, …"),
@@ -215,6 +219,11 @@ def test_a_date_the_note_does_not_hold_was_worked_out():
         ("加 500 块石膏板钱", "加 …石膏板钱"),
         ("付 500 块木工费", "付 …木工费"),
         ("加 500 块 for the tiles", "加 … for the tiles"),
+        ("加 800 块 replace tiles", "加 … replace tiles"),
+        ("加 500 块贴瓷砖", "加 …贴瓷砖"),
+        ("加 800 块玻璃推拉门", "加 …玻璃推拉门"),
+        ("多收 300 块玻璃安装费", "多收 …玻璃安装费"),
+        ("加五百刀", "加…"),
     ],
 )
 def test_amounts_go(text, left):
@@ -235,6 +244,7 @@ def test_amounts_go(text, left):
         "Grand entrance gets a new door",
         "12 Grand Ave: owner wants a taller fence",
         "A grand stair instead of the plain one",
+        "3 grand columns at the porch",
         "Two extra doors, one hundred mm wider",
         "加 25 块瓷砖",
         "瓷砖多加 25 块",
@@ -250,6 +260,15 @@ def test_amounts_go(text, left):
         "加 150 块石膏板",
         "加 120 块 tiles",
         "加 120 块 grey plasterboard",
+        "加 120 块 light grey tiles",
+        "加 150 块 10mm 石膏板",
+        "加 120 块 600x600 地砖",
+        "再加 200 块浅灰色地砖",
+        "瓷砖不够，还差 120 块",
+        "石膏板多用了 120 块",
+        "地砖要再订 150 块",
+        "天花多 3 块",
+        "腻子再批两刀",
         "4K 摄像头",
         "一刀切",
         "两刀具柜",
@@ -263,11 +282,18 @@ def test_counts_and_sizes_stay(text):
 
 @pytest.mark.parametrize(
     "piece",
-    ["1", "一", "$", "1-", "1,000 ", "百万 块 ", "$1 ", "a ", "two hundred ", "1 grand ", "砖再"],
+    [
+        "1", ",000", "一", "$", "1-", "1,000 ", "百万 块 ", "$1 ", "a ", "two hundred ",
+        "1 grand ", "砖再", "100 块a", "100 块 10",
+    ],
 )
 def test_a_text_of_absurd_length_is_handled_like_any_other(piece):
+    """And as fast: the whole server waits while this runs. A search that slows
+    down with the square of the length would take most of a minute."""
     long = "Move the door " + piece * (50_000 // len(piece)) + " 块"
+    started = time.perf_counter()
     assert checks.shown_text(FLAG, long).startswith("Move the door")
+    assert time.perf_counter() - started < 5
 
 
 def test_a_number_longer_than_python_reads_is_still_money():
