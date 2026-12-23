@@ -47,7 +47,8 @@ export type TaskOut = {
   task_id: string;
   title: string;
   status: TaskStatus;
-  origin: 'manual';
+  /** Made by hand, or by adding an AI suggestion (test app only). */
+  origin: 'manual' | 'ai_suggestion';
   /** YYYY-MM-DD, a calendar date with no time. */
   due_date: string | null;
   job: TaskJob | null;
@@ -64,6 +65,8 @@ export type TaskCreateBody = {
   title: string;
   assignee_user_id: string | null;
   due_date: string | null;
+  /** The AI suggestion this task is made from (DEC-AI-SUGGEST-001). */
+  ai_candidate_id?: string;
 };
 
 /** Only the fields sent are changed. `job_id` can be set, never cleared. */

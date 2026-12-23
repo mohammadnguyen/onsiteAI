@@ -1068,5 +1068,48 @@
       "note_needed": "Add a note for Other.",
       "save": "Save"
     }
+  },
+  "suggestions": {
+    "title": "AI suggestions",
+    "ask": "Have AI read this entry",
+    "ask_note": "For testing: made-up notes only. The text is sent to Anthropic (Claude).",
+    "reading": "AI is reading… You can leave this page. The result will be here when you come back.",
+    "failed": "It could not be read this time.",
+    "try_again": "Try again",
+    "too_long": "This entry is too long. AI reads up to {{max}} characters.",
+    "load_failed": "Could not load the AI suggestions.",
+    "none": "AI found no task or variation in this entry.",
+    "job": "Adding puts it on: {{job}}",
+    "job_unnamed": "Adding puts it on this entry's job.",
+    "no_job": "Added without a job: this entry has none.",
+    "facts": "What AI read (view only):",
+    "more_facts": "AI also read, view only: {{n}}",
+    "show": "Show",
+    "hide": "Hide",
+    "details": {
+      "requester": "Asked by: {{value}}",
+      "person": "Person: {{value}}",
+      "trade": "Trade: {{value}}",
+      "location": "Place: {{value}}",
+      "when": "When: {{value}}",
+      "due": "Due: {{value}}",
+      "dependency": "Waits for: {{value}}"
+    },
+    "card": {
+      "task": "Task",
+      "potential_variation": "Potential variation",
+      "add": "Add",
+      "edit": "Edit",
+      "no": "No",
+      "edit_hint": "Only this text is saved. Write the place or the day in here if you need it.",
+      "added": "Added",
+      "open_task": "Open task",
+      "open_flag": "Open flag",
+      "dismissed": "You said no. You can still add it.",
+      "counted_from": "Dates are counted from {{date}}, the day of this entry.",
+      "unconfirmed": "We could not confirm that this was saved. Try again.",
+      "job_changed": "The entry's job has just changed. Check the job, then add it.",
+      "not_added": "Not added. Check the entry and try again."
+    }
   }
 }
