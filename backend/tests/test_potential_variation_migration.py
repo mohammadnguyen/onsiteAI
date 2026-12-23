@@ -3,9 +3,12 @@
 Runs against its own scratch database so neither ``sitetracker_test`` nor any
 other migration test's scratch database is touched:
 
-    upgrade head → PV tables, types, constraints, FKs present →
+    upgrade f3b4c5d6e7a8 → PV tables, types, constraints, FKs present →
     downgrade e1f2a3b4c5d6 → PV tables and types gone, tasks intact →
-    upgrade head → present again
+    upgrade f3b4c5d6e7a8 → present again
+
+To this revision, not "head": later migrations build on it and have their
+own round trips.
 
 The downgrade is exercised here, on a disposable database, because it must
 work (a native enum type left behind would make the next upgrade fail). It
@@ -199,7 +202,7 @@ async def _assert_pv_schema() -> None:
 
 @pytest.mark.asyncio
 async def test_pv_migration_round_trip(scratch_db):
-    up = _alembic("upgrade", "head")
+    up = _alembic("upgrade", PV_REVISION)
     assert up.returncode == 0, f"upgrade failed:\n{up.stdout}\n{up.stderr}"
     assert await _version() == PV_REVISION
     await _assert_pv_schema()
@@ -219,7 +222,7 @@ async def test_pv_migration_round_trip(scratch_db):
         "jobs", "users",
     } <= tables
 
-    up2 = _alembic("upgrade", "head")
+    up2 = _alembic("upgrade", PV_REVISION)
     assert up2.returncode == 0, f"re-upgrade failed:\n{up2.stdout}\n{up2.stderr}"
     assert await _version() == PV_REVISION
     await _assert_pv_schema()

@@ -95,5 +95,21 @@ class SiteLogContentMismatch(SiteLogError):
     """
 
 
+class SiteLogWithdrawn(SiteLogError):
+    """The entry was withdrawn; a model does not get to read it."""
+
+
+class SiteLogNoText(SiteLogError):
+    """Nothing to read: the entry holds attachments only."""
+
+
+class SiteLogTextTooLong(SiteLogError):
+    """Longer than what the caller is prepared to send."""
+
+
+class SiteLogSetAside(SiteLogError):
+    """Chosen for the official extraction test, so no model may see it."""
+
+
 class SiteLogAlreadyAssigned(SiteLogError):
     """assign-job on an event that already has a Job — use relink — 409."""

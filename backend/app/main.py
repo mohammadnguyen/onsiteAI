@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse
 
 from app.api.router import api_router
 from app.config import get_settings, resolved_env_file_path
+from app.services.suggestions import log_at_start as log_ai_suggestions
 
 logger = logging.getLogger("app.startup")
 
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
         settings.jwt_secret_is_valid,
         len(settings.cors_allowed_origins),
     )
+    log_ai_suggestions(settings)
 
     # Audit E5: the API is internal-only ("Proprietary - Internal Use Only");
     # expose the interactive docs / raw OpenAPI schema only in dev + test, not

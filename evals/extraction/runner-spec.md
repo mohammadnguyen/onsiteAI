@@ -149,6 +149,8 @@ Answer format, sent with the request so that the provider holds the answer to it
 
 Chosen with `--prompt guided-v2`. The user message and the answer format are those of `guided-v1`. It adds the founder's ruling on problems found on site (annotation-schema-v0.2 §4.1), leaves out trades' and suppliers' own mistakes (a working reading, same section), says more precisely what the labels already mean by a task and by a commercial change, names the language to write in, and asks for one short phrase per attribute and no amount on a variation even when the note gives one.
 
+The AI suggestions in the test app use a copy of it (`backend/app/services/suggestions/prompt.py`, DEC-AI-SUGGEST-001). `tests/test_app_prompt_is_the_measured_one.py` fails when the two differ.
+
 System:
 
 ```text

@@ -10,11 +10,18 @@ queue) remain the source of truth.
 ## When To Use
 
 Any new code path that consumes parser output, LLM output, or a
-confidence-weighted classifier result. Today this is the parser
-pipeline only; a real LLM is not yet wired (`MockLLMParser` is the
-current implementation).
+confidence-weighted classifier result. Today there are two:
+
+- the **expense parser** (below), where a real LLM is not yet wired
+  (`MockLLMParser` is the current implementation);
+- **AI suggestions** from a Site Log entry, which call a real model, in
+  the test app only (`backend/app/services/suggestions/`,
+  [ADR 0005](../adr/0005-ai-suggestions-in-the-backend.md)). See
+  [Suggestions](#suggestions).
 
 ## Standard Structure
+
+The expense parser:
 
 1. An AI extraction stage is a `async def` function that takes
    narrow inputs (tokens, DB session) and returns a narrow result
@@ -48,13 +55,30 @@ Canonical examples:
   that merges parser output with caller overrides and decides
   review status.
 
+## Suggestions
+
+Where a parser result ends in a review queue, a suggestion waits for the
+person who asked:
+
+1. The model's answer is stored as candidates. Nothing else is written.
+2. The person adds one, changed or not, or says no. "Add" is the ordinary
+   create of the record, with the suggestion named; both are written in
+   one transaction.
+3. The database refuses a record of AI origin without a suggestion that
+   its creator accepted. A new kind of record that AI may suggest gets the
+   same foreign key, not only the same service call.
+
+No confidence number: the model is not asked for one, and every suggestion
+needs a decision anyway. An answer of another shape than agreed is a failed
+reading. It is never repaired or shown in part.
+
 ## Rules
 
 - AI is assistive. Deterministic systems remain the source of truth.
   When the parser disagrees with the user's explicit input, the
   user wins (caller-set fields take precedence per `model_fields_
   set`).
-- Confidence < 0.95 must surface a review reason. Confidence == 0.0
+- (Parser) Confidence < 0.95 must surface a review reason. Confidence == 0.0
   with no candidates and no caller-set value means **hard rejection**
   at the API edge (the CHP behaviour): HTTP 422 with an actionable
   detail, zero side-effects on `expenses` or `expense_review_queue`.
@@ -65,14 +89,19 @@ Canonical examples:
   (`amount_inc_gst`, `job_id`, `supplier_id`, `gst_amount`,
   `expense_date`) must either be saved with `review_status='pending'`
   and a queue row, OR rejected outright. There is no third option.
-- When a real LLM replaces `MockLLMParser`, the call site logs:
-  - prompt content as a stable hash (not the raw content) so
-    repeated identical prompts can be correlated without leaking
-    PII or financial detail,
+- A call to a real LLM logs one line:
+  - the prompt's version and a stable hash (never the content),
   - model identifier and version,
-  - request latency,
-  - response payload (subject to redaction rules — a future ADR).
-- LLM calls live inside the parser pipeline, not in route handlers.
+  - request latency and tokens,
+  - how it ended, as a short code, and how many items came back.
+
+  Never the user's text, the answer or the provider's error text. Where
+  the answer must be kept, it is a row in the database, as in
+  `ai_candidates`, not a log line.
+- LLM calls live in the parser pipeline or in the one reader module of the
+  suggestions package, never in route handlers. The module that calls the
+  model imports nothing that can write.
+- No database connection is held while a model answers.
 
 ## Anti-Patterns
 
@@ -109,6 +138,9 @@ Canonical examples:
   input twice and asserts the second response carries
   `duplicate_of_expense_id` and the `duplicate_suspected` review
   reason. Parser-only tests are insufficient for this.
-- When wiring a real LLM, the test suite gets a deterministic mock
-  (the current `MockLLMParser` shape is the pattern). No test should
-  hit a real LLM endpoint.
+- Where a real LLM is wired, the test suite uses a deterministic
+  stand-in (`MockLLMParser`; `tests/support/suggestions.py`). No test may
+  hit a real LLM endpoint, and `tests/conftest.py` keeps a developer's own
+  key out of the suite.
+- A prompt whose quality was measured elsewhere is compared with its
+  source by a test (`tests/test_app_prompt_is_the_measured_one.py`).

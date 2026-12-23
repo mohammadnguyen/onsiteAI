@@ -9,6 +9,9 @@ requires-python = ">=3.12"
 dependencies = [
     "aioboto3>=13.2.0",
     "alembic>=1.18.4",
+    # Below 2 on purpose: 1.x sends the API version of the practice runs the
+    # AI suggestions rest on (docs/adr/0005-ai-suggestions-in-the-backend.md).
+    "anthropic>=1.12.1,<2",
     "asyncpg>=0.31.0",
     "bcrypt>=4.1,<5",
     "email-validator>=2.3.0",
@@ -77,4 +80,6 @@ dev = [
     "pytest-asyncio>=1.3.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.15.11",
+    # Windows has no time zone database of its own; Linux (CI, the image) has.
+    "tzdata>=2025.2; sys_platform == 'win32'",
 ]

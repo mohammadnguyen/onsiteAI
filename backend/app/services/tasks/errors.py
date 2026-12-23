@@ -31,6 +31,15 @@ class TaskSourceWithdrawn(TaskError):
     message = "The source entry is withdrawn"
 
 
+class TaskSuggestionUnusable(TaskError):
+    """The named AI suggestion cannot become this task: not the caller's,
+    about another entry or version, a flag's, already added, or the trial is
+    over. One answer for all of them. ``suggestion_unusable:`` is the
+    machine-readable part: the app reloads the suggestions."""
+
+    message = "suggestion_unusable: the suggestion can no longer be used"
+
+
 class TaskFingerprintMismatch(TaskError):
     message = "create_client_id reused with a different task"
 

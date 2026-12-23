@@ -4,10 +4,10 @@ Two tables, both additive:
 
 * ``potential_variations`` — one flag: a person marked an existing Site Log
   entry as a possible scope or commercial change for the builder to check.
-  Truth written by explicit human action (DEC-TRUTH-001); no AI path writes
-  here (DEC-AI-BOUNDARY-001). The entry itself is never modified: the flag
-  carries its own copy of what it needs (title, job) and a reference to the
-  exact entry revision the person confirmed when flagging.
+  Truth written by explicit human action (DEC-TRUTH-001). The entry itself is
+  never modified: the flag carries its own copy of what it needs (title, job)
+  and a reference to the exact entry revision the person confirmed when
+  flagging.
 * ``potential_variation_audit_log`` — append-only history. The ``created``
   row is the complete record of the human confirmation (DEC-EVIDENCE-001):
   evidence ref (entry + revision), the server-derived proposed title,
@@ -28,6 +28,11 @@ Boundary notes:
 * ``job_id`` is the FLAG's job, copied from the entry at creation and never
   moved by a later assign or re-link of the entry; changing it is an
   explicit, audited action.
+* A flag added from an AI suggestion (DEC-AI-SUGGEST-001) is made by the
+  person who adds it, through the same create service, and names the
+  suggestion in ``ai_candidate_id``. The database refuses it unless that
+  suggestion was accepted by the person who creates the flag
+  (DEC-AI-BOUNDARY-001).
 * The audit holds titles and the builder's note (no endpoint returns it in
   v1). It must never hold the entry's body text:
   :func:`validate_pv_audit_detail` is the writer-side guard.
@@ -84,9 +89,11 @@ class PvEndReason(str, enum.Enum):
 
 
 class PvOrigin(str, enum.Enum):
-    """How the flag came to exist. v1 has one way: a person made it."""
+    """How the flag came to exist: typed in by a person, or added by a person
+    from an AI suggestion."""
 
     manual = "manual"
+    ai_suggestion = "ai_suggestion"
 
 
 class PvAuditAction(str, enum.Enum):
@@ -214,6 +221,11 @@ class PotentialVariation(Base, TimestampMixin):
         server_default=PvOrigin.manual.value,
     )
 
+    # The suggestion this flag was added from; NULL for a manual one.
+    ai_candidate_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=False
     )
@@ -239,6 +251,19 @@ class PotentialVariation(Base, TimestampMixin):
                 "site_log_event_revisions.revision_no",
             ],
             name="fk_pv_source_revision",
+        ),
+        # One suggestion, at most one flag.
+        UniqueConstraint("ai_candidate_id", name="uq_pv_ai_candidate"),
+        # DEC-AI-BOUNDARY-001: a flag that is not manual names a suggestion,
+        # and that suggestion was accepted by this flag's creator.
+        CheckConstraint(
+            "(origin = 'manual') = (ai_candidate_id IS NULL)",
+            name="ck_pv_origin_suggestion",
+        ),
+        ForeignKeyConstraint(
+            ["ai_candidate_id", "created_by_user_id"],
+            ["ai_candidates.candidate_id", "ai_candidates.accepted_by_user_id"],
+            name="fk_pv_accepted_suggestion",
         ),
         CheckConstraint(
             "char_length(btrim(title)) >= 1", name="ck_pv_title_not_blank"

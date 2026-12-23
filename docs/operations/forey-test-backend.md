@@ -94,6 +94,45 @@ the two apart.
 and incomplete-multipart release gates remain UNVERIFIED and are not
 touched by any result obtained here.**
 
+## AI suggestions — on this backend only
+
+DEC-AI-SUGGEST-001, `docs/adr/0005-ai-suggestions-in-the-backend.md`. Three
+secrets on `forey-test-api`. All three must be right, otherwise the app shows
+nothing of it and the server says "not available":
+
+| Secret | Value |
+|---|---|
+| `ANTHROPIC_API_KEY` | A key made for this server alone, in a Claude Console workspace with its own monthly spend limit |
+| `AI_SUGGESTIONS_ENABLED` | `true` to switch on |
+| `AI_SUGGESTIONS_END_DATE` | The last day it works, `YYYY-MM-DD`, Sydney time: eight weeks after switching on |
+
+**Never set them on the real backend.** It refuses to use them (`APP_ENV` is
+`staging` there), but the key would lie on a server that has no use for it.
+
+The key is typed without being shown and never stands in a command line:
+
+```bash
+read -rs KEY && printf 'ANTHROPIC_API_KEY=%s\n' "$KEY" \
+  | flyctl secrets import --app forey-test-api; unset KEY
+```
+
+Then on, off, and what the server made of it. Each `secrets` command restarts
+the machine:
+
+```bash
+flyctl secrets set --app forey-test-api \
+  AI_SUGGESTIONS_ENABLED=true AI_SUGGESTIONS_END_DATE=<YYYY-MM-DD>
+flyctl secrets unset --app forey-test-api AI_SUGGESTIONS_ENABLED
+
+# One line per start: "on last_day=…", "off", or "switched on but not
+# available: <why>".
+flyctl logs --app forey-test-api --no-tail | grep ai_suggestions
+```
+
+Going back to an image from before this feature needs two statements first,
+or lists with a record made from a suggestion fail to load. They are in the
+migration `backend/alembic/versions/a4c5d6e7f8b9_add_ai_suggestions.py`.
+
 ## Cost estimate
 
 Fly.io published list pricing, read 2026-09-19. These are list rates, not a

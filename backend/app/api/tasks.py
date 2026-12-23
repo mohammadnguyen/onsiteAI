@@ -91,6 +91,7 @@ _STATUS = {
     task_svc.TaskSourceNotFound: 404,
     task_svc.TaskJobNotFound: 404,
     task_svc.TaskSourceWithdrawn: 409,
+    task_svc.TaskSuggestionUnusable: 409,
     task_svc.TaskFingerprintMismatch: 409,
     task_svc.TaskForbidden: 403,
     task_svc.TaskJobCompleted: 422,
@@ -123,6 +124,7 @@ async def create_task(
             title=payload.title,
             assignee_user_id=payload.assignee_user_id,
             due_date=payload.due_date,
+            ai_candidate_id=payload.ai_candidate_id,
         )
     except task_svc.TaskError as exc:
         raise _map(exc) from exc

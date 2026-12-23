@@ -11,6 +11,11 @@ the existing task; the same key with a different body is refused.
 Requests for one key are handled one at a time (a transaction-scoped
 advisory lock, the labour day-lock pattern), and a key already used is
 answered before anything that can change between two requests is checked.
+
+A person can also add a task from an AI suggestion (DEC-AI-SUGGEST-001):
+``ai_candidate_id`` names it, everything else is the same. The suggestion is
+marked accepted in the transaction that writes the task, so neither exists
+without the other. It gives the task nothing but its proposed title.
 """
 
 from __future__ import annotations
@@ -25,11 +30,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.ai_suggestion import AiCandidateKind
 from app.models.task import Task, TaskAuditAction, TaskOrigin, TaskStatus
 from app.models.user import User
+from app.services import suggestions as suggestion_svc
 from app.services.site_log_access import TENANT_ID
 
-from .errors import TaskFingerprintMismatch, TaskSourceWithdrawn
+from .errors import TaskFingerprintMismatch, TaskSourceWithdrawn, TaskSuggestionUnusable
 from .rules import (
     audit_row,
     check_assignee,
@@ -99,13 +106,16 @@ async def create_task(
     title: str | None,
     assignee_user_id: uuid.UUID | None,
     due_date: date | None,
+    ai_candidate_id: uuid.UUID | None = None,
 ) -> CreateResult:
     """Create a task from entry ``event_id`` or return the one this key made.
 
     Order: the title must be usable (422) → this creator's requests for
     this key, one at a time → a key already used is a replay (200) or a
     misuse (409) → the entry must be readable (404) → a withdrawn entry is
-    refused (409) → the assignee must be allowed (422) → insert.
+    refused (409) → the assignee must be allowed (422) → a named suggestion
+    must be the caller's own, about this version of this entry, for a task
+    and not added yet (409) → insert.
 
     A key already used is answered before any of the checks after it, on
     purpose: they read state that can change between two requests. A create
@@ -125,6 +135,7 @@ async def create_task(
         title=final_title,
         assignee_user_id=assignee_user_id,
         due_date=due_date,
+        ai_candidate_id=ai_candidate_id,
     )
     # Transaction-scoped: released at this request's commit or rollback.
     await db.execute(
@@ -142,6 +153,7 @@ async def create_task(
     await check_assignee(db, user, assignee_user_id)
 
     proposed = proposed_title_from(revision.body_text)
+    origin = TaskOrigin.manual if ai_candidate_id is None else TaskOrigin.ai_suggestion
     task = Task(
         task_id=uuid.uuid4(),
         tenant_id=TENANT_ID,
@@ -152,7 +164,8 @@ async def create_task(
         status=TaskStatus.to_do,
         assignee_user_id=assignee_user_id,
         due_date=due_date,
-        origin=TaskOrigin.manual,
+        origin=origin,
+        ai_candidate_id=ai_candidate_id,
         created_by_user_id=user.user_id,
         create_client_id=create_client_id,
     )
@@ -161,8 +174,20 @@ async def create_task(
         # insert; the caller's loaded objects stay usable. (The lock above
         # already serialises one key; the unique key stays the backstop.)
         async with db.begin_nested():
+            if ai_candidate_id is not None:
+                proposed = await suggestion_svc.accept(
+                    db,
+                    candidate_id=ai_candidate_id,
+                    user=user,
+                    event_id=event.site_log_event_id,
+                    revision_no=revision.revision_no,
+                    kind=AiCandidateKind.task,
+                    final_wording=final_title,
+                )
             db.add(task)
             await db.flush()
+    except suggestion_svc.SuggestionUnusable:
+        raise TaskSuggestionUnusable() from None
     except IntegrityError:
         existing = await _by_client_id(db, user, create_client_id)
         if existing is None:
@@ -178,14 +203,16 @@ async def create_task(
                 # Evidence ref: the entry and the revision the task was made from.
                 "source_site_log_event_id": str(event.site_log_event_id),
                 "source_revision_no": revision.revision_no,
-                # Proposed (server-derived), human edit, final.
+                # Proposed (server-derived, or the suggestion as shown),
+                # human edit, final.
                 "proposed_title": proposed,
                 "title_edited": final_title != proposed,
                 "final_title": final_title,
                 "assignee_user_id": str_or_none(assignee_user_id),
                 "due_date": iso_or_none(due_date),
                 "job_id": str_or_none(event.job_id),
-                "origin": TaskOrigin.manual.value,
+                "origin": origin.value,
+                **({"ai_candidate_id": str(ai_candidate_id)} if ai_candidate_id else {}),
                 "create_fingerprint": fingerprint,
             },
         )
@@ -196,12 +223,13 @@ async def create_task(
     await db.refresh(task)
     logger.info(
         "task created task_id=%s source_event_id=%s revision_no=%d has_job=%s "
-        "has_assignee=%s has_due_date=%s",
+        "has_assignee=%s has_due_date=%s origin=%s",
         task.task_id,
         event.site_log_event_id,
         revision.revision_no,
         event.job_id is not None,
         assignee_user_id is not None,
         due_date is not None,
+        origin.value,
     )
     return CreateResult(view=await build_view(db, user, task), created=True)
