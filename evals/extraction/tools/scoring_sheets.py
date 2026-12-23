@@ -114,6 +114,7 @@ def render_sheets(name: str, meta: dict, cases: list[dict], rows: list[dict]) ->
         RUN_NOTES[meta["run"]],
         "",
         f"- model: {meta['provider']} / {meta['model']}",
+        f"- prompt: {meta['prompt_version']}",
         f"- dataset: {meta['dataset_version']}",
         f"- cases: {len(rows)}, of which {meta['cases_with_error']} with no usable answer",
         "",

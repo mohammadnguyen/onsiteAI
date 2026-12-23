@@ -18,7 +18,7 @@ explicit **job-context state**, an optional **fact_category** on Site Log
 Facts, and a **modality** field that stops overloading `meta.source`.
 Everything not restated here (types, support levels, gold fact objects,
 labeling procedure, privacy scrubbing, corpus composition) is inherited
-from v0.1 unchanged.
+from v0.1 unchanged. One later ruling on a type is in §4.1.
 
 ---
 
@@ -210,6 +210,25 @@ Rules (DEC-ONTOLOGY-001 Amendment 10):
   error.
 - Expense and Labour remain outside this ontology entirely.
 
+### 4.1 Problems found on site (founder ruling, 2026-12-21)
+
+A problem found on site that may change the work is a
+`potential_variation`, even when the note mentions neither money nor a
+change: a hidden condition, or something that does not match the drawings.
+
+- What was found stays a `site_log_fact`; the possible change is a second
+  fact.
+- The ruling settles the **type**, also where v0.1 §5's stricter commercial
+  standard points the other way. That standard still holds for everything
+  the fact says: no amount, no approval, nobody named to pay.
+
+Working reading, not part of the ruling: a trade's or a supplier's own
+mistake that they only have to put right is not a possible variation, and
+neither is an error in their bill. The founder may rule otherwise.
+
+The JSON shape is unchanged, so the version is too. The ruling applies to
+every note labelled from its date.
+
 ## 5. Baseline eligibility (corrects the earlier development-based draft)
 
 **Independent Baseline eligibility** requires ALL of:
@@ -240,7 +259,7 @@ intended_use:     heldout
 
 ## 6. Everything else
 
-Types and their definitions, support levels and their tests, privacy
-scrubbing, storage policy (real material never in the public repo),
-labeling procedure, blind relabel, ambiguity log, corpus composition and
-worked examples: inherited from v0.1 unchanged.
+Types and their definitions (with the one ruling in §4.1), support levels
+and their tests, privacy scrubbing, storage policy (real material never in
+the public repo), labeling procedure, blind relabel, ambiguity log, corpus
+composition and worked examples: inherited from v0.1 unchanged.
