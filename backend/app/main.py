@@ -163,7 +163,8 @@ def create_app() -> FastAPI:
     # method + URL *path* + exception type only. NEVER log query
     # strings (they can carry business text such as delete reasons),
     # request bodies, headers, tokens, or secret values. The attached
-    # ``exc_info`` traceback contains code locations, not payloads.
+    # ``exc_info`` traceback ends with the error's own text; the engine
+    # keeps the values of a failed statement out of it (app.database).
     @app.exception_handler(Exception)
     async def _log_unhandled_exception(
         request: Request, exc: Exception
