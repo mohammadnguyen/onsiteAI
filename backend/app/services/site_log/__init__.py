@@ -60,9 +60,11 @@ carries them now lives in cohesive modules:
 * :mod:`upload` — the two-phase upload, deliberately one module.
 * :mod:`admin` — reset, finalize, job attribution.
 * :mod:`capture` — declare, and the server-owned inline upload.
+* :mod:`exposure` — what of an entry may be sent to a model, and the record
+  that one got to read it (DEC-AI-SUGGEST-001).
 
 Dependencies run one way: ``errors`` → ``core`` → ``inline`` → ``views`` →
-``upload``/``admin`` → ``capture``. There are no cycles.
+``upload``/``admin``/``exposure`` → ``capture``. There are no cycles.
 
 This module re-exports the service's public surface, so callers keep using
 ``from app.services import site_log as svc``. It is a surface, not a
@@ -99,16 +101,21 @@ from .errors import (
     SiteLogJobCompleted,
     SiteLogJobNotFound,
     SiteLogMediaMismatch,
+    SiteLogNoText,
     SiteLogNotFound,
     SiteLogNothingToReset,
     SiteLogNotReady,
     SiteLogReasonRequired,
     SiteLogResetNotEligible,
     SiteLogSameJob,
+    SiteLogSetAside,
+    SiteLogTextTooLong,
     SiteLogTooLarge,
     SiteLogUploadInProgress,
     SiteLogValidationError,
+    SiteLogWithdrawn,
 )
+from .exposure import NoteForModel, note_for_model, release_to_model
 from .inline import inline_attachment_id
 from .upload import (
     UploadResult,
@@ -143,6 +150,7 @@ __all__ = [
     "JOB_PAGE_MAX",
     "MINE_PAGE_DEFAULT",
     "MINE_PAGE_MAX",
+    "NoteForModel",
     "SessionFactory",
     "SiteLogAlreadyAssigned",
     "SiteLogAttemptSuperseded",
@@ -154,15 +162,19 @@ __all__ = [
     "SiteLogJobCompleted",
     "SiteLogJobNotFound",
     "SiteLogMediaMismatch",
+    "SiteLogNoText",
     "SiteLogNotFound",
     "SiteLogNotReady",
     "SiteLogNothingToReset",
     "SiteLogReasonRequired",
     "SiteLogResetNotEligible",
     "SiteLogSameJob",
+    "SiteLogSetAside",
+    "SiteLogTextTooLong",
     "SiteLogTooLarge",
     "SiteLogUploadInProgress",
     "SiteLogValidationError",
+    "SiteLogWithdrawn",
     "UploadResult",
     "acquire_attachment",
     "assign_job",
@@ -175,6 +187,8 @@ __all__ = [
     "list_job_events",
     "list_mine",
     "list_unassigned",
+    "note_for_model",
+    "release_to_model",
     "relink_job",
     "reset_attachment",
     "upload_attachment",

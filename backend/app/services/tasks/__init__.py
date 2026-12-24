@@ -12,7 +12,8 @@ Modules, dependencies one way: ``errors`` → ``access`` → ``rules`` →
 * :mod:`rules` — proposed-title derivation, title cleaning, the create
   fingerprint, audit rows, assignee and job checks.
 * :mod:`views` — access resolution, the view model, the reads.
-* :mod:`create` — create from an entry, idempotent per creator and key.
+* :mod:`create` — create from an entry, idempotent per creator and key; by
+  hand, or from an AI suggestion that the creator adds.
 * :mod:`update` — PATCH, one audit row per changed field.
 
 Callers use ``from app.services import tasks as task_svc``.
@@ -31,6 +32,7 @@ from .errors import (
     TaskReasonRequired,
     TaskSourceNotFound,
     TaskSourceWithdrawn,
+    TaskSuggestionUnusable,
     TaskValidationError,
 )
 from .rules import proposed_title_from
@@ -60,6 +62,7 @@ __all__ = [
     "TaskReasonRequired",
     "TaskSourceNotFound",
     "TaskSourceWithdrawn",
+    "TaskSuggestionUnusable",
     "TaskValidationError",
     "TaskView",
     "create_task",

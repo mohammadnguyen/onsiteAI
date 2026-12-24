@@ -28,6 +28,9 @@ def get_engine() -> AsyncEngine:
         _engine = create_async_engine(
             settings.database_url,
             echo=(settings.environment == "development"),
+            # An error's text would otherwise carry the values of the failed
+            # statement, a note or a name among them, into the server's log.
+            hide_parameters=(settings.environment != "development"),
             future=True,
             # Audit D-7: managed Postgres (Fly MPG) drops idle connections.
             # pool_pre_ping issues a cheap liveness check on checkout and

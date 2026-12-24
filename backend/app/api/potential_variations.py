@@ -139,6 +139,7 @@ _STATUS = {
     pv_svc.PvSourceWithdrawn: 409,
     pv_svc.PvSourceChanged: 409,
     pv_svc.PvJobChanged: 409,
+    pv_svc.PvSuggestionUnusable: 409,
     pv_svc.PvFingerprintMismatch: 409,
     pv_svc.PvForbidden: 403,
     pv_svc.PvJobCompleted: 422,
@@ -173,6 +174,7 @@ async def create_potential_variation(
             title=payload.title,
             source_revision_no=payload.source_revision_no,
             job_id=payload.job_id,
+            ai_candidate_id=payload.ai_candidate_id,
         )
     except pv_svc.PvError as exc:
         raise _map(exc) from exc

@@ -49,6 +49,12 @@ os.environ.setdefault("CORS_ALLOWED_ORIGINS", "https://localhost.test")
 # The focused test in test_auth_rate_limit.py re-enables it explicitly.
 os.environ.setdefault("AUTH_RATE_LIMIT_PER_MINUTE", "0")
 
+# No test may reach a real model: a developer's own key and switch stay out of
+# the suite. Tests of the AI suggestions turn them on for themselves and put a
+# stand-in where the model is.
+for _name in ("ANTHROPIC_API_KEY", "AI_SUGGESTIONS_ENABLED", "AI_SUGGESTIONS_END_DATE"):
+    os.environ[_name] = ""
+
 # Evidence storage: local filesystem adapter rooted in a per-run temp dir
 # so test uploads never touch the repo tree and runs stay independent.
 os.environ.setdefault(

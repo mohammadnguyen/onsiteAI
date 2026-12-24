@@ -14,6 +14,7 @@ from alembic import context
 from app.config import get_settings
 from app.models.base import Base
 from app.models import (  # noqa: F401  # ensure metadata is registered
+    ai_suggestion,
     category,
     evidence,
     expense,

@@ -77,15 +77,19 @@ def create_fingerprint(
     title: str,
     assignee_user_id: uuid.UUID | None,
     due_date: date | None,
+    ai_candidate_id: uuid.UUID | None = None,
 ) -> str:
     """Canonical hash of what a create asked for (idempotency-key misuse
-    detection only). ``title`` is the cleaned title."""
+    detection only). ``title`` is the cleaned title. A create that names no
+    suggestion hashes as it did before suggestions existed."""
     canonical = {
         "assignee_user_id": str(assignee_user_id) if assignee_user_id else None,
         "due_date": due_date.isoformat() if due_date else None,
         "source_site_log_event_id": str(source_site_log_event_id),
         "title": title,
     }
+    if ai_candidate_id is not None:
+        canonical["ai_candidate_id"] = str(ai_candidate_id)
     blob = json.dumps(
         canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     )

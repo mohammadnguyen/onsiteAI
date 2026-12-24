@@ -17,6 +17,12 @@ entry has moved on since — the person looks again and confirms again, under
 a new key. The server never pins a version or a job the person did not see.
 Both are part of the fingerprint, so a resend under the same key replays
 only if it asks for the same version and the same job.
+
+A person can also add a flag from an AI suggestion (DEC-AI-SUGGEST-001):
+``ai_candidate_id`` names it, everything else is the same, the pin included.
+The suggestion is marked accepted in the transaction that writes the flag,
+so neither exists without the other. It gives the flag nothing but its
+proposed title.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.ai_suggestion import AiCandidateKind
 from app.models.potential_variation import (
     PotentialVariation,
     PvAuditAction,
@@ -37,6 +44,7 @@ from app.models.potential_variation import (
     PvReviewState,
 )
 from app.models.user import User
+from app.services import suggestions as suggestion_svc
 from app.services.site_log_access import TENANT_ID
 
 from .errors import (
@@ -44,6 +52,7 @@ from .errors import (
     PvJobChanged,
     PvSourceChanged,
     PvSourceWithdrawn,
+    PvSuggestionUnusable,
     PvValidationError,
 )
 from .rules import (
@@ -113,6 +122,7 @@ async def create_pv(
     title: str | None,
     source_revision_no: int,
     job_id: uuid.UUID | None,
+    ai_candidate_id: uuid.UUID | None = None,
 ) -> CreateResult:
     """Flag entry ``event_id`` or return the flag this key made.
 
@@ -125,7 +135,9 @@ async def create_pv(
     (409) → the entry must be readable (404) → a withdrawn entry is refused
     (409) → the version the person confirmed must still be the entry's
     current version (409 ``source_changed``) → the job the person confirmed
-    must still be the entry's job (409 ``job_changed``) → insert.
+    must still be the entry's job (409 ``job_changed``) → a named suggestion
+    must be the caller's own, about this version of this entry, for a flag
+    and not added yet (409) → insert.
 
     A key already used is answered before any of the checks after it, on
     purpose: they read state that can change between two requests. A flag
@@ -143,6 +155,7 @@ async def create_pv(
         source_revision_no=source_revision_no,
         job_id=job_id,
         title=final_title,
+        ai_candidate_id=ai_candidate_id,
     )
     # Transaction-scoped: released at this request's commit or rollback.
     await db.execute(
@@ -163,6 +176,7 @@ async def create_pv(
         raise PvJobChanged()
 
     proposed = proposed_title_from(revision.body_text)
+    origin = PvOrigin.manual if ai_candidate_id is None else PvOrigin.ai_suggestion
     pv = PotentialVariation(
         potential_variation_id=uuid.uuid4(),
         tenant_id=TENANT_ID,
@@ -173,7 +187,8 @@ async def create_pv(
         source_revision_no=revision.revision_no,
         title=final_title,
         review_state=PvReviewState.to_check,
-        origin=PvOrigin.manual,
+        origin=origin,
+        ai_candidate_id=ai_candidate_id,
         created_by_user_id=user.user_id,
         create_client_id=create_client_id,
     )
@@ -182,8 +197,20 @@ async def create_pv(
         # insert; the caller's loaded objects stay usable. (The lock above
         # already serialises one key; the unique key stays the backstop.)
         async with db.begin_nested():
+            if ai_candidate_id is not None:
+                proposed = await suggestion_svc.accept(
+                    db,
+                    candidate_id=ai_candidate_id,
+                    user=user,
+                    event_id=event.site_log_event_id,
+                    revision_no=revision.revision_no,
+                    kind=AiCandidateKind.potential_variation,
+                    final_wording=final_title,
+                )
             db.add(pv)
             await db.flush()
+    except suggestion_svc.SuggestionUnusable:
+        raise PvSuggestionUnusable() from None
     except IntegrityError:
         existing = await _by_client_id(db, user, create_client_id)
         if existing is None:
@@ -200,13 +227,15 @@ async def create_pv(
                 # no job) the person confirmed.
                 "source_site_log_event_id": str(event.site_log_event_id),
                 "source_revision_no": revision.revision_no,
-                # Proposed (server-derived), human edit, final.
+                # Proposed (server-derived, or the suggestion as shown),
+                # human edit, final.
                 "proposed_title": proposed,
                 "title_edited": final_title != proposed,
                 "final_title": final_title,
                 "job_id": str_or_none(job_id),
                 "review_state": PvReviewState.to_check.value,
-                "origin": PvOrigin.manual.value,
+                "origin": origin.value,
+                **({"ai_candidate_id": str(ai_candidate_id)} if ai_candidate_id else {}),
                 "create_fingerprint": fingerprint,
             },
         )
@@ -218,10 +247,11 @@ async def create_pv(
     # Ids and facts only: never the title, the entry text or a note.
     logger.info(
         "potential variation created pv_id=%s source_event_id=%s revision_no=%d "
-        "has_job=%s",
+        "has_job=%s origin=%s",
         pv.potential_variation_id,
         event.site_log_event_id,
         revision.revision_no,
         job_id is not None,
+        origin.value,
     )
     return CreateResult(view=await build_view(db, user, pv), created=True)

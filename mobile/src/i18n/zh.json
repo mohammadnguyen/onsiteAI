@@ -1068,5 +1068,50 @@
       "note_needed": "选择“其他”时请填写备注。",
       "save": "保存"
     }
+  },
+  "suggestions": {
+    "title": "AI 建议",
+    "ask": "让 AI 读这条记录",
+    "ask_note": "测试用，只写编的内容。文字、日期时间和项目名称会发给 Anthropic（Claude）。",
+    "sending": "正在发送…",
+    "reading": "AI 正在读…可以先离开，回来就能看到结果。",
+    "failed": "这次没有读成。",
+    "no_answer": "没有收到回答。",
+    "try_again": "再试一次",
+    "too_long": "这条记录太长。AI 最多读 {{max}} 个字。",
+    "load_failed": "无法加载 AI 建议。",
+    "none": "AI 没有在这条记录里找到待办或变更。",
+    "job": "加入后归到：{{job}}",
+    "job_unnamed": "加入后归到这条记录的项目。",
+    "no_job": "加入后不属于任何项目：这条记录未关联项目。",
+    "facts": "AI 读到的内容（只供查看）：",
+    "more_facts": "AI 还读到 {{n}} 条（只供查看）",
+    "show": "显示",
+    "hide": "收起",
+    "details": {
+      "requester": "提出人：{{value}}",
+      "person": "人员：{{value}}",
+      "trade": "工种：{{value}}",
+      "location": "位置：{{value}}",
+      "when": "时间：{{value}}",
+      "due": "期限：{{value}}",
+      "dependency": "要等：{{value}}"
+    },
+    "card": {
+      "task": "待办",
+      "potential_variation": "潜在变更",
+      "add": "加入",
+      "edit": "修改",
+      "no": "不要",
+      "edit_hint": "加入时只保存这里的文字。需要位置或日期的话，请写进来。",
+      "added": "已加入",
+      "open_task": "打开待办",
+      "open_flag": "打开标记",
+      "dismissed": "你选了“不要”，仍可以加入。",
+      "counted_from": "日期从 {{date}} 算起，也就是这条记录的日期。",
+      "unconfirmed": "没能确认是否已保存，请再试一次。",
+      "job_changed": "这条记录的项目刚有改动。请核对项目后再加入。",
+      "not_added": "没有加入。请核对这条记录后再试。"
+    }
   }
 }

@@ -30,7 +30,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -198,6 +198,15 @@ class Settings(BaseSettings):
     # 25 MiB — covers voice memos and phone photos; raise only with
     # evidence of real captures exceeding it (H1 friction log).
     evidence_max_upload_bytes: int = 25 * 1024 * 1024
+
+    # ---- AI suggestions, test app only (DEC-AI-SUGGEST-001) -----------
+    # Plain text on purpose: a wrong value here must leave the feature off,
+    # never keep the server from starting. What the values mean is decided
+    # in one place, app/services/suggestions/availability.py.
+    ai_suggestions_enabled: str = ""
+    # The last day it works, as YYYY-MM-DD in Sydney time.
+    ai_suggestions_end_date: str = ""
+    anthropic_api_key: SecretStr = SecretStr("")
 
     # Legacy input alias for ``ENVIRONMENT``. Never read this attribute
     # from application code — use :attr:`environment` (which mirrors

@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse
 
 from app.api.router import api_router
 from app.config import get_settings, resolved_env_file_path
+from app.services.suggestions import log_at_start as log_ai_suggestions
 
 logger = logging.getLogger("app.startup")
 
@@ -53,6 +54,23 @@ async def _lifespan(app: "FastAPI"):
 error_logger = logging.getLogger("app.errors")
 
 
+def _show_own_log_lines() -> None:
+    """Let the INFO lines of ``app.*`` reach the server's output.
+
+    uvicorn sets up its own loggers and nothing else, and Python's default
+    drops what is below WARNING: without this no INFO line of this codebase,
+    the start-up lines below included, is ever seen in ``flyctl logs``.
+    """
+    own = logging.getLogger("app")
+    own.setLevel(logging.INFO)
+    if not own.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("%(levelname)s:     %(name)s %(message)s")
+        )
+        own.addHandler(handler)
+
+
 def create_app() -> FastAPI:
     """Build and return the FastAPI application.
 
@@ -63,6 +81,7 @@ def create_app() -> FastAPI:
     Phase 1 URLs are unprefixed (no ``/api/v1`` yet).
     """
     settings = get_settings()
+    _show_own_log_lines()
 
     # Prod-readiness Slice 1 / ADR 0002: emit a single startup line that
     # confirms the resolved environment + booleans only. NEVER log a
@@ -76,6 +95,7 @@ def create_app() -> FastAPI:
         settings.jwt_secret_is_valid,
         len(settings.cors_allowed_origins),
     )
+    log_ai_suggestions(settings)
 
     # Audit E5: the API is internal-only ("Proprietary - Internal Use Only");
     # expose the interactive docs / raw OpenAPI schema only in dev + test, not
@@ -143,7 +163,8 @@ def create_app() -> FastAPI:
     # method + URL *path* + exception type only. NEVER log query
     # strings (they can carry business text such as delete reasons),
     # request bodies, headers, tokens, or secret values. The attached
-    # ``exc_info`` traceback contains code locations, not payloads.
+    # ``exc_info`` traceback ends with the error's own text; the engine
+    # keeps the values of a failed statement out of it (app.database).
     @app.exception_handler(Exception)
     async def _log_unhandled_exception(
         request: Request, exc: Exception
