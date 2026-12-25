@@ -2,8 +2,8 @@
 
 // Bringing in notes the founder typed into a spreadsheet (label_page.py and
 // sheet_import.py do the reading). Each row with a note waits on the left.
-// Nothing is labelled here: a row joins the held-out set only when the
-// founder opens it, checks it, labels it and saves it like any other note.
+// Nothing is answered here: a row joins the held-out set only when the
+// founder opens it, checks it and saves it like any other note.
 // Loaded before page.js, whose helpers and state these functions use.
 
 const SHEET_LIMIT = 8 * 1000 * 1000; // bytes; the program refuses bigger files
@@ -232,7 +232,7 @@ async function runImport(dryRun) {
     lines: added.length
       ? [
         `导入了 ${added.length} 条，在左边“表格里的记录”里。`,
-        "从第一条开始点开：真名、金额、地址换掉，勾上“已经换掉了”，看看时间和工地对不对，标好，再点“保存”。",
+        "点“接着答”，一条条过：真名、金额、地址换掉，勾上“已经换掉了”，看看时间和工地对不对，答两个问题，保存。",
         "保存了才算放进来。不想要的点“不要这条”。",
       ]
       : ["没有新的行可以导入。"],
@@ -250,7 +250,7 @@ function importView() {
       h("button", { type: "button", class: "small", onclick: closeImport }, "关掉")),
     h("p", { class: "hint" },
       "选你自己打的 Excel 表（.xlsx）。表格只在这台电脑上读，不会发到别处。"
-      + "导入以后每一行先在左边等着，你一条条点开、改好、标好、保存，才算放进来。"),
+      + "导入以后每一行先在左边等着，你一条条看过、答好、保存，才算放进来。"),
     field("1. 选表格文件",
       h("input", { type: "file", accept: ".xlsx", onchange: pickFile, disabled: imp.busy })),
     imp.fileName ? h("p", { class: "muted" }, `选的是：${imp.fileName}`) : null,

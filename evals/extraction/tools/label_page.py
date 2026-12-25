@@ -2,8 +2,10 @@
 """Local labelling page for the founder's held-out notes.
 
 Opens a page in the browser on this computer, where the founder types in
-real site notes and labels them by hand under annotation-schema-v0.2. It
-reads and writes only the held-out set in the private workspace:
+real site notes and answers two questions about each: is there a possible
+variation, and is there something to do? The answers become the note's
+label (annotation-schema-v0.2 §4.2). It reads and writes only the held-out
+set in the private workspace:
 
   <private root>/dataset.heldout.jsonl           the notes and their labels
   <private root>/dataset.heldout.manifest.json   written once, at the start
@@ -16,12 +18,12 @@ reads and writes only the held-out set in the private workspace:
 The founder can bring in notes they typed into a spreadsheet (.xlsx) instead
 of copying them over one by one (sheet_import.py, xlsx_read.py). The rows
 wait in the inbox file; a row reaches the held-out set only when the founder
-opens it, checks it, labels it and saves it like any other note.
+opens it, checks it and saves it like any other note.
 
 Nothing leaves the computer. The page is served on 127.0.0.1 only, loads
 nothing from elsewhere, and answers data requests only when they carry the
 token it was served with. The console shows case ids and counts, never note
-text or labels. The page proposes no labels (calibration/README.md rule 1).
+text or labels. The page proposes no answers (calibration/README.md rule 1).
 The blind relabel is not part of it yet.
 
 The founder starts it. An AI tool does not open the page on real notes or
@@ -62,6 +64,7 @@ from xlsx_read import SheetError, cell_text, read_xlsx  # noqa: E402
 from validate_dataset import (  # noqa: E402
     BASELINE_ELIGIBILITY,
     MINIMUM_REAL_CASES,
+    TWO_QUESTIONS,
     check_line,
     known_files,
     load_manifest,
@@ -88,6 +91,10 @@ CONTEXT_KEYS = (
     "locations", "notes",
 )
 META_KEYS = ("modality", "privacy", "routing_case")
+
+# The two questions, by the type of fact each is about, in the order asked.
+ASKED = ("potential_variation", "task")
+
 ATTR_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 CASE_NUMBER = re.compile(r"R-(\d+)")
 CASE_PATH = re.compile(r"/api/cases/([A-Za-z0-9._-]{1,64})")
@@ -206,12 +213,60 @@ def problems(record: dict) -> list[str]:
     return found
 
 
+def facts_in(gold: object) -> list[dict]:
+    facts = gold.get("facts") if isinstance(gold, dict) else None
+    return [f for f in facts if isinstance(f, dict)] if isinstance(facts, list) else []
+
+
+def line_of(fact: dict) -> str:
+    """A fact as one line of an answer."""
+    return sheet_import.text_key(str(fact.get("summary") or ""))
+
+
+def answers_in(gold: object) -> dict[str, list[str]] | None:
+    """The two answers as a label holds them, one line per item; no lines is
+    a "no". None while there is no label, or none that can be read."""
+    if not isinstance(gold, dict) or not isinstance(gold.get("facts"), list):
+        return None
+    return {
+        kind: [line_of(f) for f in facts_in(gold) if f.get("type") == kind]
+        for kind in ASKED
+    }
+
+
+def label_from(answers: object, old: object) -> object:
+    """The label for the two answers; without answers, the label there was.
+    Whatever else an older label holds is kept, and so is an item whose line
+    has not changed."""
+    if answers is None:
+        return old
+    if not (
+        isinstance(answers, dict)
+        and set(answers) == set(ASKED)
+        and all(isinstance(said, list) for said in answers.values())
+        and all(isinstance(line, str) for said in answers.values() for line in said)
+    ):
+        raise Refused(400, "The page sent something that is not a note.")
+    before = facts_in(old)
+    facts = [f for f in before if f.get("type") not in ASKED]
+    for kind in ASKED:
+        same = {line_of(f): f for f in before if f.get("type") == kind}
+        for said in answers[kind]:
+            line = sheet_import.text_key(said)
+            facts.append(
+                same.get(line) or {"type": kind, "summary": line, "attrs": {}}
+            )
+    if isinstance(old, dict):
+        return {**old, "facts": facts}
+    return {"scope": TWO_QUESTIONS, "facts": facts, "must_not_infer": []}
+
+
 def summary(records: list[dict]) -> dict:
     """Counts for the page. 'counting' follows the structural gate in
     validate_dataset.py: labelled, valid, and not multi-Job."""
     langs: Counter[str] = Counter()
     types: Counter[str] = Counter()
-    labelled = counting = multi = no_facts = flagged = 0
+    labelled = counting = multi = neither = flagged = 0
     for record in records:
         meta = record.get("meta") if isinstance(record.get("meta"), dict) else {}
         is_multi = meta.get("routing_case") == "multi_job"
@@ -226,7 +281,7 @@ def summary(records: list[dict]) -> dict:
         labelled += 1
         counting += int(not is_multi)
         facts = [f for f in gold["facts"] if isinstance(f, dict)]
-        no_facts += int(not facts)
+        neither += int(not any(answers_in(gold).values()))
         types.update(str(f.get("type")) for f in facts)
     return {
         "total": len(records),
@@ -235,7 +290,7 @@ def summary(records: list[dict]) -> dict:
         "minimum": MINIMUM_REAL_CASES,
         "needed": max(0, MINIMUM_REAL_CASES - counting),
         "multi_job": multi,
-        "no_facts": no_facts,
+        "neither": neither,
         "with_problems": flagged,
         "langs": dict(langs),
         "types": dict(types),
@@ -292,7 +347,7 @@ def build_record(
         "utterance": utterance.strip() if isinstance(utterance, str) else utterance,
         "lang": payload.get("lang"),
         "context": tidy_context(payload["context"]),
-        "gold": payload.get("gold"),
+        "gold": label_from(payload.get("answers"), old.get("gold")),
         "meta": meta,
     }
     for key, value in old.items():
@@ -387,7 +442,10 @@ class Corpus:
             "eligible": eligible,
             "reasons": [] if eligible else reasons,
             "summary": summary(self.records),
-            "cases": [{"record": r, "errors": problems(r)} for r in self.records],
+            "cases": [
+                {"record": r, "errors": problems(r), "answers": answers_in(r.get("gold"))}
+                for r in self.records
+            ],
             "sheet": {"waiting": self.inbox.waiting(), "counts": self.inbox.counts()},
         }
 
@@ -471,9 +529,8 @@ class Corpus:
         if self.disk_stamp() != self.stamp:
             raise Refused(
                 409,
-                "The file was changed outside this page after the page opened, "
-                "so nothing was saved. Close the console window, start the page "
-                "again, and redo the change.",
+                "页面打开以后，这个文件被别的程序改过，所以没保存。关掉标注程序的"
+                "命令窗口，重新运行命令，再改一次。",
             )
         text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
         try:
@@ -494,8 +551,7 @@ class Corpus:
             say(f"Could not write {self.path.name}: {type(exc).__name__}")
             raise Refused(
                 500,
-                "Could not save. Is the file open in another program? The file "
-                "was not changed; try again.",
+                "没存上。是不是有别的程序正开着这个文件？文件没有变，再试一次。",
             ) from None
         self.records = records
         self.stamp = self.disk_stamp()
@@ -565,8 +621,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(
                 500,
                 {"errors": [
-                    "Something went wrong. Reload the page to see what was "
-                    "saved; the console window names the error."
+                    "出错了。刷新页面，看看哪些已经保存；命令窗口里写着是什么错。"
                 ]},
             )
 

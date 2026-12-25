@@ -512,6 +512,47 @@ def test_v2_fact_category_on_task_fails(tmp_path):
     assert "only permitted on site_log_fact" in proc.stdout
 
 
+# A label made by the two questions of schema v0.2 §4.2.
+TWO_QUESTIONS = {
+    "scope": "tasks_and_variations",
+    "facts": [
+        {"type": "potential_variation", "summary": "structural filler change", "attrs": {}},
+        {"type": "task", "summary": "structural filler task", "attrs": {}},
+    ],
+    "must_not_infer": [],
+}
+
+
+@pytest.mark.parametrize("facts", [TWO_QUESTIONS["facts"], []], ids=["both", "neither"])
+def test_v2_two_question_labels_pass_and_count(tmp_path, facts):
+    gold = {**TWO_QUESTIONS, "facts": facts}
+    rows = [v2_case(f"R-{i:04d}", gold=gold) for i in range(1, 31)]
+    proc = v2_validate(tmp_path, rows)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "STRUCTURAL HELD-OUT GATE: MET" in gate(tmp_path).stdout
+
+
+@pytest.mark.parametrize(
+    ("change", "needle"),
+    [
+        ({"scope": "everything"}, "gold.scope 'everything' not in"),
+        ({"scope": None}, "gold.scope None not in"),
+        ({"scope": ["tasks_and_variations"]}, "gold.scope ["),
+        ({"facts": [{"type": "site_log_fact", "summary": "s", "attrs": {}}]},
+         "type 'site_log_fact' in a label whose scope"),
+        ({"facts": [{"type": "task", "summary": "s",
+                     "attrs": {"due": {"v": "Monday", "support": "explicit"}}}]},
+         "attributes in a label whose scope"),
+    ],
+    ids=["unknown", "null", "list", "plain-fact", "attributes"],
+)
+def test_v2_two_question_label_holds_only_what_was_asked(tmp_path, change, needle):
+    row = v2_case("R-0001", gold={**TWO_QUESTIONS, **change})
+    proc = v2_validate(tmp_path, [row])
+    assert proc.returncode == 1
+    assert needle in proc.stdout
+
+
 def test_v2_missing_modality_fails(tmp_path):
     row = v2_case("R-0001", gold=LABELLED)
     del row["meta"]["modality"]

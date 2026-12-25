@@ -4,9 +4,9 @@
 Checks SHAPE only — never semantics. The current contract is
 annotation-schema-v0.2: a corpus with a sidecar `<name>.manifest.json`
 is validated as v0.2 (corpus provenance manifest, context.job_state,
-optional fact_category, meta.modality, multi_job routing); a corpus
-without one is validated as legacy v0.1 (warning) and contributes zero
-cases to v0.2 Baseline readiness. Per-class counts are reported and
+optional fact_category and gold.scope, meta.modality, multi_job
+routing); a corpus without one is validated as legacy v0.1 (warning)
+and contributes zero cases to v0.2 Baseline readiness. Per-class counts are reported and
 deliberately never combined into one total: reference, synthetic,
 development and held-out captures are different kinds of evidence.
 
@@ -78,6 +78,10 @@ FACT_CATEGORIES = {
 JOB_STATES = {"confirmed", "unassigned"}
 MODALITIES = {"text", "voice_transcript", "photo", "document", "other"}
 ROUTING_CASES = {"multi_job"}
+# What a label covers, when that is less than everything (§4.2): the scope,
+# and the types of fact it was asked about.
+TWO_QUESTIONS = "tasks_and_variations"
+GOLD_SCOPES = {TWO_QUESTIONS: {"task", "potential_variation"}}
 
 EVENT_ORIGINS = {"real", "synthetic", "unknown"}
 CREATION_METHODS = {
@@ -355,6 +359,31 @@ def check_fact(
             )
 
 
+def check_scope(gold: dict, where: str, errors: list[str]) -> None:
+    """A label that says it covers only some types must hold only those,
+    without attributes: nobody was asked for them (schema v0.2 §4.2)."""
+    scope = gold["scope"]
+    if not isinstance(scope, str) or scope not in GOLD_SCOPES:
+        errors.append(
+            f"{where}: gold.scope {scope!r} not in {sorted(GOLD_SCOPES)}"
+        )
+        return
+    facts = gold.get("facts")
+    for i, fact in enumerate(facts if isinstance(facts, list) else []):
+        if not isinstance(fact, dict):
+            continue
+        if fact.get("type") not in GOLD_SCOPES[scope]:
+            errors.append(
+                f"{where} fact[{i}]: type {fact.get('type')!r} in a label whose "
+                f"scope {scope!r} does not cover it"
+            )
+        if fact.get("attrs"):
+            errors.append(
+                f"{where} fact[{i}]: attributes in a label whose scope "
+                f"{scope!r} does not cover them"
+            )
+
+
 def check_line(
     d: dict,
     where: str,
@@ -488,6 +517,8 @@ def check_line(
             else:
                 for i, fact in enumerate(facts):
                     check_fact(fact, f"{where} fact[{i}]", errors, v2=v2)
+            if v2 and "scope" in gold:
+                check_scope(gold, where, errors)
             mni = gold.get("must_not_infer")
             if mni is not None:
                 if not isinstance(mni, list):

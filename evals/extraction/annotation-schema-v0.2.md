@@ -18,7 +18,8 @@ explicit **job-context state**, an optional **fact_category** on Site Log
 Facts, and a **modality** field that stops overloading `meta.source`.
 Everything not restated here (types, support levels, gold fact objects,
 labeling procedure, privacy scrubbing, corpus composition) is inherited
-from v0.1 unchanged. One later ruling on a type is in §4.1.
+from v0.1 unchanged. Two later founder decisions are in §4.1 (a ruling on
+a type) and §4.2 (labels made by two questions).
 
 ---
 
@@ -229,6 +230,47 @@ neither is an error in their bill. The founder may rule otherwise.
 The JSON shape is unchanged, so the version is too. The ruling applies to
 every note labelled from its date.
 
+### 4.2 Two-question labels (founder decision, 2026-12-25)
+
+A held-out note is labelled by answering two questions: is there a possible
+variation, and is there something to do? A "yes" gets one line per item.
+The label says that this is all it covers:
+
+```json
+{
+  "scope": "tasks_and_variations",
+  "facts": [{"type": "potential_variation", "summary": "...", "attrs": {}}],
+  "must_not_infer": []
+}
+```
+
+Rules:
+
+- `gold.scope` is a closed list with this one value. A label without it
+  covers everything: all three types, their attributes, `must_not_infer`.
+- With the scope, `facts` holds only tasks and potential variations, and
+  their `attrs` are empty (both validated). The label says nothing about
+  plain facts, people, trades, times or places. No facts at all means:
+  neither a possible variation nor anything to do.
+- The definitions of the two types are those of v0.1 §3 with the ruling in
+  §4.1. The working reading in §4.1 is not put to the founder: on these
+  notes their own answer counts.
+- Every label names its own scope, so `schema_version` stays `0.2` and
+  labels made before read as they always did. That is the note of how a
+  case was labelled that v0.1 §8 asks for.
+
+Scoring such a label (v0.1 §9 otherwise unchanged):
+
+- `captured`, `missed` and `captured-wrong-type` count tasks and potential
+  variations. One that the model gives only as a plain fact is
+  `captured-wrong-type`: the person reading it cannot add it.
+- `hallucinated` counts a task or a potential variation without a
+  counterpart. A plain fact counts only when the note does not support it.
+- `attr-wrong` is not counted.
+
+What this leaves unmeasured, and why, is in ADR-002 exception 005
+(`docs/decisions/ADR-002-exception-005-two-question-labels.md`).
+
 ## 5. Baseline eligibility (corrects the earlier development-based draft)
 
 **Independent Baseline eligibility** requires ALL of:
@@ -261,5 +303,6 @@ intended_use:     heldout
 
 Types and their definitions (with the one ruling in §4.1), support levels
 and their tests, privacy scrubbing, storage policy (real material never in
-the public repo), labeling procedure, blind relabel, ambiguity log, corpus
-composition and worked examples: inherited from v0.1 unchanged.
+the public repo), labeling procedure (for held-out notes with the two
+questions of §4.2), blind relabel, ambiguity log, corpus composition and
+worked examples: inherited from v0.1 unchanged.

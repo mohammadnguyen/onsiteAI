@@ -1,6 +1,7 @@
 """Labelling page: what it writes, what it refuses, what reaches the console.
 
-The page is the founder's tool for labelling real notes, so these tests are
+On the page the founder answers two questions about each real note, and the
+answers become its label. These tests are
 about keeping that data where it belongs: only in the held-out file, only
 in a shape the validator and the baseline runner accept, never on the
 console, never written over a change made elsewhere, and never reachable
@@ -39,6 +40,15 @@ PERSON = "Person-Filler-QZ"
 SUMMARY = "filler-summary-qz"
 TRAP = "filler-trap-qz"
 
+# What the page sends for the two questions, and the label it becomes.
+ANSWERS = {"potential_variation": [], "task": [SUMMARY]}
+LABEL = {
+    "scope": "tasks_and_variations",
+    "facts": [{"type": "task", "summary": SUMMARY, "attrs": {}}],
+    "must_not_infer": [],
+}
+
+# A label from before the two questions: it covers everything.
 GOLD = {
     "facts": [
         {
@@ -80,7 +90,7 @@ def note(**changes) -> dict:
         "utterance": f"{NOTE_TEXT} 加长200",
         "lang": "mixed",
         "context": context(),
-        "gold": None,
+        "answers": None,
         "meta": {"modality": "text", "privacy": "scrubbed", "routing_case": None},
     }
     payload.update(changes)
@@ -319,13 +329,13 @@ def test_starting_declares_a_baseline_eligible_held_out_set(started):
 def test_a_note_and_its_label_pass_the_validator_and_suit_the_runner(started):
     status, body, _ = started.call("POST", "/api/cases", note())
     assert (status, body["saved"]) == (200, "R-0001")
-    status, body, _ = started.call("PUT", "/api/cases/R-0001", note(gold=GOLD))
+    status, body, _ = started.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))
     assert status == 200
 
     [saved] = lines(started.root)
     assert saved["id"] == "R-0001"
     assert saved["utterance"] == f"{NOTE_TEXT} 加长200"
-    assert saved["gold"] == GOLD
+    assert saved["gold"] == LABEL
     assert saved["meta"] == {"modality": "text", "privacy": "scrubbed", "collected_at": "2026-12-13"}
     assert set(saved["context"]) <= baseline_runner.CONTEXT_FIELDS
 
@@ -354,18 +364,15 @@ def test_ids_count_up_from_the_highest(started):
 BAD_NOTES = {
     "not scrubbed": note(meta={"modality": "text", "privacy": None}),
     "time without an offset": note(context=context(reference_time="2026-12-12T08:30")),
-    "unknown with a value": note(gold={"facts": [{"type": "task", "summary": "s", "attrs": {
-        "due": {"v": "Monday", "support": "unknown"}}}]}),
-    "category on a task": note(gold={"facts": [{"type": "task", "fact_category": "delivery",
-                                                "summary": "s", "attrs": {}}]}),
-    "attribute without a value": note(gold={"facts": [{"type": "task", "summary": "s", "attrs": {
-        "person": {"v": " ", "support": "explicit"}}}]}),
-    "attribute name the page never makes": note(gold={"facts": [{"type": "task", "summary": "s",
-                                                                 "attrs": {"Who": {"v": "P", "support": "explicit"}}}]}),
-    "two facts label_diff cannot tell apart": note(gold={"facts": [
-        {"type": "task", "summary": "same", "attrs": {}},
-        {"type": "task", "summary": "SAME ", "attrs": {}},
-    ]}),
+    "a yes without a word": note(answers={"potential_variation": [" "], "task": []}),
+    "two lines label_diff cannot tell apart": note(
+        answers={"potential_variation": [], "task": ["same", "SAME "]}),
+    "one question left out": note(answers={"task": [SUMMARY]}),
+    "a third question": note(answers={**ANSWERS, "site_log_fact": []}),
+    "an answer that is not a list": note(answers={**ANSWERS, "potential_variation": "yes"}),
+    "a line that is not text": note(answers={**ANSWERS, "potential_variation": [7]}),
+    "answers that are a list": note(answers=[]),
+    "answers that are only no": note(answers=False),
     "context the runner never sends": note(context=context(extra_field="x")),
     "job on an unassigned note": note(context=context(job_state="unassigned")),
     "multi-job with a job": note(meta={"modality": "text", "privacy": "scrubbed", "routing_case": "multi_job"}),
@@ -387,6 +394,31 @@ def test_a_note_that_breaks_a_rule_is_not_saved(started, name):
     assert path.read_bytes() == before
 
 
+BAD_LABELS = {
+    "unknown with a value": {"facts": [{"type": "task", "summary": "s", "attrs": {
+        "due": {"v": "Monday", "support": "unknown"}}}]},
+    "category on a task": {"facts": [{"type": "task", "fact_category": "delivery",
+                                      "summary": "s", "attrs": {}}]},
+    "attribute without a value": {"facts": [{"type": "task", "summary": "s", "attrs": {
+        "person": {"v": " ", "support": "explicit"}}}]},
+    "attribute name out of shape": {"facts": [{"type": "task", "summary": "s", "attrs": {
+        "Who": {"v": "P", "support": "explicit"}}}]},
+    "two facts label_diff cannot tell apart": {"facts": [
+        {"type": "task", "summary": "same", "attrs": {}},
+        {"type": "task", "summary": "SAME ", "attrs": {}},
+    ]},
+    "a plain fact in a two-question label": {**LABEL, "facts": [
+        {"type": "site_log_fact", "summary": "s", "attrs": {}}]},
+}
+
+
+@pytest.mark.parametrize("name", sorted(BAD_LABELS))
+def test_a_label_in_the_file_that_breaks_a_rule_is_flagged(name):
+    assert label_page.problems(record(1, gold=GOLD)) == []
+    assert label_page.problems(record(1, gold=LABEL)) == []
+    assert label_page.problems(record(1, gold=BAD_LABELS[name]))
+
+
 def test_unknown_notes_are_not_found(started):
     assert started.call("PUT", "/api/cases/R-0404", note())[0] == 404
     assert started.call("DELETE", "/api/cases/R-0404")[0] == 404
@@ -400,7 +432,7 @@ def test_what_the_page_does_not_edit_is_kept(root):
     write_set(root, [row])
     page = Page(root)
     try:
-        assert page.call("PUT", "/api/cases/R-0001", note(gold=GOLD))[0] == 200
+        assert page.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))[0] == 200
     finally:
         page.stop()
     [saved] = lines(root)
@@ -408,6 +440,110 @@ def test_what_the_page_does_not_edit_is_kept(root):
     assert saved["meta"]["collected_at"] == "2026-11-30"
     assert saved["kept_note"] == "kept"
     assert list(saved)[:6] == ["id", "utterance", "lang", "context", "gold", "meta"]
+
+
+# ---- the two questions ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answers", "facts"),
+    [
+        ({"potential_variation": [], "task": []}, []),
+        ({"potential_variation": ["filler change"], "task": []},
+         [("potential_variation", "filler change")]),
+        ({"potential_variation": ["filler  change ", "another"], "task": [SUMMARY]},
+         [("potential_variation", "filler change"), ("potential_variation", "another"),
+          ("task", SUMMARY)]),
+    ],
+    ids=["neither", "one", "both"],
+)
+def test_the_two_answers_become_the_label(started, answers, facts):
+    status, body, _ = started.call("POST", "/api/cases", note(answers=answers))
+    assert status == 200
+    [saved] = lines(started.root)
+    assert saved["gold"] == {
+        "scope": "tasks_and_variations",
+        "facts": [{"type": kind, "summary": text, "attrs": {}} for kind, text in facts],
+        "must_not_infer": [],
+    }
+    path = started.root / "dataset.heldout.jsonl"
+    assert validate_file(path, known_files(started.root))[2:4] == ([], [])
+    assert body["summary"]["counting"] == 1
+    assert body["summary"]["neither"] == int(not facts)
+    # The page shows them again as they were saved.
+    [shown] = body["cases"]
+    assert shown["answers"] == {
+        kind: [text for k, text in facts if k == kind]
+        for kind in ("potential_variation", "task")
+    }
+
+
+def test_a_note_saved_without_answers_waits_for_them(started):
+    body = started.call("POST", "/api/cases", note())[1]
+    assert lines(started.root)[0]["gold"] is None
+    assert body["cases"][0]["answers"] is None
+    assert body["summary"]["counting"] == 0
+
+
+def test_answers_can_change(started):
+    started.call("POST", "/api/cases", note(answers=ANSWERS))
+    changed = {"potential_variation": ["filler change"], "task": []}
+    assert started.call("PUT", "/api/cases/R-0001", note(answers=changed))[0] == 200
+    [saved] = lines(started.root)
+    assert saved["gold"] == {**LABEL, "facts": [
+        {"type": "potential_variation", "summary": "filler change", "attrs": {}}]}
+
+
+@pytest.mark.parametrize("gold", [None, LABEL, GOLD], ids=["none", "two-questions", "full"])
+def test_a_save_without_answers_leaves_the_label_alone(root, gold):
+    write_set(root, [record(1, gold=gold), record(2)])
+    page = Page(root)
+    try:
+        changed = note(utterance="other filler")
+        assert page.call("PUT", "/api/cases/R-0001", changed)[0] == 200
+    finally:
+        page.stop()
+    first, second = lines(root)
+    assert (first["utterance"], first["gold"]) == ("other filler", gold)
+    assert second == record(2)
+
+
+def test_an_older_label_keeps_what_the_questions_do_not_ask(root):
+    write_set(root, [record(1, gold=GOLD)])
+    page = Page(root)
+    try:
+        [shown] = page.call("GET", "/api/state")[1]["cases"]
+        assert shown["answers"] == {"potential_variation": [], "task": [SUMMARY]}
+        answers = {**shown["answers"], "potential_variation": ["filler change"]}
+        assert page.call("PUT", "/api/cases/R-0001", note(answers=answers))[0] == 200
+        kept = lines(root)[0]
+        no = {"potential_variation": [], "task": []}
+        assert page.call("PUT", "/api/cases/R-0001", note(answers=no))[0] == 200
+    finally:
+        page.stop()
+    # Still a label that covers everything: the task with its details, the
+    # delivery, what must not be inferred, and now the change.
+    task, delivery = GOLD["facts"]
+    change = {"type": "potential_variation", "summary": "filler change", "attrs": {}}
+    assert kept["gold"] == {"facts": [delivery, change, task], "must_not_infer": [TRAP]}
+    assert lines(root)[0]["gold"] == {"facts": [delivery], "must_not_infer": [TRAP]}
+
+
+@pytest.mark.parametrize("gold", ["text", [], {}, {"facts": "text"}])
+def test_a_label_that_cannot_be_read_is_not_two_noes(root, gold):
+    write_set(root, [record(1, gold=gold)])
+    page = Page(root)
+    try:
+        state = page.call("GET", "/api/state")[1]
+        assert state["cases"][0]["answers"] is None
+        assert state["cases"][0]["errors"]
+        assert state["summary"]["counting"] == 0
+        # Saving it as it is stays impossible; answering puts it right.
+        assert page.call("PUT", "/api/cases/R-0001", note())[0] == 400
+        assert page.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))[0] == 200
+    finally:
+        page.stop()
+    assert lines(root)[0]["gold"]["facts"] == LABEL["facts"]
 
 
 # ---- the file on disk -----------------------------------------------------------------
@@ -418,14 +554,14 @@ def test_a_change_made_elsewhere_is_not_overwritten(started):
     path = started.root / "dataset.heldout.jsonl"
     elsewhere = path.read_text(encoding="utf-8") + json.dumps(record(9)) + "\n"
     path.write_text(elsewhere, encoding="utf-8")
-    assert started.call("PUT", "/api/cases/R-0001", note(gold=GOLD))[0] == 409
+    assert started.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))[0] == 409
     assert path.read_text(encoding="utf-8") == elsewhere
 
 
 def test_the_backup_holds_the_file_before_the_latest_save(started):
     started.call("POST", "/api/cases", note())
     before = (started.root / "dataset.heldout.jsonl").read_bytes()
-    started.call("PUT", "/api/cases/R-0001", note(gold=GOLD))
+    started.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))
     assert (started.root / "dataset.heldout.jsonl.bak").read_bytes() == before
 
 
@@ -438,7 +574,7 @@ def test_a_failed_write_leaves_the_file_as_it_was(started, monkeypatch):
         raise PermissionError("locked")
 
     monkeypatch.setattr(label_page.os, "replace", locked)
-    status, body, _ = started.call("PUT", "/api/cases/R-0001", note(gold=GOLD))
+    status, body, _ = started.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))
     assert status == 500
     assert path.read_bytes() == before
     assert sorted(p.name for p in started.root.iterdir()) == [
@@ -449,7 +585,7 @@ def test_a_failed_write_leaves_the_file_as_it_was(started, monkeypatch):
 
 def test_the_console_never_shows_note_text_or_labels(started, capsys):
     started.call("POST", "/api/cases", note())
-    started.call("PUT", "/api/cases/R-0001", note(gold=GOLD))
+    started.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))
     started.call("PUT", "/api/cases/R-0001", note(meta={"modality": "text", "privacy": None}))
     started.call("DELETE", "/api/cases/R-0001")
     seen = capsys.readouterr()
@@ -457,7 +593,7 @@ def test_the_console_never_shows_note_text_or_labels(started, capsys):
     assert "Saved R-0001" in console
     assert "R-0001 not saved: 1 problem(s)" in console
     assert "Deleted R-0001" in console
-    for secret in (NOTE_TEXT, "加长", JOB, PERSON, SUMMARY, TRAP):
+    for secret in (NOTE_TEXT, "加长", JOB, PERSON, SUMMARY):
         assert secret not in console
 
 
@@ -467,10 +603,11 @@ def test_the_console_never_shows_note_text_or_labels(started, capsys):
 def test_counts_follow_the_structural_gate(root):
     write_set(root, [
         record(1, gold=GOLD, lang="en"),
-        record(2, gold={"facts": [], "must_not_infer": []}, lang="zh"),
+        record(2, gold={**LABEL, "facts": []}, lang="zh"),
         record(3, gold=None),
         record(4, gold=GOLD, multi_job=True),
         record(5, gold=GOLD, privacy=None),  # a problem on disk: flagged, not counted
+        record(6, gold={"facts": GOLD["facts"][1:]}),  # neither a variation nor a task
     ])
     page = Page(root)
     try:
@@ -478,18 +615,18 @@ def test_counts_follow_the_structural_gate(root):
     finally:
         page.stop()
     assert state["summary"] == {
-        "total": 5,
-        "labelled": 3,
-        "counting": 2,
+        "total": 6,
+        "labelled": 4,
+        "counting": 3,
         "minimum": 30,
-        "needed": 28,
+        "needed": 27,
         "multi_job": 1,
-        "no_facts": 1,
+        "neither": 2,
         "with_problems": 1,
-        "langs": {"en": 1, "zh": 1, "mixed": 3},
-        "types": {"task": 2, "site_log_fact": 2},
+        "langs": {"en": 1, "zh": 1, "mixed": 4},
+        "types": {"task": 2, "site_log_fact": 3},
     }
-    assert [bool(c["errors"]) for c in state["cases"]] == [False, False, False, False, True]
+    assert [c["record"]["id"] for c in state["cases"] if c["errors"]] == ["R-0005"]
 
 
 def test_a_set_that_cannot_give_the_official_number_says_why(root):

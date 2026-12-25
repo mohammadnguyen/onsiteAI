@@ -37,6 +37,7 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -422,6 +423,9 @@ def execute(
         "answer_format": "json_schema" if prompt.answer_schema else None,
         "dataset_version": corpus.version,
         "sample_count": len(rows),
+        "label_scopes": dict(
+            Counter(case["gold"].get("scope", "everything") for case in cases)
+        ),
         "temperature": provider.temperature,
         "request_settings": provider.settings,
         "retries_used": tally.retries,

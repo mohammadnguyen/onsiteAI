@@ -35,6 +35,7 @@ Each exception to the sequence above is a separate founder decision with its own
 - [Exception 002](ADR-002-exception-002-guided-prompt.md) — a guided prompt with a fixed answer format (`guided-v1`, then `guided-v2`) in the eval runner ahead of Baseline v0.1; development and smoke runs only; the baseline keeps the naive prompt; nothing in the app (founder, 2026-12-21).
 - [Exception 003](ADR-002-exception-003-job-site-log.md) — a Job shows its Site Log entries (DEC-SITELOG-JOB-001), built ahead of Baseline v0.1; that package only (founder, 2026-12-22).
 - [Exception 004](ADR-002-exception-004-ai-suggestions-test-app.md) — AI suggestions from an entry's text (DEC-AI-SUGGEST-001), built and tried in the Forey Test app ahead of Baseline v0.1; the real app keeps the order (founder, 2026-12-24).
+- [Exception 005](ADR-002-exception-005-two-question-labels.md) — the notes for Baseline v0.1 are labelled for Tasks and Potential Variations only; plain facts and details are not measured, and H2 stays open on them (founder, 2026-12-25).
 
 ## Re-entry bar for strategy discussion
 
