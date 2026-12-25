@@ -124,6 +124,8 @@ evals/extraction/results/
 evals/extraction/**/relabel/
 evals/extraction/**/pseudonyms.json
 evals/extraction/**/ambiguity-log.md
+evals/extraction/**/*.jsonl.bak
+evals/extraction/**/heldout-inbox.jsonl
 
 # ---------- Claude Code session state ----------
 # Session state stays ignored, but versioned procedure skills are repo files

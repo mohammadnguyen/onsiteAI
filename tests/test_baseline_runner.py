@@ -55,6 +55,13 @@ GOLD = {
     "must_not_infer": ["gold filler trap"],
 }
 
+# A label made by the two questions of schema v0.2 §4.2.
+TWO_QUESTIONS = {
+    "scope": "tasks_and_variations",
+    "facts": [{"type": "task", "summary": "gold filler task", "attrs": {}}],
+    "must_not_infer": [],
+}
+
 # file name and manifest of each run's dataset
 DATASETS = {
     "baseline": ("dataset.heldout", "real", "heldout"),
@@ -656,6 +663,7 @@ def test_baseline_writes_outputs_and_the_full_run_record(tmp_path, fake):
         "answer_format": None,
         "dataset_version": f"dataset.heldout.jsonl sha256:{digest}",
         "sample_count": 30,
+        "label_scopes": {"everything": 30},
         "temperature": 0.0,
         "request_settings": {"max_tokens": 1},
         "retries_used": 0,
@@ -715,6 +723,55 @@ def test_scoring_sheet_shows_both_sides_and_leaves_the_counts_blank(tmp_path, fa
     assert "no usable answer** (malformed JSON)" in second
     assert "    no JSON here" in second
     assert "no usable answer** (no answer: HTTP 529)" in third
+
+
+def test_two_question_labels_are_scored_on_what_they_cover(tmp_path, fake):
+    found = Reply(json.dumps({"facts": [
+        {"type": "task", "summary": "model filler task", "attrs": {}},
+        {"type": "site_log_fact", "summary": "model filler fact", "attrs": {}},
+        {"type": "made_up", "summary": "model filler odd", "attrs": {}},
+        {"type": "potential_variation", "summary": "model filler one", "attrs": {}},
+        {"type": "potential_variation", "summary": "model filler two", "attrs": {}},
+    ]}))
+    fake.answers = [found, found, Reply("no JSON here")]
+    dataset(tmp_path, "smoke", [
+        case(1, gold=TWO_QUESTIONS), case(2), case(3, gold=TWO_QUESTIONS),
+    ])
+    assert start(tmp_path, "smoke") == 0
+    folder = results(tmp_path, "smoke")
+    assert run_meta(folder)["label_scopes"] == {
+        "tasks_and_variations": 2, "everything": 1,
+    }
+    sheet = (folder / "scoring_sheets.md").read_text(encoding="utf-8")
+    top, two_questions, full, no_answer = sheet.split("\n## ")
+    plain = "**site_log_fact**: model filler fact"
+
+    assert "listed apart" in top
+    assert "**Model: 4**" in two_questions
+    assert "- [ ] **task**: model filler task" in two_questions
+    assert "- [ ] **made_up**: model filler odd" in two_questions
+    assert "plain facts (not labelled): 1**" in two_questions
+    assert f"- {plain}" in two_questions and f"[ ] {plain}" not in two_questions
+    # What the label and the model hold is counted; the rest is for the founder.
+    counts = "captured ___ | missed ___ | wrong type ___ | hallucinated ___"
+    assert f"- potential_variation (label 0, model 2): {counts}" in two_questions
+    assert f"- task (label 1, model 1): {counts}" in two_questions
+    assert f"- potential_variation (label 0, model 0): {counts}" in no_answer
+    assert f"- task (label 1, model 0): {counts}" in no_answer
+    assert "- plain facts the note does not say: ___" in two_questions
+    assert "attr-wrong" not in two_questions
+
+    assert "**Model: 5**" in full
+    assert f"- [ ] {plain}" in full
+    assert "attr-wrong: person ___" in full
+    assert "the note does not say" not in full
+
+
+def test_a_scoring_sheet_without_two_question_labels_does_not_mention_them(tmp_path, fake):
+    dataset(tmp_path, "smoke")
+    assert start(tmp_path, "smoke") == 0
+    sheet = (results(tmp_path, "smoke") / "scoring_sheets.md").read_text(encoding="utf-8")
+    assert "listed apart" not in sheet and "not labelled" not in sheet
 
 
 def test_scoring_sheet_survives_whatever_a_model_puts_in_a_fact(tmp_path, fake):

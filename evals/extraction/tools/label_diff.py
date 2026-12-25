@@ -8,7 +8,9 @@ worked examples (schema §8/§10). It never judges which pass is right.
 
 Both inputs are JSONL in the schema §2 line format with non-null gold.
 Cases are matched by id (use label_diff after re-attaching ids to the
-relabel pass via the private order mapping from blind_shuffle).
+relabel pass via the private order mapping from blind_shuffle). Notes about
+several Jobs are left out: they need no label. Two labels that do not cover
+the same (schema v0.2 §4.2) are refused.
 
 **Both inputs and the report output must live outside every registered
 Git worktree** — the report quotes verbatim utterances and both gold
@@ -30,13 +32,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from path_policy import guard_private_paths  # noqa: E402
+from validate_dataset import is_multi_job  # noqa: E402
 
 
 class DatasetError(RuntimeError):
     """Controlled load failure — reported without a traceback."""
 
 
-def load(path: Path) -> dict[str, dict]:
+def load(path: Path) -> tuple[dict[str, dict], int]:
+    """The cases to compare, by id, and how many are about several Jobs."""
     if not path.exists():
         raise DatasetError(f"{path} not found")
     out: dict[str, dict] = {}
@@ -61,7 +65,7 @@ def load(path: Path) -> dict[str, dict]:
                 f"{path.name}:{lineno}: duplicate case id {cid!r} — "
                 "refusing to silently overwrite the earlier line"
             )
-        if d.get("gold") is None:
+        if d.get("gold") is None and not is_multi_job(d):
             # Skipping would produce a comparison that looks complete but
             # silently omits cases — the worst possible failure mode for a
             # self-consistency check.
@@ -70,7 +74,8 @@ def load(path: Path) -> dict[str, dict]:
                 "label set is incomplete and cannot be compared"
             )
         out[cid] = d
-    return out
+    compared = {cid: d for cid, d in out.items() if not is_multi_job(d)}
+    return compared, len(out) - len(compared)
 
 
 def fact_key(fact: dict) -> str:
@@ -106,6 +111,13 @@ def index_facts(cid: str, side: str, gold: dict) -> dict[str, dict]:
 
 def diff_case(cid: str, a: dict, b: dict) -> list[str]:
     notes: list[str] = []
+    scope_a, scope_b = a["gold"].get("scope"), b["gold"].get("scope")
+    if scope_a != scope_b:
+        raise DatasetError(
+            f"{cid}: the labels of the two passes do not cover the same "
+            f"(gold.scope {scope_a!r} and {scope_b!r}), so comparing them "
+            "would report differences nobody made"
+        )
     fa = index_facts(cid, "FIRST", a["gold"])
     fb = index_facts(cid, "SECOND", b["gold"])
 
@@ -170,7 +182,8 @@ def main() -> int:
     guard_private_paths(guarded)
 
     try:
-        first, second = load(args.first), load(args.second)
+        first, several_first = load(args.first)
+        second, several_second = load(args.second)
     except DatasetError as exc:
         print(f"ERROR: {exc}. No output written.", file=sys.stderr)
         return 2
@@ -219,6 +232,11 @@ def main() -> int:
             agreements += 1
 
     print(f"cases: FIRST={len(first)} SECOND={len(second)} shared={len(shared)}")
+    if several_first or several_second:
+        print(
+            f"left out, about several Jobs: FIRST={several_first} "
+            f"SECOND={several_second}"
+        )
     print(f"identical labels: {agreements}/{len(shared)}")
     print(f"cases with disagreements: {len(shared) - agreements}/{len(shared)}")
 

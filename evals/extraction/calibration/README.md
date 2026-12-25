@@ -8,7 +8,9 @@
   fields). v0.2 adds: corpus provenance manifest, `context.job_state`
   (confirmed | unassigned, cross-validated against `context.job`),
   optional `fact_category` on site_log_fact (DEC-ONTOLOGY-001 Amendment
-  10), `meta.modality`, and `meta.routing_case: multi_job` exclusion.
+  10), `meta.modality`, and `meta.routing_case: multi_job` exclusion;
+  since 2026-12-25 also `gold.scope`, for labels made by two questions
+  (§4.2).
 - **`../annotation-schema-v0.1.md` is HISTORICAL** — its contract rules
   are unchanged (only a historical-status banner was added to the file);
   corpora without a manifest validate as legacy v0.1 (warning) and
@@ -102,12 +104,43 @@ Rules:
    of these fail closed with exit 2 and no report. Disagreements become
    worked examples (schema §10), also kept private until the founder
    chooses to generalise one.
+   Notes about several Jobs (`multi_job`) need no label and never count:
+   both tools leave them out and say how many there were. The worksheet
+   asks for what the first label covers, the two questions of schema v0.2
+   §4.2 or everything, and `label_diff.py` refuses two labels that do not
+   cover the same.
 4. Founder-maintained, append-only in the private workspace:
    `ambiguity-log.md`.
 5. Model runs: `tools/baseline_runner.py` (contract: `../runner-spec.md`).
    `smoke` uses made-up cases; `development` and `baseline` send real
    utterances to a model provider, so they start only when a person
    confirms at the keyboard — never from a script or by an AI tool.
+6. Labelling: `tools/label_page.py` opens a page on 127.0.0.1 where the
+   founder types in real notes and answers two questions about each: is
+   there a possible variation, and is there something to do (schema v0.2
+   §4.2, ADR-002 exception 005). Notes that still wait for answers come
+   up one after the other. It writes only the private held-out set
+   (`dataset.heldout.jsonl`, its manifest, and a `.bak` of the file as it
+   was before the latest save). It starts a set only after the founder
+   confirms the four provenance facts, refuses legacy files and anything
+   the validator or the baseline runner would reject, proposes no
+   answers, keeps whatever a label holds beyond the two questions, and
+   prints only case ids and counts. An item whose line is reworded loses
+   the details an older label gave it; the page says so. The founder
+   starts it; an AI tool does not open it on real notes. The blind
+   relabel pass is not part of it yet.
+   The founder can also bring in notes they typed into their own
+   spreadsheet (.xlsx; `tools/sheet_import.py`, `tools/xlsx_read.py`,
+   standard library only). Only a sheet no AI tool has seen qualifies, and
+   the page asks the founder to confirm that before anything comes in. The
+   rows wait, unlabelled, in a private list (`heldout-inbox.jsonl`, next
+   to the held-out set); each one reaches the held-out set only when the
+   founder opens it, swaps real names, amounts and addresses and saves it
+   like any other note. Besides copying the columns the founder
+   picks, the page only guesses the language from the characters and reads
+   a time where the sheet makes it plain, both shown for the founder to
+   check; labels always start empty. Importing the same sheet again brings
+   in only new rows.
 
 ## Current repository state (2026-08-14)
 
