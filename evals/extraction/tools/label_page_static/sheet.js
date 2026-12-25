@@ -341,7 +341,7 @@ function reportView(imp) {
             checked: imp.confirmed,
             onchange: (event) => { imp.confirmed = event.target.checked; render(); },
           }),
-          h("span", {}, "表里每一条都是我当时在现场写的或说的原话，是我自己打进表里的，没经过 AI（ChatGPT、Claude 都算）。")),
+          h("span", {}, "表里每一条都是当时在现场写的或说的原话（我的、别人的都行），是人打进表里的，没经过 AI（ChatGPT、Claude 都算）。")),
         h("button", {
           type: "button",
           class: "primary",

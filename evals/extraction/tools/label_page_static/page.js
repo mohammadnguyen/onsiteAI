@@ -282,7 +282,21 @@ function check(f, answering) {
 
 // ---- talking to the program --------------------------------------------------
 
+// While the program is at work the page takes no clicks and no typing: what
+// comes back may bring up another note, and text typed meanwhile would be gone.
 async function api(method, path, body) {
+  const app = document.getElementById("app");
+  const at = document.activeElement;
+  app.inert = true;
+  try {
+    return await ask(method, path, body);
+  } finally {
+    app.inert = false;
+    if (at) at.focus({ preventScroll: true });
+  }
+}
+
+async function ask(method, path, body) {
   const options = { method, headers: { "X-Label-Token": TOKEN } };
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
@@ -400,15 +414,11 @@ async function save(answering) {
     return;
   }
   saving = true;
-  // Typing waits too: the next note may come up at any moment.
-  const app = document.getElementById("app");
-  app.inert = true;
   document.getElementById("dirty-mark").textContent = "正在保存…";
   try {
     await send(answering);
   } finally {
     saving = false;
-    app.inert = false;
   }
 }
 

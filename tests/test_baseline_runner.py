@@ -726,34 +726,42 @@ def test_scoring_sheet_shows_both_sides_and_leaves_the_counts_blank(tmp_path, fa
 
 
 def test_two_question_labels_are_scored_on_what_they_cover(tmp_path, fake):
-    fake.answers = [Reply(json.dumps({"facts": [
+    found = Reply(json.dumps({"facts": [
         {"type": "task", "summary": "model filler task", "attrs": {}},
         {"type": "site_log_fact", "summary": "model filler fact", "attrs": {}},
         {"type": "made_up", "summary": "model filler odd", "attrs": {}},
-    ]}))]
-    dataset(tmp_path, "smoke", [case(1, gold=TWO_QUESTIONS), case(2)])
+        {"type": "potential_variation", "summary": "model filler one", "attrs": {}},
+        {"type": "potential_variation", "summary": "model filler two", "attrs": {}},
+    ]}))
+    fake.answers = [found, found, Reply("no JSON here")]
+    dataset(tmp_path, "smoke", [
+        case(1, gold=TWO_QUESTIONS), case(2), case(3, gold=TWO_QUESTIONS),
+    ])
     assert start(tmp_path, "smoke") == 0
     folder = results(tmp_path, "smoke")
     assert run_meta(folder)["label_scopes"] == {
-        "tasks_and_variations": 1, "everything": 1,
+        "tasks_and_variations": 2, "everything": 1,
     }
     sheet = (folder / "scoring_sheets.md").read_text(encoding="utf-8")
-    top, two_questions, full = sheet.split("\n## ")
+    top, two_questions, full, no_answer = sheet.split("\n## ")
     plain = "**site_log_fact**: model filler fact"
 
     assert "listed apart" in top
-    assert "**Model: 2**" in two_questions
+    assert "**Model: 4**" in two_questions
     assert "- [ ] **task**: model filler task" in two_questions
     assert "- [ ] **made_up**: model filler odd" in two_questions
     assert "plain facts (not labelled): 1**" in two_questions
     assert f"- {plain}" in two_questions and f"[ ] {plain}" not in two_questions
-    for kind in ("potential_variation", "task"):
-        counts = "captured ___ | missed ___ | wrong type ___ | hallucinated ___"
-        assert f"- {kind}: {counts}" in two_questions
+    # What the label and the model hold is counted; the rest is for the founder.
+    counts = "captured ___ | missed ___ | wrong type ___ | hallucinated ___"
+    assert f"- potential_variation (label 0, model 2): {counts}" in two_questions
+    assert f"- task (label 1, model 1): {counts}" in two_questions
+    assert f"- potential_variation (label 0, model 0): {counts}" in no_answer
+    assert f"- task (label 1, model 0): {counts}" in no_answer
     assert "- plain facts the note does not say: ___" in two_questions
     assert "attr-wrong" not in two_questions
 
-    assert "**Model: 3**" in full
+    assert "**Model: 5**" in full
     assert f"- [ ] {plain}" in full
     assert "attr-wrong: person ___" in full
     assert "the note does not say" not in full

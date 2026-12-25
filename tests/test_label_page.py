@@ -18,6 +18,7 @@ import os
 import socket
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -219,6 +220,21 @@ def started(page):
     return page
 
 
+def console_with(capsys, *wanted: str) -> str:
+    """What the console shows once these are there. A line is printed after the
+    page has its answer, so the last ones may take a moment."""
+    console = ""
+    until = time.monotonic() + 5
+    while True:
+        seen = capsys.readouterr()
+        console += seen.out + seen.err
+        missing = [words for words in wanted if words not in console]
+        if not missing:
+            return console
+        assert time.monotonic() < until, (missing, console)
+        time.sleep(0.01)
+
+
 def main(root: Path, *extra: str) -> int:
     return label_page.main(
         ["--private-root", str(root), "--no-browser", *extra], today=lambda: TODAY
@@ -296,6 +312,25 @@ def test_a_connection_that_says_nothing_does_not_hold_up_the_page(page):
     # Browsers open connections ahead of using them.
     with socket.create_connection(("127.0.0.1", page.port), timeout=5):
         assert page.call("GET", "/api/state")[0] == 200
+
+
+def test_a_console_that_is_held_up_does_not_hold_up_the_page(started, monkeypatch):
+    # As an old Windows console is while text in it is marked.
+    printed: list[str] = []
+    go_on = threading.Event()
+
+    def held_up(line: str) -> None:
+        go_on.wait(20)
+        printed.append(line)
+
+    monkeypatch.setattr(label_page, "say", held_up)
+    try:
+        assert started.call("POST", "/api/cases", note())[0] == 200
+        assert started.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))[0] == 200
+        assert printed == []
+    finally:
+        go_on.set()
+    assert lines(started.root)[0]["gold"] == LABEL
 
 
 # ---- starting a held-out set ---------------------------------------------------------
@@ -624,11 +659,9 @@ def test_the_console_never_shows_note_text_or_labels(started, capsys):
     started.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))
     started.call("PUT", "/api/cases/R-0001", note(meta={"modality": "text", "privacy": None}))
     started.call("DELETE", "/api/cases/R-0001")
-    seen = capsys.readouterr()
-    console = seen.out + seen.err
-    assert "Saved R-0001" in console
-    assert "R-0001 not saved: 1 problem(s)" in console
-    assert "Deleted R-0001" in console
+    console = console_with(
+        capsys, "Saved R-0001", "R-0001 not saved: 1 problem(s)", "Deleted R-0001"
+    )
     for secret in (NOTE_TEXT, "加长", JOB, PERSON, SUMMARY):
         assert secret not in console
 

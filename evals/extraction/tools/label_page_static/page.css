@@ -84,6 +84,8 @@ button.case.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--
 
 .editor-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .dirty { color: var(--todo); font-size: 14px; }
+/* The page waits for the program (api() in page.js): seen only when it takes long. */
+#app[inert] { opacity: 0.5; transition: opacity 0.2s 0.4s; }
 .placeholder p { color: var(--muted); }
 
 fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 16px; padding: 10px 16px 14px; }

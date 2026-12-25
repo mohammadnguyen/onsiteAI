@@ -593,6 +593,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args: object) -> None:
         """Request lines stay off the console."""
 
+    def tell(self, line: str) -> None:
+        """A line for the console, printed once the page has its answer: while
+        text is marked in an old Windows console, every print waits."""
+        self.news.append(line)
+
     def do_GET(self) -> None:
         self.handle_request("GET")
 
@@ -606,6 +611,7 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request("DELETE")
 
     def handle_request(self, method: str) -> None:
+        self.news: list[str] = []
         try:
             path = self.path.split("?", 1)[0]
             # Read the body first, whatever happens next: an answer sent over
@@ -628,13 +634,16 @@ class Handler(BaseHTTPRequestHandler):
         except (Refused, sheet_import.Problem) as exc:
             self.send_json(exc.status, {"errors": exc.messages})
         except Exception as exc:  # the console names the kind, never the content
-            say(f"Error: {type(exc).__name__}")
+            self.tell(f"Error: {type(exc).__name__}")
             self.send_json(
                 500,
                 {"errors": [
                     "出错了。刷新页面，看看哪些已经保存；命令窗口里写着是什么错。"
                 ]},
             )
+        finally:
+            for line in self.news:
+                say(line)
 
     def read_body(self, limit: int, too_big: str) -> bytes:
         raw = self.headers.get("Content-Length")
@@ -682,14 +691,14 @@ class Handler(BaseHTTPRequestHandler):
             return corpus.state()
         if (method, path) == ("POST", "/api/start"):
             corpus.start(self.read_json())
-            say(f"Started a held-out set: {corpus.path}")
+            self.tell(f"Started a held-out set: {corpus.path}")
             return corpus.state()
         match = CASE_PATH.fullmatch(path)
         if (method, path) == ("POST", "/api/cases") or (match and method == "PUT"):
             return self.save_note(match.group(1) if match else None)
         if match and method == "DELETE":
             corpus.delete(match.group(1))
-            say(f"Deleted {match.group(1)} | {progress(summary(corpus.records))}")
+            self.tell(f"Deleted {match.group(1)} | {progress(summary(corpus.records))}")
             return corpus.state()
         if path.startswith("/api/sheet/"):
             corpus.require_started()
@@ -713,7 +722,7 @@ class Handler(BaseHTTPRequestHandler):
             saved = corpus.save(case_id, payload)
         except Refused as exc:
             if exc.status == 400:
-                say(
+                self.tell(
                     f"{case_id or 'New note'} not saved: "
                     f"{len(exc.messages)} problem(s), listed on the page"
                 )
@@ -723,13 +732,13 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 corpus.inbox.settle(sheet_id, "saved", saved)
             except sheet_import.Problem:
-                say(f"Saved {saved}, but {sheet_id} could not be marked as done")
+                self.tell(f"Saved {saved}, but {sheet_id} could not be marked as done")
                 warnings.append(
                     f"表格第 {row} 行已经存成 {saved}，但清单里没能记下来。以后打开"
                     f"要是又看到第 {row} 行，点“不要这条”，别再存一次。"
                 )
         origin = f" from {sheet_id}" if sheet_id else ""
-        say(f"Saved {saved}{origin} | {progress(summary(corpus.records))}")
+        self.tell(f"Saved {saved}{origin} | {progress(summary(corpus.records))}")
         return {"saved": saved, "warnings": warnings, **corpus.state()}
 
     def sheet_api(self, method: str, path: str) -> dict:
@@ -737,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
         if (method, path) == ("POST", "/api/sheet/read"):
             _, sheets = self.read_sheet()
             rows = sum(len(sheet.rows) for sheet in sheets)
-            say(f"Read a spreadsheet: {len(sheets)} sheet(s), {rows} row(s)")
+            self.tell(f"Read a spreadsheet: {len(sheets)} sheet(s), {rows} row(s)")
             return {"sheets": [sheet_view(sheet) for sheet in sheets]}
         if (method, path) == ("POST", "/api/sheet/import"):
             payload, sheets = self.read_sheet()
@@ -749,11 +758,11 @@ class Handler(BaseHTTPRequestHandler):
                 return {"report": planned.report()}
             if payload.get("confirmed") is not True:
                 raise Refused(
-                    400, "先勾上：表里每一条都是当时的原话，是你自己打进表的，没经过 AI。"
+                    400, "先勾上：表里每一条都是当时的原话，是人打进表里的，没经过 AI。"
                 )
             added = corpus.inbox.add(planned.items)
             span = f" as {added[0]}..{added[-1]}" if added else ""
-            say(
+            self.tell(
                 f"Brought in {len(added)} spreadsheet row(s){span} | "
                 f"rows waiting: {len(corpus.inbox.waiting())}"
             )
@@ -761,11 +770,11 @@ class Handler(BaseHTTPRequestHandler):
         item = SHEET_ITEM_PATH.fullmatch(path)
         if item and method == "DELETE":
             corpus.inbox.settle(item.group(1), "set_aside")
-            say(f"Set aside {item.group(1)} | rows waiting: {len(corpus.inbox.waiting())}")
+            self.tell(f"Set aside {item.group(1)} | rows waiting: {len(corpus.inbox.waiting())}")
             return corpus.state()
         if (method, path) == ("POST", "/api/sheet/clear"):
             cleared = corpus.inbox.clear()
-            say(f"Cleared {cleared} waiting spreadsheet row(s)")
+            self.tell(f"Cleared {cleared} waiting spreadsheet row(s)")
             return corpus.state()
         raise Refused(404, "Not found.")
 

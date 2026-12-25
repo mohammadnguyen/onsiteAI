@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Lay one run out for hand-scoring: scoring_sheets.md (runner-spec.md).
 
-Rendering only. Nothing here compares the model with the gold labels or
-counts anything: v0.1 scoring is the founder's, by hand (annotation-schema
-v0.1 §9).
+Rendering only. Nothing here compares the model with the gold labels; it says
+how many facts each of them holds. v0.1 scoring is the founder's, by hand
+(annotation-schema v0.1 §9).
 """
 
 from __future__ import annotations
@@ -37,9 +37,13 @@ are listed apart. One is wrong only if the note does not say it. A task or a
 variation found only among them counts as captured, wrong type.
 Variations and tasks are counted apart. A wrong type goes on the line of the
 type the label gives, something hallucinated on the line of the model's type.
+Each line starts with how many the label and the model hold. Found (recall) is
+captured / label, right (precision) is captured / model.
 只标了变更和待办的记录，AI 写的普通情况另外列出：原话里没有的才算错。
 变更或待办只出现在那里面的，算抓到了但归错类。
 变更和待办分开数：归错类的记在标注写的那一类，凭空多出来的记在 AI 写的那一类。
+每行开头是标注（label）和 AI（model）各有几个。找到多少 = 抓到的 ÷ 标注的；
+写对多少 = 抓到的 ÷ AI 写的。
 """
 
 TALLY = """\
@@ -57,8 +61,7 @@ TALLY = """\
 SCOPED_TALLY = """\
 **Tally (tasks and possible variations only)**
 
-- potential_variation: captured ___ | missed ___ | wrong type ___ | hallucinated ___
-- task: captured ___ | missed ___ | wrong type ___ | hallucinated ___
+{lines}
 - plain facts the note does not say: ___
 - missed and commercially important (variations first): ___
 - note: ___
@@ -114,6 +117,18 @@ def split_facts(facts: list, unlabelled: set[str]) -> tuple[list, list]:
     return judged, apart
 
 
+def scoped_tally(label: list, model: list, kinds: set[str]) -> str:
+    def held(facts: list, kind: str) -> int:
+        return sum(isinstance(f, dict) and f.get("type") == kind for f in facts)
+
+    lines = [
+        f"- {kind} (label {held(label, kind)}, model {held(model, kind)}): "
+        "captured ___ | missed ___ | wrong type ___ | hallucinated ___"
+        for kind in sorted(kinds)
+    ]
+    return SCOPED_TALLY.format(lines="\n".join(lines))
+
+
 def case_sheet(number: int, case: dict, row: dict) -> str:
     context = case["context"]
     job = context.get("job") or {}
@@ -137,6 +152,7 @@ def case_sheet(number: int, case: dict, row: dict) -> str:
     if must_not:
         lines += ["Must not infer:", "", *(f"- {one_line(m)}" for m in must_not), ""]
 
+    judged: list = []
     if "error" in row:
         lines += [f"**Model: no usable answer** ({row['error']})", ""]
         if row["model_output"]:
@@ -148,7 +164,10 @@ def case_sheet(number: int, case: dict, row: dict) -> str:
         if apart:
             lines += fact_block("Model, plain facts (not labelled)", apart, "-")
 
-    return "\n".join([*lines, SCOPED_TALLY if unlabelled else TALLY, "---", ""])
+    tally = TALLY
+    if unlabelled:
+        tally = scoped_tally(case["gold"]["facts"], judged, TYPES - unlabelled)
+    return "\n".join([*lines, tally, "---", ""])
 
 
 def render_sheets(name: str, meta: dict, cases: list[dict], rows: list[dict]) -> str:

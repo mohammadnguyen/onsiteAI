@@ -1,16 +1,14 @@
 "use strict";
 
-// Uses the labelling page the way a person does, without a browser: the page's
-// own scripts, a small stand-in for the document, and the real program behind
-// it. test_label_page_person.py starts the program, sends the steps on stdin
-// and reads what is on the screen in the end.
+// Uses the labelling page the way a person does, without a browser: the page as
+// the program serves it, a small stand-in for the document, and steps that go by
+// the words on the screen. test_label_page_person.py starts the program, sends
+// the steps on stdin and reads what is on the screen in the end.
 
 const fs = require("node:fs");
-const path = require("node:path");
 const vm = require("node:vm");
 
-const { url, token, steps } = JSON.parse(fs.readFileSync(0, "utf8"));
-const STATIC = path.join(__dirname, "..", "evals", "extraction", "tools", "label_page_static");
+const { url, steps } = JSON.parse(fs.readFileSync(0, "utf8"));
 
 // ---- the stand-in document --------------------------------------------------
 
@@ -57,19 +55,25 @@ class Node {
   }
 }
 
-// What a person reads: each block on a line of its own, and what stands in the boxes.
+// What a person reads: each block on a line of its own, what stands in the
+// boxes, what is ticked and what is chosen.
 function shown(node) {
-  const inline = new Set(["span", "strong", "option", "select"]);
+  const inline = new Set(["span", "strong"]);
   return node.children.map((child) => {
     if (!(child instanceof Node)) return child;
-    if (child.tag === "input" || child.tag === "textarea") {
-      return child.type === "checkbox" || child.type === "radio" ? "" : `[${child.value}]\n`;
+    if (child.type === "checkbox") return child.checked ? "[x] " : "[ ] ";
+    if (child.type === "radio") return child.checked ? "(x) " : "( ) ";
+    if (child.tag === "input" || child.tag === "textarea") return `[${child.value}]\n`;
+    if (child.tag === "select") {
+      const chosen = child.children.find((option) => option.value === child.value);
+      return `<${chosen ? chosen.textContent : ""}>\n`;
     }
     const text = shown(child);
     return inline.has(child.tag) ? text : `${text}\n`;
   }).join("").replace(/\n+/g, "\n");
 }
 
+let token = null; // from the page the program serves
 const app = new Node("div");
 app.id = "app";
 const page = {
@@ -85,6 +89,7 @@ let clock = Date.parse("2026-12-14T09:00:00+11:00");
 let underWay = 0;
 const asked = [];   // the questions of window.confirm
 const replies = []; // how to answer the next ones; yes when there is none
+const leaving = []; // what the page does when the tab is closed
 
 class PageDate extends Date {
   static now() { return clock; }
@@ -100,7 +105,9 @@ class FileReader {
 const window = {
   scrollY: 0,
   scrollTo() {},
-  addEventListener() {},
+  addEventListener(type, listener) {
+    if (type === "beforeunload") leaving.push(listener);
+  },
   confirm(question) {
     asked.push(question);
     return replies.length ? replies.shift() : true;
@@ -140,8 +147,29 @@ function button(text) {
   return node;
 }
 
-function byId(id) {
-  return only([...app.all()].filter((node) => node.id === id), id);
+// The questions on the screen, by their words, without the number in front.
+function questions() {
+  return [...app.all()]
+    .filter((node) => node.tag === "fieldset" && node.className === "question")
+    .map((node) => [node.children.find((child) => child.tag === "legend").textContent.replace(/^\d\. /, ""), node]);
+}
+
+function inQuestion(words, test, what) {
+  const [, node] = only(questions().filter(([text]) => text === words), words);
+  return only([...node.all()].filter(test), what);
+}
+
+// The answers that are marked. What the eye sees and what a screen reader says
+// must be the same.
+function marked() {
+  return questions().flatMap(([words, node]) => [...node.all()]
+    .filter((part) => part.tag === "button")
+    .filter((part) => {
+      const seen = / on$/.test(part.className);
+      if (seen !== (part.ariaPressed === "true")) throw new Error(`"${part.textContent}" looks other than it reads`);
+      return seen;
+    })
+    .map((part) => `${words} ${part.textContent}`));
 }
 
 // The boxes of a note's own fields, by what they are for.
@@ -163,9 +191,11 @@ const DO = {
     const node = button(text);
     return Promise.all([press(node), press(node)]);
   },
-  pick: (type, answer) => press(byId(`pick-${type}-${answer}`)),
-  write: (type, text) => {
-    const node = byId(`said-${type}`);
+  pick: (words, answer) => press(
+    inQuestion(words, (node) => node.tag === "button" && node.textContent === answer, answer),
+  ),
+  write: (words, text) => {
+    const node = inQuestion(words, (part) => part.tag === "textarea", "box");
     node.value = text;
     return press(node, "input");
   },
@@ -195,14 +225,23 @@ const DO = {
     return press(node, "change");
   },
   reply: (yes) => { replies.push(yes); },
+  // The browser asks before the tab closes when the page objects.
+  "close the tab": () => {
+    let objects = false;
+    for (const listener of leaving) listener({ preventDefault() { objects = true; } });
+    if (objects) asked.push("close the tab?");
+  },
 };
 
 async function main() {
   const context = vm.createContext({
     document: page, window, Node, FileReader, Date: PageDate, fetch: pageFetch,
   });
-  for (const name of ["sheet.js", "page.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(STATIC, name), "utf8"), context, { filename: name });
+  const html = await (await fetch(`${url}/`)).text();
+  if (!/<div id="app">/.test(html)) throw new Error("the page has no place to draw in");
+  [, token] = /<meta name="label-token" content="([^"]+)">/.exec(html);
+  for (const [, name] of html.matchAll(/<script src="([^"]+)" defer>/g)) {
+    vm.runInContext(await (await fetch(url + name)).text(), context, { filename: name });
   }
   await quiet();
   const screens = [shown(app)];
@@ -214,8 +253,9 @@ async function main() {
     await quiet();
     screens.push(shown(app));
   }
-  const on = [...app.all()].filter((node) => / on$/.test(node.className || "")).map((node) => node.id);
-  process.stdout.write(JSON.stringify({ screens, asked, on, sent, locked: Boolean(app.inert) }));
+  process.stdout.write(JSON.stringify({
+    screens, asked, on: marked(), sent, locked: Boolean(app.inert),
+  }));
 }
 
 main().catch((error) => {

@@ -258,6 +258,11 @@ Rules:
   is not one. `guided-v2` says the same (`runner-spec.md`).
 - The working reading in §4.1 is not put to the founder as a rule. The page
   says that this is open, and on these notes their own answer counts.
+- Working reading, shown on the page and on the worksheet of the second
+  pass: the answers are about what the note itself says. The people,
+  suppliers, places and other background it came with help to understand
+  it. Nothing is labelled from them alone, so an item the model takes only
+  from there is `hallucinated`.
 - Every label names its own scope, so `schema_version` stays `0.2` and
   labels made before read as they always did. That is the note of how a
   case was labelled that v0.1 §8 asks for.
@@ -268,6 +273,10 @@ Scoring such a label (v0.1 §9 otherwise unchanged):
   for potential variations and for tasks separately. A wrong type counts
   under the type the label gives, something hallucinated under the type the
   model gave.
+- For each type, recall is `captured` divided by the number in the label,
+  precision `captured` divided by the number the model gave. The scoring
+  sheet prints both numbers. So a task that the model calls a variation
+  lowers the precision of variations, although it stands on the task line.
 - A task or a potential variation that the model gives only as a plain fact
   is `captured-wrong-type`: the person reading it cannot add it.
 - A plain fact counts only when the note does not support it, on a line of

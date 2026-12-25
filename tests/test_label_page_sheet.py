@@ -29,7 +29,9 @@ sys.path.insert(0, str(REPO_ROOT / "evals" / "extraction" / "tools"))
 import label_page  # noqa: E402
 import sheet_import  # noqa: E402
 import xlsx_read  # noqa: E402
-from test_label_page import TODAY, YES, Page, lines, main, note, write_set  # noqa: E402
+from test_label_page import (  # noqa: E402
+    TODAY, YES, Page, console_with, lines, main, note, write_set,
+)
 from test_label_page import clean  # noqa: E402, F401 - an autouse fixture: keeps the real private root out
 from validate_dataset import known_files, validate_file  # noqa: E402
 
@@ -767,13 +769,14 @@ def test_the_console_never_shows_what_the_spreadsheet_says(started, capsys):
     save_row(started, "S-0002", meta={"modality": "text", "privacy": None})
     started.call("DELETE", "/api/sheet/items/S-0002")
     started.call("POST", "/api/sheet/clear", {})
-    seen = capsys.readouterr()
-    console = seen.out + seen.err
-    assert "Read a spreadsheet: 1 sheet(s), 4 row(s)" in console
-    assert "Brought in 2 spreadsheet row(s) as S-0001..S-0002" in console
-    assert "Saved R-0001 from S-0001" in console
-    assert "Set aside S-0002" in console
-    assert "Cleared 0 waiting spreadsheet row(s)" in console
+    console = console_with(
+        capsys,
+        "Read a spreadsheet: 1 sheet(s), 4 row(s)",
+        "Brought in 2 spreadsheet row(s) as S-0001..S-0002",
+        "Saved R-0001 from S-0001",
+        "Set aside S-0002",
+        "Cleared 0 waiting spreadsheet row(s)",
+    )
     for secret in (SHEET_TEXT, SHEET_JOB, SHEET_PERSON, SHEET_PAGE, "明天", "日期时间", "原话"):
         assert secret not in console
 

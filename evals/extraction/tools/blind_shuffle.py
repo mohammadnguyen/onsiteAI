@@ -44,7 +44,8 @@ from validate_dataset import GOLD_SCOPES, is_multi_job  # noqa: E402
 TWO_QUESTIONS_RULE = (
     "Where the blank label has a \"scope\", answer two questions only (§4.2): is\n"
     "there a possible variation, and is there something to do? One fact per\n"
-    "item. Neither: \"facts\": [].\n"
+    "item. Neither: \"facts\": []. Answer from the utterance; the frozen\n"
+    "context only helps to understand it.\n"
 )
 
 

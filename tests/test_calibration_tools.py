@@ -769,6 +769,7 @@ def test_the_blank_label_asks_for_what_the_first_pass_was_asked(tmp_path):
     assert proc.returncode == 0, proc.stderr
     text = worksheet.read_text(encoding="utf-8")
     assert "answer two questions only" in text
+    assert "Answer from the utterance" in text
     assert "structural filler" not in text  # nothing of the first labels
     order = json.loads(mapping.read_text(encoding="utf-8"))["order"]
     blanks = [json.loads(part.split("```")[0]) for part in text.split("```json")[1:]]
