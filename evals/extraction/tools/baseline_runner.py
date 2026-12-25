@@ -16,8 +16,12 @@ Usage (PowerShell):
   python evals/extraction/tools/baseline_runner.py smoke `
       --private-root D:/FOREY_PRIVATE_CALIBRATION
 
+A run uses the naive-v0 prompt. development and smoke can take another one
+from prompts.py with --prompt; a baseline cannot.
+
 Results go to <private-root>/results/<date>-<run>/ as outputs.jsonl,
-run-meta.json and scoring_sheets.md. A run that stops early writes nothing.
+run-meta.json and scoring_sheets.md; with another prompt its name is added to
+the folder's. A run that stops early writes nothing.
 The console shows case ids only, never the text of a case.
 
 Exit codes: 0 = finished, 1 = the dataset is not good enough or the provider
@@ -48,6 +52,7 @@ from model_providers import (  # noqa: E402
     make_provider,
 )
 from path_policy import guard_private_paths, is_within  # noqa: E402
+from prompts import NAIVE, PROMPTS, Prompt  # noqa: E402
 from scoring_sheets import render_sheets  # noqa: E402
 from validate_dataset import (  # noqa: E402
     MINIMUM_REAL_CASES,
@@ -62,17 +67,6 @@ from validate_dataset import (  # noqa: E402
 
 # Which dataset each run reads: a class in validate_dataset.known_files().
 RUNS = {"baseline": "heldout", "development": "real", "smoke": "synthetic"}
-
-# The spec's deliberately naive prompt, word for word. Changing one is a new
-# version.
-PROMPT_VERSION = "naive-v0"
-SYSTEM_PROMPT = (
-    "you extract structured site facts for an Australian residential builder. "
-    'Output JSON only: {"facts":[{"type":"site_log_fact|task|potential_variation",'
-    '"summary":...,"attrs":{...}}]}. '
-    "Extract only what the utterance and provided context support. "
-    'If nothing is actionable, return {"facts":[]}.'
-)
 
 # All the context a model may see (annotation-schema-v0.2 §3). Any other
 # field, such as a suggested Job, stops the run.
@@ -254,20 +248,25 @@ def read_answer(reply: Reply) -> tuple[object, str | None]:
 
 
 def ask_model(
-    provider: Provider, user: str, tally: Tally, sleep: Callable[[float], None]
+    provider: Provider,
+    prompt: Prompt,
+    user: str,
+    tally: Tally,
+    sleep: Callable[[float], None],
 ) -> Reply:
     for wait in RETRY_WAITS:
         try:
-            return provider.call_model(SYSTEM_PROMPT, user)
+            return provider.call_model(prompt.system, user, prompt.answer_schema)
         except CallFailed:
             tally.retries += 1
             sleep(wait)
-    return provider.call_model(SYSTEM_PROMPT, user)
+    return provider.call_model(prompt.system, user, prompt.answer_schema)
 
 
 def run_cases(
     cases: list[dict],
     provider: Provider,
+    prompt: Prompt,
     delay: float,
     sleep: Callable[[float], None],
 ) -> tuple[list[dict], Tally]:
@@ -279,7 +278,7 @@ def run_cases(
             sleep(delay)
         row = {"id": case["id"], "gold": case["gold"], "model_output": None}
         try:
-            reply = ask_model(provider, user_message(case), tally, sleep)
+            reply = ask_model(provider, prompt, user_message(case), tally, sleep)
         except CallFailed as exc:
             row["error"] = f"no answer: {exc}"
             failures += 1
@@ -360,11 +359,21 @@ def execute(
     today: date,
     sleep: Callable[[float], None],
 ) -> None:
+    prompt = PROMPTS[args.prompt]
+    if args.run == "baseline" and prompt is not NAIVE:
+        raise Stop(
+            2,
+            f"A baseline takes the {NAIVE.version} prompt only; {prompt.version} "
+            "is for development and smoke runs. Nothing was sent.",
+        )
+
     worktrees = worktrees_or_exit()
     priv = private_root(args.private_root, worktrees)
     if priv is None:
         raise Stop(2, "Give --private-root, or set FOREY_PRIVATE_CALIBRATION.")
     name = f"{today.isoformat()}-{args.run}"
+    if prompt is not NAIVE:
+        name += f"-{prompt.version}"
     if args.label:
         name += f"-{args.label}"
     folder = results_folder(priv, name)
@@ -395,7 +404,7 @@ def execute(
     # costs nothing; taken away again if the run stops.
     folder.mkdir(parents=True)
     try:
-        rows, tally = run_cases(cases, provider, delay, sleep)
+        rows, tally = run_cases(cases, provider, prompt, delay, sleep)
     except BaseException:
         folder.rmdir()
         raise
@@ -409,7 +418,8 @@ def execute(
         "model_version_or_snapshot": (
             versions[0] if len(versions) == 1 else versions or None
         ),
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": prompt.version,
+        "answer_format": "json_schema" if prompt.answer_schema else None,
         "dataset_version": corpus.version,
         "sample_count": len(rows),
         "temperature": provider.temperature,
@@ -458,6 +468,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("run", choices=RUNS)
+    ap.add_argument(
+        "--prompt",
+        choices=PROMPTS,
+        default=NAIVE.version,
+        help=f"Which prompt to use; a baseline takes {NAIVE.version} only.",
+    )
     ap.add_argument(
         "--private-root",
         help="Private calibration workspace (or $FOREY_PRIVATE_CALIBRATION), "

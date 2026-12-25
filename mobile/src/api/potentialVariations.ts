@@ -96,7 +96,8 @@ export type PvOut = {
   ended_reason: PvEndReason | null;
   /** The builder's note; null for everyone else. */
   decision_note: string | null;
-  origin: 'manual';
+  /** Made by hand, or by adding an AI suggestion (test app only). */
+  origin: 'manual' | 'ai_suggestion';
   job: PvJob | null;
   created_by: PvUser | null;
   decided_by: PvUser | null;
@@ -121,6 +122,8 @@ export type PvCreateBody = {
    * the same job to be a replay.
    */
   job_id: string | null;
+  /** The AI suggestion this flag is made from (DEC-AI-SUGGEST-001). */
+  ai_candidate_id?: string;
 };
 
 /** State, end reason and note travel together, as one decision. */

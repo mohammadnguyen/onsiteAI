@@ -7,10 +7,12 @@ No writes. The write clusters use :func:`_view` to shape their result and
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.job import Job, JobStatus
 from app.models.site_log import (
@@ -84,6 +86,14 @@ class EventView:
     attachments: list[SiteLogEventAttachment]
 
 
+@dataclass
+class AuthoredEventView(EventView):
+    """The view of the reads that name the writer: one entry by id, and the
+    two that show entries on their Job (DEC-SITELOG-JOB-001)."""
+
+    author: User
+
+
 async def _view(db: AsyncSession, event: SiteLogEvent) -> EventView:
     return EventView(
         event=event,
@@ -117,29 +127,154 @@ async def _target_job(db: AsyncSession, job_id: uuid.UUID, user: User) -> Job:
 # ------------------------------------------------------------------ reads
 
 
-async def get_event(db: AsyncSession, user: User, event_id: uuid.UUID) -> EventView:
+async def get_event(
+    db: AsyncSession, user: User, event_id: uuid.UUID
+) -> AuthoredEventView:
     event, _ = await _readable_event(db, user, event_id)
-    return await _view(db, event)
+    view = await _view(db, event)
+    author = (
+        await db.execute(select(User).where(User.user_id == event.author_user_id))
+    ).scalar_one()
+    return AuthoredEventView(
+        event=view.event,
+        revision=view.revision,
+        attachments=view.attachments,
+        author=author,
+    )
+
+
+JOB_PAGE_DEFAULT = 20
+JOB_PAGE_MAX = 50
+
+
+def _entries_to_list(
+    user: User,
+) -> Select[tuple[SiteLogEvent, SiteLogEventRevision, User]]:
+    """The entries the caller may see LISTED on Jobs, each with its current
+    revision and its author.
+
+    Who (DEC-SITELOG-JOB-001): an admin lists every author's entries, anybody
+    else only their own. Opening one entry by id keeps its own, wider rule
+    (:func:`can_read_event`); every entry listed here passes it.
+
+    Withdrawn entries are left out in the query, not after it, so a page is
+    never shorter than asked for because of them. "Current" is the revision
+    with the highest number.
+    """
+    numbered = aliased(SiteLogEventRevision)
+    current_no = (
+        select(func.max(numbered.revision_no))
+        .where(
+            numbered.site_log_event_id == SiteLogEvent.site_log_event_id,
+            numbered.tenant_id == SiteLogEvent.tenant_id,
+        )
+        .correlate(SiteLogEvent)
+        .scalar_subquery()
+    )
+    q = (
+        select(SiteLogEvent, SiteLogEventRevision, User)
+        .select_from(SiteLogEvent)
+        .join(
+            SiteLogEventRevision,
+            and_(
+                SiteLogEventRevision.site_log_event_id == SiteLogEvent.site_log_event_id,
+                SiteLogEventRevision.tenant_id == SiteLogEvent.tenant_id,
+                SiteLogEventRevision.revision_no == current_no,
+            ),
+        )
+        .join(User, User.user_id == SiteLogEvent.author_user_id)
+        .where(
+            SiteLogEvent.tenant_id == TENANT_ID,
+            SiteLogEventRevision.withdrawn.is_(False),
+        )
+        .execution_options(**_FRESH)
+    )
+    if user.role != UserRole.admin:
+        q = q.where(SiteLogEvent.author_user_id == user.user_id)
+    return q
+
+
+async def _authored_views(
+    db: AsyncSession, q: Select[tuple[SiteLogEvent, SiteLogEventRevision, User]]
+) -> list[AuthoredEventView]:
+    """Run an :func:`_entries_to_list` query and add the attachments: two
+    queries, however many entries there are."""
+    rows = (await db.execute(q)).all()
+    if not rows:
+        return []
+    attachments: dict[uuid.UUID, list[SiteLogEventAttachment]] = defaultdict(list)
+    found = await db.execute(
+        select(SiteLogEventAttachment)
+        .where(
+            SiteLogEventAttachment.site_log_event_id.in_(
+                [event.site_log_event_id for event, _, _ in rows]
+            ),
+            SiteLogEventAttachment.tenant_id == TENANT_ID,
+        )
+        .order_by(SiteLogEventAttachment.attachment_id)
+        .execution_options(**_FRESH)
+    )
+    for att in found.scalars():
+        attachments[att.site_log_event_id].append(att)
+    return [
+        AuthoredEventView(
+            event=event,
+            revision=revision,
+            attachments=attachments[event.site_log_event_id],
+            author=author,
+        )
+        for event, revision, author in rows
+    ]
 
 
 async def list_job_events(
-    db: AsyncSession, user: User, job_id: uuid.UUID
-) -> list[EventView]:
+    db: AsyncSession,
+    user: User,
+    job_id: uuid.UUID,
+    *,
+    limit: int = JOB_PAGE_DEFAULT,
+    offset: int = 0,
+) -> list[AuthoredEventView]:
+    """The entries on one Job, newest first, one capped page at a time.
+
+    A completed Job lists its entries like any other. The order is the one
+    :func:`list_mine` uses: the id separates entries recorded at the same
+    moment, so paging neither repeats nor skips one.
+    """
     job = await db.get(Job, job_id)
     if job is None or not can_read_job(user, job):
         raise SiteLogJobNotFound()
-    q = (
-        select(SiteLogEvent)
-        .where(SiteLogEvent.job_id == job_id, SiteLogEvent.tenant_id == TENANT_ID)
-        .order_by(SiteLogEvent.created_at.desc())
+    return await _authored_views(
+        db,
+        _entries_to_list(user)
+        .where(SiteLogEvent.job_id == job_id)
+        .order_by(
+            SiteLogEvent.created_at.desc(), SiteLogEvent.site_log_event_id.desc()
+        )
+        .limit(max(1, min(limit, JOB_PAGE_MAX)))
+        .offset(max(0, offset)),
     )
-    events = list((await db.execute(q)).scalars().all())
-    views = []
-    for e in events:
-        v = await _view(db, e)
-        if not v.revision.withdrawn:  # A2b adds include_withdrawn
-            views.append(v)
-    return views
+
+
+async def latest_per_job(db: AsyncSession, user: User) -> list[AuthoredEventView]:
+    """The newest entry of each active Job, for the Jobs list: at most one per
+    Job, and the same one :func:`list_job_events` puts first. A Job without an
+    entry the caller may see listed is simply absent.
+
+    It says what was last recorded, never what state the Job is in.
+    """
+    return await _authored_views(
+        db,
+        _entries_to_list(user)
+        .join(Job, Job.job_id == SiteLogEvent.job_id)
+        .where(Job.status == JobStatus.active)
+        .distinct(SiteLogEvent.job_id)
+        .order_by(
+            SiteLogEvent.job_id,
+            SiteLogEvent.created_at.desc(),
+            SiteLogEvent.site_log_event_id.desc(),
+        ),
+    )
 
 
 MINE_PAGE_DEFAULT = 20
@@ -160,8 +295,8 @@ async def list_mine(
     "what did I record", not "what exists". It widens nobody's visibility -
     an author can already read every one of these by id.
 
-    Bounded on purpose. ``list_unassigned`` and ``list_job_events`` return
-    whole result sets; this one would otherwise grow without limit and carry
+    Bounded on purpose, like ``list_job_events``. ``list_unassigned`` returns
+    its whole result set; this one would otherwise grow without limit and carry
     every historical attachment with it. The order is
     ``created_at DESC, site_log_event_id DESC`` - the second key makes paging
     stable when two captures share a timestamp, which two offline captures

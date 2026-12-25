@@ -78,6 +78,11 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
 const mockInvalidate = jest.fn();
+/** "My site log", the entries on a job, and the newest one per job. */
+function expectEveryListRefreshed(): void {
+  const keys = mockInvalidate.mock.calls.map(([filter]) => filter.queryKey.join('/'));
+  expect(keys.sort()).toEqual(['site-log/job', 'site-log/latest-per-job', 'site-log/mine']);
+}
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));
 
 jest.mock('../../api/hooks/useAuth', () => ({
@@ -462,7 +467,7 @@ describe('the capture screen, when the user leaves mid-submission', () => {
 
     // Confirmed saved: the draft goes, whether or not anyone is watching.
     expect(useSiteLogDrafts.getState().get(captureId as string)).toBeUndefined();
-    expect(mockInvalidate).toHaveBeenCalled();
+    expectEveryListRefreshed();
     expect(useSiteLogDrafts.getState().submitting).toEqual([]);
   });
 
@@ -758,6 +763,7 @@ describe('the resume screen, when the user leaves mid-submission', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
     // The draft it owned is still released: that is its own record.
     expect(useSiteLogDrafts.getState().get('capture-9')).toBeUndefined();
+    expectEveryListRefreshed();
   });
 
   it('DOES navigate when the user is still on it', async () => {
@@ -798,5 +804,43 @@ describe('the resume screen, when the user leaves mid-submission', () => {
     });
 
     expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('the lists that show entries are read again, whatever came of the save', () => {
+  // The server may hold the entry in every one of these.
+  const ENDINGS: [string, () => Promise<Outcome>][] = [
+    ['partly saved', async () => ({ kind: 'partial', event: EVENT, failed: ['att-1'], blocked: [] })],
+    ['not confirmed', async () => ({ kind: 'unconfirmed' })],
+    ['an error after it was made', async () => ({ kind: 'error', messageKey: 'siteLog.error.lookup' })],
+    ['the phone could not write down how far it got', () => Promise.reject(new Error('disk full'))],
+  ];
+
+  it.each(ENDINGS)('the capture screen: %s', async (_, ending) => {
+    mockRunSubmit.mockImplementationOnce(ending);
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(React.createElement(NewSiteLogEntry));
+    });
+    typeInto(tree, 'Poured bay 3');
+    press(tree, 'siteLog.new.submit');
+    await flush();
+    await flush();
+    expect(mockRunSubmit).toHaveBeenCalledTimes(1);
+    expectEveryListRefreshed();
+  });
+
+  it.each(ENDINGS)('the resume screen: %s', async (_, ending) => {
+    mockSearchParams = { captureClientId: 'capture-9' };
+    useSiteLogDrafts.setState({ drafts: [draftFor('capture-9')], submitting: [] });
+    mockRunSubmit.mockImplementationOnce(ending);
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(React.createElement(ResumeSiteLogDraft));
+    });
+    press(tree, 'siteLog.draft.resume');
+    await flush();
+    expect(mockRunSubmit).toHaveBeenCalledTimes(1);
+    expectEveryListRefreshed();
   });
 });

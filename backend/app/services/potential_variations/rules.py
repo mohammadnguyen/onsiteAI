@@ -95,17 +95,22 @@ def create_fingerprint(
     source_revision_no: int,
     job_id: uuid.UUID | None,
     title: str,
+    ai_candidate_id: uuid.UUID | None = None,
 ) -> str:
     """Canonical hash of what a create asked for (idempotency-key misuse
     detection only): the entry, the version and the job (``None``: no job)
-    the person confirmed, and the cleaned title. A resend under the same key
-    must match all four to be a replay."""
+    the person confirmed, the cleaned title and, if one was named, the
+    suggestion. A resend under the same key must match all of them to be a
+    replay. A create that names no suggestion hashes as it did before
+    suggestions existed."""
     canonical = {
         "job_id": str_or_none(job_id),
         "source_revision_no": source_revision_no,
         "source_site_log_event_id": str(source_site_log_event_id),
         "title": title,
     }
+    if ai_candidate_id is not None:
+        canonical["ai_candidate_id"] = str(ai_candidate_id)
     blob = json.dumps(
         canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     )

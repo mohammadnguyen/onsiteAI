@@ -24,9 +24,11 @@ Boundary notes:
   :func:`validate_task_audit_detail` is the writer-side guard. The proposed
   title is derived from the entry, so it is readable only by callers who
   may read that entry; v1 exposes no audit endpoint at all.
-* No AI candidate or confirmation tables exist (D2). ``origin`` records how
-  a task came to be; a confirmed AI candidate would add its own value in its
-  own migration and write through the same create service.
+* ``origin`` records how a task came to be. A task added from an AI suggestion
+  (DEC-AI-SUGGEST-001) goes through the same create service and names the
+  suggestion in ``ai_candidate_id``. The database refuses it unless that
+  suggestion was accepted by the person who creates the task
+  (DEC-AI-BOUNDARY-001).
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -68,9 +71,11 @@ class TaskStatus(str, enum.Enum):
 
 
 class TaskOrigin(str, enum.Enum):
-    """How the task came to exist. v1 has one way: a person made it."""
+    """How the task came to exist: typed in by a person, or added by a person
+    from an AI suggestion."""
 
     manual = "manual"
+    ai_suggestion = "ai_suggestion"
 
 
 class TaskAuditAction(str, enum.Enum):
@@ -185,6 +190,11 @@ class Task(Base, TimestampMixin):
         server_default=TaskOrigin.manual.value,
     )
 
+    # The suggestion this task was added from; NULL for a manual one.
+    ai_candidate_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=False
     )
@@ -201,6 +211,19 @@ class Task(Base, TimestampMixin):
             "created_by_user_id",
             "create_client_id",
             name="uq_task_create_client",
+        ),
+        # One suggestion, at most one task.
+        UniqueConstraint("ai_candidate_id", name="uq_task_ai_candidate"),
+        # DEC-AI-BOUNDARY-001: a task that is not manual names a suggestion,
+        # and that suggestion was accepted by this task's creator.
+        CheckConstraint(
+            "(origin = 'manual') = (ai_candidate_id IS NULL)",
+            name="ck_task_origin_suggestion",
+        ),
+        ForeignKeyConstraint(
+            ["ai_candidate_id", "created_by_user_id"],
+            ["ai_candidates.candidate_id", "ai_candidates.accepted_by_user_id"],
+            name="fk_task_accepted_suggestion",
         ),
         CheckConstraint(
             "char_length(btrim(title)) >= 1", name="ck_task_title_not_blank"

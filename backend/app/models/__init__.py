@@ -5,6 +5,13 @@ Later tasks add additional concrete models which must be imported here
 them for autogenerate.
 """
 
+from app.models.ai_suggestion import (
+    AiCandidate,
+    AiCandidateKind,
+    AiCandidateStatus,
+    AiReading,
+    AiReadingStatus,
+)
 from app.models.base import Base
 from app.models.category import Category
 from app.models.evidence import (
@@ -60,6 +67,11 @@ from app.models.task import (
 from app.models.user import LanguageCode, User, UserRole
 
 __all__ = [
+    "AiCandidate",
+    "AiCandidateKind",
+    "AiCandidateStatus",
+    "AiReading",
+    "AiReadingStatus",
     "AttachmentState",
     "Base",
     "CaptureEligibilityState",

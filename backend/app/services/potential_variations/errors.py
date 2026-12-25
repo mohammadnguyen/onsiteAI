@@ -68,6 +68,15 @@ class PvJobChanged(PvError):
     )
 
 
+class PvSuggestionUnusable(PvError):
+    """The named AI suggestion cannot become this flag: not the caller's,
+    about another entry or version, a task's, already added, or the trial is
+    over. One answer for all of them. ``suggestion_unusable:`` is the
+    machine-readable part: the app reloads the suggestions."""
+
+    message = "suggestion_unusable: the suggestion can no longer be used"
+
+
 class PvFingerprintMismatch(PvError):
     """The key already made a flag, from a different request.
 

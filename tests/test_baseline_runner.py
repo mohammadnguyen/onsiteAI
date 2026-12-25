@@ -29,8 +29,11 @@ sys.path.insert(0, str(EXTRACTION / "tools"))
 import baseline_runner as runner  # noqa: E402
 import model_providers  # noqa: E402
 from model_providers import CallFailed, ProviderRejected, Reply  # noqa: E402
+from prompts import GUIDED_SCHEMA, NAIVE, PROMPTS  # noqa: E402
+from validate_dataset import TYPES  # noqa: E402
 
 TODAY = date(2026, 12, 11)
+GUIDED = sorted(set(PROMPTS) - {NAIVE.version})
 
 FOUND_NOTHING = Reply('{"facts":[]}', "fake-1-snapshot", 100, 10)
 FOUND_A_TASK = Reply(
@@ -115,10 +118,14 @@ class FakeProvider:
 
     def __init__(self):
         self.calls: list[tuple[str, str]] = []
+        self.schemas: list[dict | None] = []
         self.answers: list[Reply | Exception] = [FOUND_NOTHING]  # the last repeats
 
-    def call_model(self, system: str, user: str) -> Reply:
+    def call_model(
+        self, system: str, user: str, answer_schema: dict | None = None
+    ) -> Reply:
         self.calls.append((system, user))
+        self.schemas.append(answer_schema)
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if isinstance(answer, Exception):
             raise answer
@@ -358,23 +365,149 @@ def test_offline_stand_in_cannot_fill_a_real_results_folder(
 # --------------------------------------------------------- what the model sees
 
 
-def test_prompt_is_word_for_word_the_spec():
+def test_naive_prompt_is_word_for_word_the_spec():
     spec = (EXTRACTION / "runner-spec.md").read_text(encoding="utf-8")
     line = spec.split("- System: ", 1)[1].splitlines()[0]
-    assert runner.SYSTEM_PROMPT == line.replace("`", "")
+    assert NAIVE.system == line.replace("`", "")
+    assert NAIVE.answer_schema is None
 
 
-def test_model_sees_the_context_and_the_words_but_never_the_labels(tmp_path, fake):
+@pytest.mark.parametrize("version", GUIDED)
+def test_guided_prompt_and_format_are_word_for_word_the_spec(version):
+    spec = (EXTRACTION / "runner-spec.md").read_text(encoding="utf-8")
+    words = spec.split(f"### {version}\n", 1)[1].split("```text\n", 1)[1]
+    assert PROMPTS[version].system == words.split("\n```", 1)[0]
+    # One format for all of them; the spec shows it once.
+    [schema] = [block.split("\n```", 1)[0] for block in spec.split("```json\n")[1:]]
+    assert PROMPTS[version].answer_schema == GUIDED_SCHEMA == json.loads(schema)
+
+
+@pytest.mark.parametrize(
+    "version, digest",
+    [
+        ("naive-v0", "f9b7271a397df36083a5556a5a23e66fdb6e939536cc459eadedc1bde870273e"),
+        ("guided-v1", "c0e666d43de7e20a7351544558dc92769211f09970e40c36dd7de920605903fe"),
+        ("guided-v2", "ee45d37181816d341f172fdbe926b9853dbe447e57066266fcc6e5cc0cb83921"),
+    ],
+)
+def test_prompt_with_results_on_record_has_not_changed(version, digest):
+    """Changing the words is a new version, not an edit (runner-spec, Prompts)."""
+    words = PROMPTS[version].system.encode("utf-8")
+    assert hashlib.sha256(words).hexdigest() == digest
+
+
+def test_guided_format_is_one_the_api_takes():
+    """Anything else in a schema is a 400: every object closed, only these
+    keywords, at most 24 optional names (Claude docs, structured outputs)."""
+    optional = 0
+
+    def check(node: dict) -> None:
+        nonlocal optional
+        assert set(node) <= {
+            "type", "properties", "required", "additionalProperties", "items", "enum",
+        }
+        if node["type"] == "object":
+            assert node["additionalProperties"] is False
+            assert set(node.get("required", [])) <= set(node["properties"])
+            optional += len(node["properties"]) - len(node.get("required", []))
+            for child in node["properties"].values():
+                check(child)
+        elif node["type"] == "array":
+            check(node["items"])
+        else:
+            assert node["type"] == "string"
+
+    check(GUIDED_SCHEMA)
+    assert optional <= 24
+
+
+def test_guided_format_has_the_three_types_and_no_place_for_money_or_approval():
+    """DEC-ONTOLOGY-001 and DEC-PV-001."""
+    fact = GUIDED_SCHEMA["properties"]["facts"]["items"]["properties"]
+    assert set(fact) == {"type", "summary", "attrs"}
+    assert set(fact["type"]["enum"]) == TYPES
+    assert set(fact["attrs"]["properties"]) == {
+        "person", "trade", "location", "when", "due",
+        "requester", "change", "dependency", "status",
+    }
+
+
+@pytest.mark.parametrize("prompt", PROMPTS.values(), ids=lambda p: p.version)
+def test_model_sees_the_context_and_the_words_but_never_the_labels(
+    tmp_path, fake, prompt
+):
     dataset(tmp_path, "smoke", [case(7)])
-    assert start(tmp_path, "smoke") == 0
+    assert start(tmp_path, "smoke", "--prompt", prompt.version) == 0
 
     [(system, user)] = fake.calls
-    assert system == runner.SYSTEM_PROMPT
+    assert system == prompt.system
+    assert fake.schemas == [prompt.answer_schema]
     assert user.endswith("Utterance:\nfiller utterance 7, 加长200\nsecond line")
     for shown in ("JOB-FILLER", "Pat", "plumbing", "2026-12-11T09:00:00+11:00"):
         assert shown in user
     for hidden in ("gold", "R-0007", "must_not_infer", "modality", "scrubbed"):
         assert hidden not in user
+
+
+# ---------------------------------------------------------- which prompt it uses
+
+
+@pytest.mark.parametrize("run", ["baseline", "development", "smoke"])
+def test_naive_prompt_is_used_unless_asked_otherwise(tmp_path, fake, run):
+    dataset(tmp_path, run)
+    assert start(tmp_path, run) == 0
+    assert {system for system, _ in fake.calls} == {NAIVE.system}
+    assert set(fake.schemas) == {None}
+    assert run_meta(results(tmp_path, run))["prompt_version"] == "naive-v0"
+
+
+@pytest.mark.parametrize("version", GUIDED)
+def test_baseline_takes_no_other_prompt(tmp_path, fake, capsys, version):
+    """ADR-002 exception 002. Refused before it asks or reads anything."""
+
+    def must_not_ask(_):
+        raise AssertionError("asked for a confirmation")
+
+    dataset(tmp_path, "baseline").write_bytes(b"not read")
+    code = start(tmp_path, "baseline", "--prompt", version, ask=must_not_ask)
+    assert code == 2
+    assert "naive-v0 prompt only" in capsys.readouterr().err
+    assert_nothing_happened(tmp_path, fake)
+
+
+def test_results_of_every_prompt_on_one_day_stay_apart(tmp_path, fake):
+    dataset(tmp_path, "development")
+    assert start(tmp_path, "development") == 0
+    meta = run_meta(results(tmp_path, "development"))
+    assert (meta["prompt_version"], meta["answer_format"]) == ("naive-v0", None)
+
+    for version in GUIDED:
+        assert start(tmp_path, "development", "--prompt", version) == 0
+        folder = results(tmp_path, f"development-{version}")
+        meta = run_meta(folder)
+        assert (meta["prompt_version"], meta["answer_format"]) == (version, "json_schema")
+        sheet = (folder / "scoring_sheets.md").read_text(encoding="utf-8")
+        assert sheet.startswith(f"# Scoring sheets: 2026-12-11-development-{version}\n")
+        assert f"- prompt: {version}\n" in sheet
+
+    # A second go at the same prompt still needs a name of its own.
+    again = ("development", "--prompt", "guided-v1")
+    assert start(tmp_path, *again) == 2
+    assert start(tmp_path, *again, "--label", "again") == 0
+    assert results(tmp_path, "development-guided-v1-again").is_dir()
+
+
+def test_failed_guided_call_is_tried_again_with_the_same_format(tmp_path, fake):
+    fake.answers = [CallFailed("HTTP 529"), CallFailed("HTTP 529"), FOUND_NOTHING]
+    dataset(tmp_path, "smoke", [case(1)])
+    assert start(tmp_path, "smoke", "--prompt", "guided-v1") == 0
+    assert fake.schemas == [GUIDED_SCHEMA] * 3
+
+
+def test_unknown_prompt_is_refused(tmp_path, fake):
+    dataset(tmp_path, "smoke")
+    assert start(tmp_path, "smoke", "--prompt", "guided-v9") == 2
+    assert_nothing_happened(tmp_path, fake)
 
 
 def test_unassigned_job_is_said_to_be_unknown(tmp_path, fake):
@@ -448,7 +581,7 @@ def test_run_stops_when_nothing_gets_through(tmp_path, fake, capsys):
 @pytest.mark.parametrize("stop", [ProviderRejected("HTTP 401"), KeyboardInterrupt()])
 def test_stopped_run_leaves_no_files(tmp_path, fake, stop):
     class Stopping(FakeProvider):
-        def call_model(self, system, user):
+        def call_model(self, system, user, answer_schema=None):
             self.calls.append((system, user))
             if len(self.calls) == 2:
                 raise stop
@@ -520,6 +653,7 @@ def test_baseline_writes_outputs_and_the_full_run_record(tmp_path, fake):
         "model": "fake-1",
         "model_version_or_snapshot": "fake-1-snapshot",
         "prompt_version": "naive-v0",
+        "answer_format": None,
         "dataset_version": f"dataset.heldout.jsonl sha256:{digest}",
         "sample_count": 30,
         "temperature": 0.0,
@@ -734,6 +868,17 @@ def test_claude_request_is_the_bare_prompt(sdk):
     assert reply == Reply('{"facts":[]}', "claude-answered", 12, 34)
     # The runner counts retries, so the SDK must not add its own.
     assert sdk.options["max_retries"] == 0
+
+
+def test_claude_is_held_to_the_answer_format_when_there_is_one(sdk):
+    claude().call_model("the system", "the user")
+    claude().call_model("the system", "the user", GUIDED_SCHEMA)
+    bare, held = sdk.requests
+    assert held == bare | {
+        "output_config": {
+            "format": {"type": "json_schema", "schema": GUIDED_SCHEMA}
+        }
+    }
 
 
 def test_claude_records_that_no_temperature_was_sent(sdk):

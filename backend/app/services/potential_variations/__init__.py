@@ -16,7 +16,8 @@ Modules, dependencies one way: ``errors`` → ``access`` → ``rules`` →
 * :mod:`views` — access resolution, source protection, the view model, the
   reads.
 * :mod:`create` — flag an entry, idempotent per creator and key, pinned to
-  the version and the job (or no job) the person confirmed.
+  the version and the job (or no job) the person confirmed; by hand, or from
+  an AI suggestion that the creator adds.
 * :mod:`update` — the builder's decision and the job (a move needs a
   reason), one audit row each.
 
@@ -38,6 +39,7 @@ from .errors import (
     PvSourceChanged,
     PvSourceNotFound,
     PvSourceWithdrawn,
+    PvSuggestionUnusable,
     PvValidationError,
 )
 from .update import Decision, update_pv
@@ -73,6 +75,7 @@ __all__ = [
     "PvSourceChanged",
     "PvSourceNotFound",
     "PvSourceWithdrawn",
+    "PvSuggestionUnusable",
     "PvValidationError",
     "PvView",
     "SourceDetail",

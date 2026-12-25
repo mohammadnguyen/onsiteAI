@@ -91,6 +91,20 @@ class SiteLogEventOut(BaseModel):
     attachments: list[AttachmentOut]
 
 
+class SiteLogAuthorOut(BaseModel):
+    user_id: uuid.UUID
+    full_name: str
+
+
+class SiteLogEventWithAuthorOut(SiteLogEventOut):
+    """The shape of the reads that say who wrote the entry: one entry by id,
+    and the two that show entries on their Job (DEC-SITELOG-JOB-001). The
+    routes that save something, and the caller's own lists, keep the shape
+    above."""
+
+    author: SiteLogAuthorOut
+
+
 class AssignJobIn(BaseModel):
     job_id: uuid.UUID
 

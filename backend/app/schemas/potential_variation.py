@@ -32,6 +32,8 @@ class PvCreateIn(BaseModel):
     # entry showed no job. Required either way: a request without it is
     # refused (422), so "no job" is never assumed.
     job_id: uuid.UUID | None
+    # The AI suggestion the person is adding; left out for a manual flag.
+    ai_candidate_id: uuid.UUID | None = None
 
 
 class PvDecisionIn(BaseModel):

@@ -24,6 +24,8 @@ class TaskCreateIn(BaseModel):
     title: str = Field(max_length=2000)
     assignee_user_id: uuid.UUID | None = None
     due_date: date | None = None
+    # The AI suggestion the person is adding; left out for a manual task.
+    ai_candidate_id: uuid.UUID | None = None
 
 
 class TaskPatchIn(BaseModel):

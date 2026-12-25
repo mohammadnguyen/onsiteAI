@@ -23,10 +23,12 @@ import { api } from '../../src/api/client';
 import { BackLink } from '../../src/siteLog/BackLink';
 import { getEvent, type AttachmentOut } from '../../src/api/siteLog';
 import { EntryPvSection } from '../../src/potentialVariations/EntryPvSection';
+import { EntryJobSection } from '../../src/siteLog/EntryJobSection';
 import { isSameLocalFile } from '../../src/siteLog/localDocument';
 import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useScreenActive } from '../../src/siteLog/useScreenActive';
 import { useAuthStore } from '../../src/store/auth';
+import { EntrySuggestionsSection } from '../../src/suggestions/EntrySuggestionsSection';
 import { EntryTasksSection } from '../../src/tasks/EntryTasksSection';
 import { StatusBadge } from '../../src/ui/kit';
 import { tokens } from '../../src/ui/tokens';
@@ -161,8 +163,10 @@ async function refreshSession(): Promise<boolean> {
 }
 
 /**
- * Read-only. Opening a saved record grants no right to change it: this screen
- * has no edit affordance, and the backend has no revision writer either.
+ * What was recorded is read-only. Opening a saved record grants no right to
+ * change its text or its files: this screen has no edit affordance for them,
+ * and the backend has no revision writer either. Only which job it is on can
+ * be set or corrected (EntryJobSection), and the server decides by whom.
  *
  * WHAT THIS SCREEN NOW DOES WITH EACH KIND OF EVIDENCE, and why:
  *  - text is the body, shown once. The server keeps a copy of it as an
@@ -645,7 +649,14 @@ export default function SiteLogRecordDetail() {
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={s.body}>
+      {/* A suggestion is edited in place, anywhere on this long page: iOS
+          scrolls to the field, which only making room for the keyboard
+          would not do. */}
+      <ScrollView
+        contentContainerStyle={s.body}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
         <BackLink fallback="/site-log" />
         <View style={s.headRow}>
           <Text style={s.h1}>{t('siteLog.detail.title')}</Text>
@@ -655,11 +666,7 @@ export default function SiteLogRecordDetail() {
           />
         </View>
         <Text style={s.meta}>{new Date(e.created_at).toLocaleString()}</Text>
-        <Text style={s.meta}>
-          {e.job_state === 'unassigned'
-            ? t('siteLog.detail.unassigned')
-            : t('siteLog.detail.assigned')}
-        </Text>
+        <EntryJobSection event={e} />
 
         {e.revision.body_text ? (
           <Text style={s.text} testID="detail-body">
@@ -747,6 +754,10 @@ export default function SiteLogRecordDetail() {
           <Text style={s.warnNote}>{t('siteLog.detail.partial_note')}</Text>
         ) : null}
         <Text style={s.readOnly}>{t('siteLog.detail.read_only')}</Text>
+        {/* What AI suggests from the text above, in Forey Test only
+            (DEC-AI-SUGGEST-001). Nothing of it is a task or a flag before
+            it is added; then it appears in the lists below. */}
+        <EntrySuggestionsSection event={e} />
         {/* Tasks made from this entry. A task carries its own copy of what
             it needs; nothing here changes the entry above. */}
         <EntryTasksSection eventId={e.site_log_event_id} withdrawn={e.revision.withdrawn} />

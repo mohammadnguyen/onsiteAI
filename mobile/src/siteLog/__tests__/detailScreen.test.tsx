@@ -11,6 +11,7 @@
  */
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import React from 'react';
+import { ScrollView } from 'react-native';
 
 // ---- focus, controlled by the test --------------------------------------
 const mockFocusCleanups: (() => void)[] = [];
@@ -69,6 +70,17 @@ jest.mock('../BackLink', () => ({ BackLink: () => null }));
 // about the entry itself, and its query mock answers every query with the
 // entry.
 jest.mock('../../tasks/EntryTasksSection', () => ({ EntryTasksSection: () => null }));
+// The same for the entry's job (entryJobSection.test.tsx). What this screen
+// owes it is the entry it is showing.
+const mockJobSection = jest.fn((_: { event: unknown }) => null);
+jest.mock('../EntryJobSection', () => ({
+  EntryJobSection: (props: { event: unknown }) => mockJobSection(props),
+}));
+// And for what AI suggests from it (src/suggestions/__tests__).
+const mockSuggestions = jest.fn((_: { event: unknown }) => null);
+jest.mock('../../suggestions/EntrySuggestionsSection', () => ({
+  EntrySuggestionsSection: (props: { event: unknown }) => mockSuggestions(props),
+}));
 jest.mock('../../ui/kit', () => ({ StatusBadge: () => null }));
 jest.mock('expo-file-system/legacy', () => require('./support/memfs'));
 
@@ -295,6 +307,24 @@ describe('what is listed', () => {
     expect(countHost(tree, 'attachment-row')).toBe(2);
     expect(has(tree, 'share:notes')).toBe(true);
     expect(has(tree, 'share:csv')).toBe(true);
+  });
+
+  it('names the job of the entry it is showing', () => {
+    mockEvent = eventWith([]);
+    render();
+    expect(mockJobSection).toHaveBeenLastCalledWith({ event: mockEvent });
+  });
+
+  it('offers AI suggestions for the entry it is showing', () => {
+    mockEvent = eventWith([]);
+    render();
+    expect(mockSuggestions).toHaveBeenLastCalledWith({ event: mockEvent });
+  });
+
+  it('scrolls to a field being edited in the middle of the page', () => {
+    mockEvent = eventWith([]);
+    const tree = render();
+    expect(tree.root.findByType(ScrollView).props.automaticallyAdjustKeyboardInsets).toBe(true);
   });
 
   it('offers nothing to open for an attachment that is not stored', () => {

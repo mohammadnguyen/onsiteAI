@@ -19,6 +19,7 @@ from app.api import (
     reports,
     review_queue,
     site_log,
+    suggestions,
     suppliers,
     tasks,
     users,
@@ -44,6 +45,10 @@ api_router.include_router(tasks.router)
 # Potential Variations span /potential-variations and
 # /site-log-events/{id}/potential-variations — same pattern as tasks.
 api_router.include_router(potential_variations.router)
+# AI suggestions span /site-log-events/{id}/suggestions and /suggestions/{id}
+# — same pattern. They answer "not available" unless the trial is switched on
+# (DEC-AI-SUGGEST-001).
+api_router.include_router(suggestions.router)
 api_router.include_router(org_settings.router)
 api_router.include_router(reports.router, prefix="/reports")
 api_router.include_router(review_queue.router, prefix="/review-queue")
