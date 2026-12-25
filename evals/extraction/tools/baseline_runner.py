@@ -58,6 +58,7 @@ from scoring_sheets import render_sheets  # noqa: E402
 from validate_dataset import (  # noqa: E402
     MINIMUM_REAL_CASES,
     assert_readable_location,
+    is_multi_job,
     known_files,
     manifest_is_baseline_eligible,
     manifest_path_for,
@@ -200,7 +201,7 @@ def load_corpus(run: str, priv: Path, worktrees: list[Path]) -> Corpus:
             )
 
     labelled = [row for row in rows if row["gold"] is not None]
-    cases = [r for r in labelled if r["meta"].get("routing_case") != "multi_job"]
+    cases = [r for r in labelled if not is_multi_job(r)]
     if run == "baseline" and len(cases) < MINIMUM_REAL_CASES:
         raise Stop(
             1,

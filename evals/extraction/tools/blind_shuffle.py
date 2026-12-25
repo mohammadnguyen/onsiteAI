@@ -10,6 +10,10 @@ deterministically from a seed, and writes:
      a blank gold template per case — NO prior labels anywhere in it;
   2. an order-mapping JSON (shuffled position -> case id).
 
+Notes about several Jobs are left out: they need no label and never count.
+The blank label asks for as much as the first pass was asked for: the two
+questions of schema v0.2 §4.2, or everything.
+
 **All three paths (dataset, worksheet, mapping) must live outside every
 registered Git worktree** — the worksheet carries verbatim utterances and
 frozen context, so it is exactly as sensitive as the dataset. The check
@@ -35,6 +39,41 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from path_policy import guard_private_paths  # noqa: E402
+from validate_dataset import GOLD_SCOPES, is_multi_job  # noqa: E402
+
+TWO_QUESTIONS_RULE = (
+    "Where the blank label has a \"scope\", answer two questions only (§4.2): is\n"
+    "there a possible variation, and is there something to do? One fact per\n"
+    "item. Neither: \"facts\": [].\n"
+)
+
+
+def gold_scope(d: dict) -> str | None:
+    gold = d.get("gold")
+    scope = gold.get("scope") if isinstance(gold, dict) else None
+    return scope if isinstance(scope, str) and scope in GOLD_SCOPES else None
+
+
+def blank_label(scope: str | None) -> dict:
+    if scope:
+        kinds = " | ".join(sorted(GOLD_SCOPES[scope]))
+        return {
+            "scope": scope,
+            "facts": [{"type": kinds, "summary": "", "attrs": {}}],
+            "must_not_infer": [],
+        }
+    return {
+        "facts": [
+            {
+                "type": "site_log_fact | task | potential_variation",
+                "summary": "",
+                "attrs": {
+                    "<attr>": {"v": "", "support": "explicit | reasonable | unknown | ambiguous"}
+                },
+            }
+        ],
+        "must_not_infer": [],
+    }
 
 
 def render_case(position: int, d: dict) -> str:
@@ -61,22 +100,7 @@ def render_case(position: int, d: dict) -> str:
         "**Gold (fill in — do not consult any earlier labels):**",
         "",
         "```json",
-        json.dumps(
-            {
-                "facts": [
-                    {
-                        "type": "site_log_fact | task | potential_variation",
-                        "summary": "",
-                        "attrs": {
-                            "<attr>": {"v": "", "support": "explicit | reasonable | unknown | ambiguous"}
-                        },
-                    }
-                ],
-                "must_not_infer": [],
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
+        json.dumps(blank_label(gold_scope(d)), ensure_ascii=False, indent=2),
         "```",
         "",
         "---",
@@ -149,6 +173,12 @@ def main() -> int:
         )
         return 2
 
+    several_jobs = sum(is_multi_job(d) for d in cases)
+    cases = [d for d in cases if not is_multi_job(d)]
+    if not cases:
+        print("ERROR: every note is about several Jobs", file=sys.stderr)
+        return 2
+
     # A blind relabel only means something against a COMPLETE first pass.
     # Shuffling a partially-labelled set would silently produce a second
     # pass with nothing to compare against for the unlabelled cases.
@@ -189,6 +219,9 @@ def main() -> int:
             "zero cases to v0.2 Baseline readiness.\n"
         )
 
+    if any(gold_scope(d) for d in cases):
+        schema_rule += TWO_QUESTIONS_RULE
+
     header = (
         "# Blind relabel worksheet\n\n"
         f"Source: {args.dataset.name} · cases: {len(cases)} · seed: {args.seed}\n\n"
@@ -211,6 +244,8 @@ def main() -> int:
     )
 
     print(f"worksheet: {args.worksheet} ({len(cases)} cases, gold stripped)")
+    if several_jobs:
+        print(f"left out:  {several_jobs} about several Jobs (no label needed)")
     print(f"mapping:   {mapping_path} (keep private until diff time)")
     return 0
 

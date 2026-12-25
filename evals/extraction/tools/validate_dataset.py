@@ -384,6 +384,12 @@ def check_scope(gold: dict, where: str, errors: list[str]) -> None:
             )
 
 
+def is_multi_job(record: dict) -> bool:
+    """A note about several Jobs: it needs no label and never counts."""
+    meta = record.get("meta")
+    return isinstance(meta, dict) and meta.get("routing_case") == "multi_job"
+
+
 def check_line(
     d: dict,
     where: str,

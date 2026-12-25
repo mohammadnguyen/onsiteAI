@@ -104,6 +104,11 @@ Rules:
    of these fail closed with exit 2 and no report. Disagreements become
    worked examples (schema §10), also kept private until the founder
    chooses to generalise one.
+   Notes about several Jobs (`multi_job`) need no label and never count:
+   both tools leave them out and say how many there were. The worksheet
+   asks for what the first label covers, the two questions of schema v0.2
+   §4.2 or everything, and `label_diff.py` refuses two labels that do not
+   cover the same.
 4. Founder-maintained, append-only in the private workspace:
    `ambiguity-log.md`.
 5. Model runs: `tools/baseline_runner.py` (contract: `../runner-spec.md`).
@@ -120,9 +125,10 @@ Rules:
    confirms the four provenance facts, refuses legacy files and anything
    the validator or the baseline runner would reject, proposes no
    answers, keeps whatever a label holds beyond the two questions, and
-   prints only case ids and counts. The founder starts it; an AI tool
-   does not open it on real notes. The blind relabel pass is not part of
-   it yet.
+   prints only case ids and counts. An item whose line is reworded loses
+   the details an older label gave it; the page says so. The founder
+   starts it; an AI tool does not open it on real notes. The blind
+   relabel pass is not part of it yet.
    The founder can also bring in notes they typed into their own
    spreadsheet (.xlsx; `tools/sheet_import.py`, `tools/xlsx_read.py`,
    standard library only). Only a sheet no AI tool has seen qualifies, and

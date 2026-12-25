@@ -48,11 +48,12 @@ import secrets
 import socketserver
 import sys
 import tempfile
+import threading
 import webbrowser
 from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -66,6 +67,7 @@ from validate_dataset import (  # noqa: E402
     MINIMUM_REAL_CASES,
     TWO_QUESTIONS,
     check_line,
+    is_multi_job,
     known_files,
     load_manifest,
     manifest_is_baseline_eligible,
@@ -237,7 +239,7 @@ def answers_in(gold: object) -> dict[str, list[str]] | None:
 def label_from(answers: object, old: object) -> object:
     """The label for the two answers; without answers, the label there was.
     Whatever else an older label holds is kept, and so is an item whose line
-    has not changed."""
+    has not changed. A line that is new or changed starts without details."""
     if answers is None:
         return old
     if not (
@@ -256,9 +258,14 @@ def label_from(answers: object, old: object) -> object:
             facts.append(
                 same.get(line) or {"type": kind, "summary": line, "attrs": {}}
             )
-    if isinstance(old, dict):
+    if answers_in(old) is not None:
         return {**old, "facts": facts}
-    return {"scope": TWO_QUESTIONS, "facts": facts, "must_not_infer": []}
+    # No label yet, or one whose facts cannot be read: only the two questions
+    # are answered, and the label says so.
+    label = {"scope": TWO_QUESTIONS, "facts": facts, "must_not_infer": []}
+    if isinstance(old, dict):
+        label |= {k: v for k, v in old.items() if k not in ("scope", "facts")}
+    return label
 
 
 def summary(records: list[dict]) -> dict:
@@ -268,9 +275,7 @@ def summary(records: list[dict]) -> dict:
     types: Counter[str] = Counter()
     labelled = counting = multi = neither = flagged = 0
     for record in records:
-        meta = record.get("meta") if isinstance(record.get("meta"), dict) else {}
-        is_multi = meta.get("routing_case") == "multi_job"
-        multi += int(is_multi)
+        multi += int(is_multi_job(record))
         langs[str(record.get("lang"))] += 1
         if problems(record):
             flagged += 1
@@ -279,7 +284,7 @@ def summary(records: list[dict]) -> dict:
         if gold is None:
             continue
         labelled += 1
-        counting += int(not is_multi)
+        counting += int(not is_multi_job(record))
         facts = [f for f in gold["facts"] if isinstance(f, dict)]
         neither += int(not any(answers_in(gold).values()))
         types.update(str(f.get("type")) for f in facts)
@@ -406,7 +411,7 @@ class Corpus:
         records: list[dict] = []
         seen: set[str] = set()
         text = self.path.read_text(encoding="utf-8")
-        for lineno, raw in enumerate(text.splitlines(), start=1):
+        for lineno, raw in enumerate(text.split("\n"), start=1):
             if not raw.strip():
                 continue
             where = f"{self.path.name} line {lineno}"
@@ -532,7 +537,7 @@ class Corpus:
                 "页面打开以后，这个文件被别的程序改过，所以没保存。关掉标注程序的"
                 "命令窗口，重新运行命令，再改一次。",
             )
-        text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
+        text = "".join(sheet_import.json_line(record) for record in records)
         try:
             self.backup_path.write_bytes(self.path.read_bytes())
             handle, temp = tempfile.mkstemp(
@@ -557,12 +562,16 @@ class Corpus:
         self.stamp = self.disk_stamp()
 
 
-class LabelServer(HTTPServer):
+class LabelServer(ThreadingHTTPServer):
+    """Threads, because a browser may open a connection it does not use yet,
+    and one at a time would wait on it. The requests themselves take turns."""
+
     allow_reuse_address = False  # never share the port with another program
 
     def __init__(self, corpus: Corpus, port: int):
         super().__init__(("127.0.0.1", port), Handler)
         self.corpus = corpus
+        self.turn = threading.Lock()
         self.token = secrets.token_urlsafe(32)
         bound = self.server_address[1]
         self.hosts = {f"127.0.0.1:{bound}", f"localhost:{bound}"}
@@ -613,7 +622,9 @@ class Handler(BaseHTTPRequestHandler):
             if not path.startswith("/api/"):
                 raise Refused(404, "Not found.")
             self.check_caller(method)
-            self.send_json(200, self.api(method, path))
+            with self.server.turn:
+                answer = self.api(method, path)
+            self.send_json(200, answer)
         except (Refused, sheet_import.Problem) as exc:
             self.send_json(exc.status, {"errors": exc.messages})
         except Exception as exc:  # the console names the kind, never the content
@@ -690,13 +701,14 @@ class Handler(BaseHTTPRequestHandler):
         ("from_sheet"): the row is marked done only once the note is saved."""
         corpus = self.server.corpus
         payload = self.read_json()
-        sheet_id = None
+        sheet_id = row = None
         if isinstance(payload, dict) and "from_sheet" in payload:
             payload = dict(payload)
             sheet_id = payload.pop("from_sheet")
             if case_id is not None or not isinstance(sheet_id, str):
                 raise Refused(400, "The page sent something that is not a note.")
-            corpus.inbox.find(sheet_id)
+            row = corpus.inbox.items[corpus.inbox.find(sheet_id)].get("row")
+            corpus.inbox.require_unchanged()  # before anything is written
         try:
             saved = corpus.save(case_id, payload)
         except Refused as exc:
@@ -710,12 +722,11 @@ class Handler(BaseHTTPRequestHandler):
         if sheet_id is not None:
             try:
                 corpus.inbox.settle(sheet_id, "saved", saved)
-            except sheet_import.Problem as exc:
+            except sheet_import.Problem:
                 say(f"Saved {saved}, but {sheet_id} could not be marked as done")
                 warnings.append(
-                    f"{saved} 已经保存了，但表格里的这一条没能标成已处理："
-                    f"{exc.messages[0]} 刷新页面，在“表格里的记录”里点这一条，"
-                    "再点“不要这条”。"
+                    f"表格第 {row} 行已经存成 {saved}，但清单里没能记下来。以后打开"
+                    f"要是又看到第 {row} 行，点“不要这条”，别再存一次。"
                 )
         origin = f" from {sheet_id}" if sheet_id else ""
         say(f"Saved {saved}{origin} | {progress(summary(corpus.records))}")
@@ -870,7 +881,8 @@ def main(
     except KeyboardInterrupt:
         pass
     finally:
-        server.server_close()
+        with server.turn:  # let a save that is under way finish
+            server.server_close()
     say("Stopped.")
     return 0
 

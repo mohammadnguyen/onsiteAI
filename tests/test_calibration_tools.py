@@ -727,6 +727,81 @@ def test_blind_shuffle_takes_a_case_whose_job_is_null(tmp_path):
     assert "- job: None" in worksheet.read_text(encoding="utf-8")
 
 
+def several_jobs(cid: str) -> dict:
+    """A note about several Jobs, which never gets a label."""
+    return v2_case(cid, job_state="unassigned", routing="multi_job")
+
+
+def shuffle(tmp_path, rows: list[dict]):
+    dataset = write_jsonl(tmp_path / "dataset.heldout.jsonl", rows)
+    write_manifest(tmp_path, "dataset.heldout.manifest.json")
+    worksheet = tmp_path / "relabel" / "worksheet.md"
+    mapping = tmp_path / "relabel" / "mapping.json"
+    proc = run(
+        SHUFFLE, str(dataset),
+        "--seed", "7",
+        "--worksheet", str(worksheet),
+        "--mapping", str(mapping),
+    )
+    return proc, worksheet, mapping
+
+
+def test_blind_shuffle_leaves_notes_about_several_jobs_out(tmp_path):
+    rows = [v2_case("R-0001", gold=LABELLED), several_jobs("R-0002")]
+    proc, worksheet, mapping = shuffle(tmp_path, rows)
+    assert proc.returncode == 0, proc.stderr
+    assert "left out:  1 about several Jobs" in proc.stdout
+    assert json.loads(mapping.read_text(encoding="utf-8"))["order"] == {"1": "R-0001"}
+    text = worksheet.read_text(encoding="utf-8")
+    assert "cases: 1 " in text and "R-0002" not in text
+
+
+def test_blind_shuffle_needs_a_note_to_label(tmp_path):
+    proc, worksheet, mapping = shuffle(tmp_path, [several_jobs("R-0001")])
+    assert proc.returncode == 2
+    assert "every note is about several Jobs" in proc.stderr
+    assert not worksheet.exists() and not mapping.exists()
+
+
+def test_the_blank_label_asks_for_what_the_first_pass_was_asked(tmp_path):
+    rows = [v2_case("R-0001", gold=TWO_QUESTIONS), v2_case("R-0002", gold=LABELLED)]
+    proc, worksheet, mapping = shuffle(tmp_path, rows)
+    assert proc.returncode == 0, proc.stderr
+    text = worksheet.read_text(encoding="utf-8")
+    assert "answer two questions only" in text
+    assert "structural filler" not in text  # nothing of the first labels
+    order = json.loads(mapping.read_text(encoding="utf-8"))["order"]
+    blanks = [json.loads(part.split("```")[0]) for part in text.split("```json")[1:]]
+    blank = {order[str(at)]: label for at, label in enumerate(blanks, start=1)}
+    assert blank["R-0001"] == {
+        "scope": "tasks_and_variations",
+        "facts": [{"type": "potential_variation | task", "summary": "", "attrs": {}}],
+        "must_not_infer": [],
+    }
+    assert "scope" not in blank["R-0002"]
+    assert "<attr>" in blank["R-0002"]["facts"][0]["attrs"]
+
+
+def test_label_diff_leaves_notes_about_several_jobs_out(tmp_path):
+    labelled = v2_case("R-0001", gold=TWO_QUESTIONS)
+    first = write_jsonl(tmp_path / "first.jsonl", [labelled, several_jobs("R-0002")])
+    second = write_jsonl(tmp_path / "second.jsonl", [labelled])
+    proc = run(DIFF, str(first), str(second))
+    assert proc.returncode == 0, proc.stderr
+    assert "left out, about several Jobs: FIRST=1 SECOND=0" in proc.stdout
+    assert "identical labels: 1/1" in proc.stdout
+
+
+def test_label_diff_refuses_labels_that_cover_different_things(tmp_path):
+    first = write_jsonl(tmp_path / "first.jsonl", [v2_case("R-0001", gold=TWO_QUESTIONS)])
+    second = write_jsonl(tmp_path / "second.jsonl", [v2_case("R-0001", gold=LABELLED)])
+    out = tmp_path / "report.md"
+    proc = run(DIFF, str(first), str(second), "--out", str(out))
+    assert proc.returncode == 2
+    assert "R-0001" in proc.stderr and "do not cover the same" in proc.stderr
+    assert not out.exists()
+
+
 def test_label_diff_refuses_null_gold(tmp_path):
     first = write_jsonl(
         tmp_path / "first.jsonl",
@@ -991,6 +1066,7 @@ def test_worksheet_instruction_v02_when_manifest_present(tmp_path):
     assert "CURRENT" in text
     assert "v0.1 only" not in text
     assert "LEGACY" not in text
+    assert "two questions" not in text
 
 
 def test_worksheet_instruction_legacy_when_no_manifest(tmp_path):

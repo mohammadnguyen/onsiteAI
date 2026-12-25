@@ -35,8 +35,11 @@ SCOPED_LEGEND = """\
 Where a label covers only tasks and possible variations, the model's plain facts
 are listed apart. One is wrong only if the note does not say it. A task or a
 variation found only among them counts as captured, wrong type.
+Variations and tasks are counted apart. A wrong type goes on the line of the
+type the label gives, something hallucinated on the line of the model's type.
 只标了变更和待办的记录，AI 写的普通情况另外列出：原话里没有的才算错。
 变更或待办只出现在那里面的，算抓到了但归错类。
+变更和待办分开数：归错类的记在标注写的那一类，凭空多出来的记在 AI 写的那一类。
 """
 
 TALLY = """\
@@ -54,10 +57,8 @@ TALLY = """\
 SCOPED_TALLY = """\
 **Tally (tasks and possible variations only)**
 
-- captured: ___
-- missed: ___
-- captured, wrong type: ___
-- hallucinated: ___
+- potential_variation: captured ___ | missed ___ | wrong type ___ | hallucinated ___
+- task: captured ___ | missed ___ | wrong type ___ | hallucinated ___
 - plain facts the note does not say: ___
 - missed and commercially important (variations first): ___
 - note: ___

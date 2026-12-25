@@ -18,15 +18,15 @@ The notes for Baseline v0.1 are labelled by two questions: is there a possible v
 - Recall and precision of Tasks and of Potential Variations.
 - Plain facts that the note does not support. These need no label: the note itself shows it.
 
-It does not measure plain facts that were missed, nor a wrong person, trade, time or place. DEC-GATE-H2-001 lists those too, so this baseline alone does not pass H2. They stay open in PRODUCT.md, which is unchanged.
+It does not measure plain facts that were missed, nor a wrong person, trade or location. DEC-GATE-H2-001 lists those too, so this baseline alone does not pass H2. They stay open in PRODUCT.md, which is unchanged. A wrong time is not measured either.
 
 ## Scope
 
 - How held-out notes are labelled (annotation-schema-v0.2 §4.2), the labelling page, the scoring sheets and the record of a run.
-- Unchanged: at least 30 real notes, written at the time and seen by no AI; labelled by the founder alone, with nothing suggested; the second, blind pass a week later; the naive prompt for the baseline. What is sent to a model does not change, and nothing in the app does.
+- Unchanged: at least 30 real notes, written at the time and seen by no AI; labelled by the founder alone, with nothing suggested; the second, blind pass a week later, which asks the same two questions; the naive prompt for the baseline. What is sent to a model does not change, and nothing in the app does.
 
 ## Consequences
 
 - If the app is ever to let a person add plain facts, or to take over a person, a date or a place from a suggestion, those need labels and a measurement first.
-- The page gives the two definitions and no more. The working reading that a trade's or a supplier's own mistake is not a variation (annotation-schema-v0.2 §4.1) is not put to the founder: on these notes their own answer counts. The app's prompt (`guided-v2`) leaves such mistakes out, so where the founder answers "yes" to one, the model has missed it.
+- The page explains the two questions with examples. The working reading that a trade's or a supplier's own mistake is not a variation (annotation-schema-v0.2 §4.1) is not put to the founder as a rule: the page says that this is open, and on these notes their own answer counts. The app's prompt (`guided-v2`) leaves such mistakes out, so where the founder answers "yes" to one, the model has missed it.
 - A label that covers everything stays valid. It answers the two questions as well.

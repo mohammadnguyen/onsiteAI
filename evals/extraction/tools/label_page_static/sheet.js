@@ -225,19 +225,17 @@ async function runImport(dryRun) {
   state = result.data;
   const added = result.data.added || [];
   importer = null;
-  selected = null;
-  form = null;
   notice = {
     kind: "ok",
     lines: added.length
       ? [
-        `导入了 ${added.length} 条，在左边“表格里的记录”里。`,
-        "点“接着答”，一条条过：真名、金额、地址换掉，勾上“已经换掉了”，看看时间和工地对不对，答两个问题，保存。",
+        `导入了 ${added.length} 条，都在左边“表格里的记录”里。这是第一条。`,
+        "真名、金额、地址换掉，勾上“已经换掉了”，看看时间和工地对不对，答两个问题，保存。",
         "保存了才算放进来。不想要的点“不要这条”。",
       ]
       : ["没有新的行可以导入。"],
   };
-  render();
+  show(added.length ? sheetKey(added[0]) : null);
 }
 
 // ---- the import screen -------------------------------------------------------------
@@ -382,10 +380,6 @@ function sheetItem(key) {
   return sheetWaiting().find((item) => sheetKey(item.id) === key) || null;
 }
 
-function nextSheetItem() {
-  return sheetWaiting().find((item) => sheetKey(item.id) !== selected) || null;
-}
-
 // A waiting row in the editor: what the sheet said, nothing ticked.
 function sheetForm(item) {
   const out = emptyForm();
@@ -428,6 +422,7 @@ function sheetListView() {
 
 async function setAside(itemId) {
   if (!window.confirm("这一条不放进来了？以后再导入同一张表，它也不会再出现。")) return;
+  const after = following(selected);
   const result = await api("DELETE", `/api/sheet/items/${encodeURIComponent(itemId)}`);
   if (!result.ok) {
     notice = { kind: "error", lines: ["没处理：", ...result.errors] };
@@ -435,13 +430,9 @@ async function setAside(itemId) {
     return;
   }
   state = result.data;
-  dirty = false;
-  const next = nextSheetItem();
-  selected = next ? sheetKey(next.id) : null;
-  form = next ? sheetForm(next) : null;
-  notice = { kind: "ok", lines: [next ? "那一条不要了。这是下一条。" : "那一条不要了。表格里的都处理完了。"] };
-  render();
-  window.scrollTo(0, 0);
+  const next = firstWaiting(after);
+  notice = { kind: "ok", lines: [next ? "那一条不要了。这是下一条。" : "那一条不要了。"] };
+  show(next);
 }
 
 async function clearSheet() {

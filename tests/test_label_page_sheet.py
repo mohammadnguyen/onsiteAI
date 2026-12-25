@@ -662,6 +662,42 @@ def test_a_row_is_saved_once_and_only_as_a_new_note(started):
     assert len(lines(started.root)) == 1
 
 
+def test_nothing_is_saved_when_the_waiting_list_was_changed_elsewhere(started):
+    started.call("POST", "/api/sheet/import", choices())
+    path = started.root / "heldout-inbox.jsonl"
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    status, body, _ = save_row(started, "S-0001")
+    assert status == 409 and "别处被改过" in body["errors"][0]
+    assert lines(started.root) == []
+
+
+def test_a_row_that_cannot_be_ticked_off_is_still_saved_only_once(started, monkeypatch):
+    started.call("POST", "/api/sheet/import", choices())
+
+    def locked(*_args):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(sheet_import, "replace_text", locked)
+    status, body, _ = save_row(started, "S-0001")
+    assert status == 200
+    [warning] = body["warnings"]
+    assert "第 2 行" in warning and "R-0001" in warning
+    assert save_row(started, "S-0001")[0] == 409
+    assert len(lines(started.root)) == 1
+
+
+def test_a_waiting_row_stays_one_line_whatever_characters_it_holds(started):
+    text = f"{SHEET_TEXT} one\x85two\u2028three\u2029four"
+    sheet = make_xlsx((SHEET_PAGE, [["日期时间", "原话", "工地", "人员"], [None, text, None, None]]))
+    assert started.call("POST", "/api/sheet/import", choices(sheet))[1]["added"] == ["S-0001"]
+    path = started.root / "heldout-inbox.jsonl"
+    [line] = path.read_text(encoding="utf-8").splitlines()
+    # A list from before this was looked after holds them as they are.
+    path.write_text(json.dumps(json.loads(line), ensure_ascii=False) + "\n", encoding="utf-8")
+    [item] = sheet_import.Inbox(path).items
+    assert item["utterance"] == text
+
+
 def test_set_aside_rows_stay_away_and_cleared_rows_can_come_back(started):
     started.call("POST", "/api/sheet/import", choices())
     status, body, _ = started.call("DELETE", "/api/sheet/items/S-0001")

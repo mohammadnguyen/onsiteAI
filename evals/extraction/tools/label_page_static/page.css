@@ -129,23 +129,12 @@ textarea.utterance { font-size: 17px; }
 .note p { margin: 0 0 8px; }
 .note-meta { color: var(--muted); font-size: 14px; }
 .note-text { font-size: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-known { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .question legend { font-size: 18px; }
 .picks { display: flex; gap: 10px; margin: 6px 0 10px; }
-.pick {
-  position: relative;
-  min-width: 110px;
-  padding: 10px 20px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  text-align: center;
-  font-weight: 600;
-  cursor: pointer;
-}
-.pick:hover { border-color: var(--muted); }
+.pick { min-width: 110px; padding: 10px 20px; border-radius: 8px; background: #fff; font-weight: 600; }
 .pick.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.pick input { position: absolute; opacity: 0; }
-.pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .rest button { margin-top: 8px; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }

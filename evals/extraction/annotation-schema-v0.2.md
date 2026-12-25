@@ -253,19 +253,25 @@ Rules:
   plain facts, people, trades, times or places. No facts at all means:
   neither a possible variation nor anything to do.
 - The definitions of the two types are those of v0.1 §3 with the ruling in
-  §4.1. The working reading in §4.1 is not put to the founder: on these
-  notes their own answer counts.
+  §4.1. A task is also something the note says has to be done, checked or
+  fixed without naming anyone; a mere plan, or something only waited for,
+  is not one. `guided-v2` says the same (`runner-spec.md`).
+- The working reading in §4.1 is not put to the founder as a rule. The page
+  says that this is open, and on these notes their own answer counts.
 - Every label names its own scope, so `schema_version` stays `0.2` and
   labels made before read as they always did. That is the note of how a
   case was labelled that v0.1 §8 asks for.
 
 Scoring such a label (v0.1 §9 otherwise unchanged):
 
-- `captured`, `missed` and `captured-wrong-type` count tasks and potential
-  variations. One that the model gives only as a plain fact is
-  `captured-wrong-type`: the person reading it cannot add it.
-- `hallucinated` counts a task or a potential variation without a
-  counterpart. A plain fact counts only when the note does not support it.
+- `captured`, `missed`, `captured-wrong-type` and `hallucinated` are counted
+  for potential variations and for tasks separately. A wrong type counts
+  under the type the label gives, something hallucinated under the type the
+  model gave.
+- A task or a potential variation that the model gives only as a plain fact
+  is `captured-wrong-type`: the person reading it cannot add it.
+- A plain fact counts only when the note does not support it, on a line of
+  its own.
 - `attr-wrong` is not counted.
 
 What this leaves unmeasured, and why, is in ADR-002 exception 005

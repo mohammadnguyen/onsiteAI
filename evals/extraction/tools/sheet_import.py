@@ -43,6 +43,9 @@ from xlsx_read import EPOCH_1900, Cell, Sheet, cell_text
 FIELDS = ("utterance", "date", "time", "job", "people", "suppliers", "locations", "notes")
 MODALITIES = ("text", "voice_transcript", "photo", "document", "other")
 STATUSES = ("waiting", "saved", "set_aside", "cleared")
+# These end a line for str.splitlines(), which the other tools read with. JSON
+# may hold them as they are, so json.dumps leaves them.
+LINE_ENDS = str.maketrans({char: f"\\u{ord(char):04x}" for char in "\x85\u2028\u2029"})
 ITEM_ID = re.compile(r"S-(\d+)")
 FIRST = 5  # rows shown back before an import, to check the columns
 YEARS = (2000, 2100)  # a date outside these is taken as the wrong column
@@ -352,7 +355,7 @@ class Inbox:
         items: list[dict] = []
         seen: set[str] = set()
         text = self.path.read_text(encoding="utf-8")
-        for lineno, raw in enumerate(text.splitlines(), start=1):
+        for lineno, raw in enumerate(text.split("\n"), start=1):
             if not raw.strip():
                 continue
             where = f"{self.path.name} line {lineno}"
@@ -421,7 +424,12 @@ class Inbox:
         item = {**self.items[index], "status": status}
         if saved_as is not None:
             item["saved_as"] = saved_as
-        self.write(self.items[:index] + [item] + self.items[index + 1 :])
+        items = self.items[:index] + [item] + self.items[index + 1 :]
+        if saved_as is not None:
+            # Its note is in the held-out set by now. Even if the list cannot be
+            # written, the row must not come up again and be saved twice.
+            self.items = items
+        self.write(items)
 
     def clear(self) -> int:
         """Mark every waiting item cleared, so that it can be imported again."""
@@ -433,14 +441,17 @@ class Inbox:
             ])
         return cleared
 
-    def write(self, items: list[dict]) -> None:
+    def require_unchanged(self) -> None:
         if disk_stamp(self.path) != self.stamp:
             raise Problem(
                 409,
                 "表格导入的待处理清单在别处被改过，这次没保存。关掉命令窗口，"
                 "重新运行命令，再做一次。",
             )
-        text = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in items)
+
+    def write(self, items: list[dict]) -> None:
+        self.require_unchanged()
+        text = "".join(json_line(item) for item in items)
         try:
             replace_text(self.path, text)
         except OSError:
@@ -449,6 +460,11 @@ class Inbox:
             ) from None
         self.items = items
         self.stamp = disk_stamp(self.path)
+
+
+def json_line(item: dict) -> str:
+    """One line of a JSONL file, whole for every reader."""
+    return json.dumps(item, ensure_ascii=False).translate(LINE_ENDS) + "\n"
 
 
 def disk_stamp(path: Path) -> tuple[int, int] | None:

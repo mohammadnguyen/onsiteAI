@@ -15,8 +15,10 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import socket
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
@@ -290,6 +292,12 @@ def test_too_much_at_once_is_refused(started, monkeypatch):
     assert lines(started.root) == []
 
 
+def test_a_connection_that_says_nothing_does_not_hold_up_the_page(page):
+    # Browsers open connections ahead of using them.
+    with socket.create_connection(("127.0.0.1", page.port), timeout=5):
+        assert page.call("GET", "/api/state")[0] == 200
+
+
 # ---- starting a held-out set ---------------------------------------------------------
 
 
@@ -529,8 +537,11 @@ def test_an_older_label_keeps_what_the_questions_do_not_ask(root):
     assert lines(root)[0]["gold"] == {"facts": [delivery], "must_not_infer": [TRAP]}
 
 
-@pytest.mark.parametrize("gold", ["text", [], {}, {"facts": "text"}])
-def test_a_label_that_cannot_be_read_is_not_two_noes(root, gold):
+@pytest.mark.parametrize(
+    ("gold", "trap"),
+    [("text", []), ([], []), ({}, []), ({"facts": "text"}, []), ({"must_not_infer": [TRAP]}, [TRAP])],
+)
+def test_a_label_that_cannot_be_read_is_not_two_noes(root, gold, trap):
     write_set(root, [record(1, gold=gold)])
     page = Page(root)
     try:
@@ -543,7 +554,8 @@ def test_a_label_that_cannot_be_read_is_not_two_noes(root, gold):
         assert page.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))[0] == 200
     finally:
         page.stop()
-    assert lines(root)[0]["gold"]["facts"] == LABEL["facts"]
+    # Only the two questions were answered, and the label says so.
+    assert lines(root)[0]["gold"] == {**LABEL, "must_not_infer": trap}
 
 
 # ---- the file on disk -----------------------------------------------------------------
@@ -556,6 +568,30 @@ def test_a_change_made_elsewhere_is_not_overwritten(started):
     path.write_text(elsewhere, encoding="utf-8")
     assert started.call("PUT", "/api/cases/R-0001", note(answers=ANSWERS))[0] == 409
     assert path.read_text(encoding="utf-8") == elsewhere
+
+
+def test_a_note_stays_one_line_whatever_characters_it_holds(root):
+    text = f"{NOTE_TEXT} one\x85two\u2028three\u2029four"
+    path = write_set(root, [{**record(1), "utterance": text}])  # as another tool may write it
+    page = Page(root)
+    try:
+        assert page.call("POST", "/api/cases", note(utterance=text))[0] == 200
+    finally:
+        page.stop()
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 2
+    assert [row["utterance"] for row in label_page.Corpus(root).records] == [text, text]
+    assert validate_file(path, known_files(root))[2] == []
+
+
+def test_saves_that_come_at_the_same_time_take_turns(started):
+    def add(number):
+        return started.call("POST", "/api/cases", note(utterance=f"filler {number}"))[0]
+
+    with ThreadPoolExecutor(8) as pool:
+        assert list(pool.map(add, range(16))) == [200] * 16
+    saved = lines(started.root)
+    assert sorted(row["id"] for row in saved) == [f"R-{n:04d}" for n in range(1, 17)]
+    assert {row["utterance"] for row in saved} == {f"filler {n}" for n in range(16)}
 
 
 def test_the_backup_holds_the_file_before_the_latest_save(started):

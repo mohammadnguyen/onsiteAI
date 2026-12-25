@@ -747,6 +747,9 @@ def test_two_question_labels_are_scored_on_what_they_cover(tmp_path, fake):
     assert "- [ ] **made_up**: model filler odd" in two_questions
     assert "plain facts (not labelled): 1**" in two_questions
     assert f"- {plain}" in two_questions and f"[ ] {plain}" not in two_questions
+    for kind in ("potential_variation", "task"):
+        counts = "captured ___ | missed ___ | wrong type ___ | hallucinated ___"
+        assert f"- {kind}: {counts}" in two_questions
     assert "- plain facts the note does not say: ___" in two_questions
     assert "attr-wrong" not in two_questions
 

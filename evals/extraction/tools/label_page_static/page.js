@@ -12,10 +12,10 @@ const TOKEN = document.querySelector('meta[name="label-token"]').content;
 const QUESTIONS = [
   ["potential_variation", "有没有可能的变更？",
     "App 里叫“潜在变更”：可能改范围、可能要加钱，或者现场发现的问题可能要改做法。没提钱、没定下来也算。",
-    "一行写一个，比如：客户想加两个插座"],
+    "比如：客户想加两个插座"],
   ["task", "有没有待办？",
     "有人要去做的事：叫人做的、有人答应做的，或者说了要做、要查、要修的。只是计划（比如“电工周一开始”）不算。",
-    "一行写一个，比如：明天订防水板"],
+    "比如：明天订防水板"],
 ];
 const LANGS = [["en", "英文"], ["zh", "中文"], ["mixed", "中英混合"]];
 const MODALITIES = [
@@ -32,7 +32,7 @@ const HELP = [
   ["怎么答", [
     "每条只答两个问题：有没有可能的变更，有没有待办。没有就点“没有”；有就点“有”，写一句，一行写一个。",
     "按你自己的想法答。程序不会替你答，也不会提示你该选哪个。",
-    "拿不准就点“先跳过”，回头再看。",
+    "拿不准就点“先跳过”，回头再看。新加的一条，点“先存着，以后再答”。",
   ]],
   ["什么算可能的变更", [
     "客户问能不能加东西、换东西；工人说要做的比当初说好的多；现场发现的问题可能要改做法，比如隐蔽问题、跟图纸对不上。",
@@ -123,6 +123,12 @@ function lines(text) {
   return text.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
+// The second click of a double click on "save" lands on the note that has just
+// come up. It is not meant for that one.
+function tooSoon() {
+  return Date.now() - shownAt < 500;
+}
+
 const TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 function splitTime(value) {
@@ -135,7 +141,7 @@ function splitTime(value) {
 function localOffset(local) {
   const moment = new Date(local);
   if (Number.isNaN(moment.getTime())) return "";
-  const minutes = -moment.getTimezoneOffset();
+  const minutes = Math.round(-moment.getTimezoneOffset());
   const size = Math.abs(minutes);
   const pad = (n) => String(n).padStart(2, "0");
   return `${minutes < 0 ? "-" : "+"}${pad(Math.floor(size / 60))}:${pad(size % 60)}`;
@@ -160,9 +166,11 @@ function emptyForm() {
     jobMode: "confirmed", jobName: "",
     people: [], suppliers: "", locations: "", notes: "",
     details: true,     // the note's own fields are open, not only its text
+    opened: true,      // they are, or were: something may have changed there
     background: false, // and the ones that need not be filled in
     answered: false,   // the saved note has its answers
     kept: 0,           // what its label holds beyond the two questions
+    detailed: 0,       // items of the two questions with details from before
     // has is null until the question is answered
     questions: Object.fromEntries(QUESTIONS.map(([type]) => [type, { has: null, text: "" }])),
     sheetId: null, sheetRow: null, sheetTimeText: "", // a waiting spreadsheet row (sheet.js)
@@ -191,6 +199,7 @@ function toForm({ record, errors, answers: said }) {
   out.locations = (Array.isArray(ctx.locations) ? ctx.locations : []).join("\n");
   out.notes = typeof ctx.notes === "string" ? ctx.notes : "";
   out.details = errors.length > 0;
+  out.opened = out.details;
   if (said) {
     out.answered = true;
     let shown = 0;
@@ -198,8 +207,9 @@ function toForm({ record, errors, answers: said }) {
       out.questions[type] = { has: items.length > 0, text: items.join("\n") };
       shown += items.length;
     }
-    const facts = record.gold && Array.isArray(record.gold.facts) ? record.gold.facts.length : 0;
-    out.kept = Math.max(0, facts - shown);
+    const { facts } = record.gold;
+    out.kept = Math.max(0, facts.length - shown);
+    out.detailed = facts.filter((fact) => fact && fact.type in said && Object.keys(fact.attrs || {}).length).length;
   }
   return out;
 }
@@ -248,18 +258,21 @@ function check(f, answering) {
   if (!f.lang) found.push("选这条的语言。");
   if (!f.scrubbed) found.push("真名、金额、地址换掉以后，勾上“已经换掉了”。");
   if (f.timeEdited ? !f.time : !f.timeRaw) found.push("填这条是什么时候写的。");
+  const year = f.timeEdited && f.time ? Number(f.time.split("-")[0]) : 2000;
+  if (year < 2000 || year > 2100) found.push("时间里的年份不对，要写四位数，比如 2026。");
   if (f.jobMode === "confirmed" && !f.jobName.trim()) found.push("填工地代号，或者选“没选工地”。");
   f.people.forEach((person, i) => {
     if (!person.name.trim() && person.trade.trim()) found.push(`第 ${i + 1} 个人：填名字，或者删掉这一行。`);
   });
-  if (!answering) return found;
+  if (!answering || f.jobMode === "multi") return found;
   QUESTIONS.forEach(([type, question], i) => {
     const { has, text } = f.questions[type];
     if (has === null) found.push(`第 ${i + 1} 个问题还没答：${question}`);
     if (!has) return;
     const said = lines(text);
     if (!said.length) found.push(`第 ${i + 1} 个问题答了“有”，写一句是什么。`);
-    const starts = said.map((line) => line.toLowerCase().slice(0, 40));
+    // As label_diff.py compares them: the first 40 characters, spaces and capitals aside.
+    const starts = said.map((line) => [...line.replace(/\s+/g, " ").toLowerCase()].slice(0, 40).join(""));
     if (new Set(starts).size < starts.length) {
       found.push(`第 ${i + 1} 个问题里有两行一样，或者开头一样，改一下让它们分得开。`);
     }
@@ -299,11 +312,12 @@ function isMulti(record) {
   return Boolean(record.meta) && record.meta.routing_case === "multi_job";
 }
 
-// What still waits for answers: saved notes first, then rows of a spreadsheet.
-// Notes about several Jobs are left out, since they never count.
+// What still waits for answers: saved notes first (one with a problem too: it
+// opens with what to put right), then rows of a spreadsheet. Notes about several
+// Jobs are left out, since they never count.
 function waiting() {
   const notes = state.cases
-    .filter((item) => item.answers === null && !item.errors.length && !isMulti(item.record))
+    .filter((item) => item.answers === null && !isMulti(item.record))
     .map((item) => item.record.id);
   return [...notes, ...sheetWaiting().map((item) => sheetKey(item.id))];
 }
@@ -313,6 +327,12 @@ function following(id) {
   const all = waiting();
   const at = all.indexOf(id);
   return at < 0 ? all : [...all.slice(at + 1), ...all.slice(0, at)];
+}
+
+// The first of them that waits now. The order is from before a save.
+function firstWaiting(order) {
+  const still = waiting();
+  return order.find((key) => still.includes(key)) || null;
 }
 
 function confirmLeave() {
@@ -373,18 +393,29 @@ function toFix(answering) {
 
 // answering: with the two answers. Without them the note is only put away.
 async function save(answering) {
-  if (saving) return; // a second click must not save a new note twice
+  if (saving || tooSoon()) return; // a second click must not save a new note twice
   notice = toFix(answering);
   if (notice) {
     render();
     return;
   }
   saving = true;
+  // Typing waits too: the next note may come up at any moment.
+  const app = document.getElementById("app");
+  app.inert = true;
+  document.getElementById("dirty-mark").textContent = "正在保存…";
   try {
     await send(answering);
   } finally {
     saving = false;
+    app.inert = false;
   }
+}
+
+// Not sure yet: the note is kept, the questions stay open.
+async function putAway() {
+  const picked = Object.values(form.questions).some(({ has }) => has !== null);
+  if (!picked || window.confirm("只存这条记录，刚才答的不存，以后重新答。好吗？")) await save(false);
 }
 
 async function send(answering) {
@@ -405,8 +436,7 @@ async function send(answering) {
   // On to the next one, unless this was a correction or was only put away.
   const done = answering || jobMode === "multi";
   const onward = (done && !answered) || Boolean(sheetId);
-  const still = waiting();
-  const next = onward ? after.find((key) => still.includes(key)) : undefined;
+  const next = onward ? firstWaiting(after) : null;
   let news = `已保存 ${saved}。`;
   if (next) news += "这是下一条。";
   else if (!done) news += "还没答，什么时候答都行。";
@@ -416,7 +446,7 @@ async function send(answering) {
 
 function skip() {
   const [next] = following(selected);
-  if (next) open(next);
+  if (next && !tooSoon()) open(next);
 }
 
 async function remove() {
@@ -599,18 +629,31 @@ function restView() {
   return h("section", { class: "editor rest" }, noticeView(), next);
 }
 
-// A saved note as it is read before answering.
+// A saved note as it is read before answering, with the background it came with.
 function noteCard() {
   const [local] = splitTime(form.timeEdited ? `${form.time}Z` : form.timeRaw);
   const place = { confirmed: form.jobName, none: "没选工地", multi: "好几个工地" }[form.jobMode];
+  const people = form.people.map(({ name, trade }) => (trade ? `${name}（${trade}）` : name)).filter(Boolean);
+  const known = [
+    ["当时工地上的人", people.join("、")],
+    ["供应商", lines(form.suppliers).join("、")],
+    ["位置", lines(form.locations).join("、")],
+    ["其他背景", form.notes.trim()],
+  ].filter(([, text]) => text);
   return h("div", { class: "note" },
     h("p", { class: "note-meta" }, [local.replace("T", " "), place].filter(Boolean).join(" · ")),
     h("p", { class: "note-text" }, form.utterance),
+    known.map(([name, text]) => h("p", { class: "note-known" }, `${name}：${text}`)),
+    known.length ? h("p", { class: "hint" }, "按上面的原话答，这些背景只是帮着看懂。") : null,
     detailsButton("改原话、时间、工地"));
 }
 
 function detailsButton(text) {
-  return h("button", { type: "button", class: "link", onclick: () => { form.details = !form.details; render(); } }, text);
+  return h("button", {
+    type: "button",
+    class: "link",
+    onclick: () => { form.details = !form.details; form.opened = true; render(); },
+  }, text);
 }
 
 function noteSection() {
@@ -700,45 +743,55 @@ function questionsSection() {
     form.kept
       ? h("p", { class: "hint" }, `这条以前还标过 ${form.kept} 件别的事，保存时原样留着。`)
       : null,
+    form.detailed
+      ? h("p", { class: "hint" }, "上面有的以前还标过细节（谁、什么时候）。改了哪一行，那一行的细节就没了。")
+      : null,
   ];
+}
+
+function countText(text) {
+  const count = lines(text).length;
+  return `一行算一个。${count ? `现在是 ${count} 个。` : ""}`;
 }
 
 function questionView([type, question, hint, example], i) {
   const answer = form.questions[type];
+  // Buttons, not radio buttons: with those an arrow key, meant to scroll the
+  // page, would change the answer.
   const pick = (has, text) => {
     const id = `pick-${type}-${has ? "yes" : "no"}`;
-    return h("label", { class: `pick${answer.has === has ? " on" : ""}` },
-      h("input", {
-        type: "radio",
-        name: type,
-        id,
-        checked: answer.has === has,
-        onchange: () => {
-          // The second click of a double click on "save" can land here, on the next note.
-          if (Date.now() - shownAt < 500) {
-            render();
-            return;
-          }
-          answer.has = has;
-          touch();
-          render(has ? `said-${type}` : id);
-        },
-      }),
-      h("span", {}, text));
+    return h("button", {
+      type: "button",
+      id,
+      class: `pick${answer.has === has ? " on" : ""}`,
+      ariaPressed: String(answer.has === has),
+      onclick: () => {
+        if (tooSoon()) return;
+        answer.has = has;
+        touch();
+        render(has ? `said-${type}` : id);
+      },
+    }, text);
+  };
+  const write = (value) => {
+    answer.text = value;
+    document.getElementById(`count-${type}`).textContent = countText(value);
   };
   return h("fieldset", { class: "question" },
     h("legend", {}, `${i + 1}. ${question}`),
     h("p", { class: "hint" }, hint),
     h("div", { class: "picks" }, pick(false, "没有"), pick(true, "有")),
     answer.has
-      ? textArea(() => answer.text, (value) => { answer.text = value; }, { id: `said-${type}`, rows: 2, placeholder: example })
+      ? [
+        textArea(() => answer.text, write, { id: `said-${type}`, rows: 2, placeholder: example }),
+        h("p", { class: "hint", id: `count-${type}` }, countText(answer.text)),
+      ]
       : null);
 }
 
 function actionsView() {
   const asks = form.jobMode !== "multi";
   const others = following(selected).length > 0;
-  const untouched = Object.values(form.questions).every(({ has }) => has === null);
   let last = h("button", { type: "button", onclick: dropNew }, "不加了");
   if (form.id) last = h("button", { type: "button", class: "danger", onclick: remove }, "删除这条");
   else if (form.sheetId) last = h("button", { type: "button", onclick: () => setAside(form.sheetId) }, "不要这条");
@@ -748,8 +801,8 @@ function actionsView() {
     others && waiting().includes(selected)
       ? h("button", { type: "button", onclick: skip }, "先跳过")
       : null,
-    asks && form.details && untouched
-      ? h("button", { type: "button", onclick: () => save(false) }, "先存着，以后再答")
+    asks && form.opened && !form.answered
+      ? h("button", { type: "button", onclick: putAway }, "先存着，以后再答")
       : null,
     last);
 }
