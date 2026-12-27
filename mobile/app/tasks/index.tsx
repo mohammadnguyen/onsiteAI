@@ -152,7 +152,8 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: tokens.bg },
   backRow: { paddingHorizontal: 8, paddingTop: 4 },
   h1: { fontSize: 22, fontWeight: '700', color: tokens.ink, paddingHorizontal: 16, paddingTop: 8 },
-  filterBar: { flexGrow: 0 },
+  // Or a list longer than the screen squeezes it.
+  filterBar: { flexGrow: 0, flexShrink: 0 },
   filters: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   row: {
     flexDirection: 'row',

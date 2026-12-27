@@ -185,7 +185,8 @@ const s = StyleSheet.create({
   },
   jobText: { flexShrink: 1, color: tokens.ink2, fontWeight: '600' },
   link: { color: tokens.primary, fontWeight: '600' },
-  filterBar: { flexGrow: 0 },
+  // Or a list longer than the screen squeezes it.
+  filterBar: { flexGrow: 0, flexShrink: 0 },
   filters: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   row: {
     flexDirection: 'row',
