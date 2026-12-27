@@ -4,7 +4,7 @@
  */
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import type { AuthoredEntry, MediaType, SiteLogEventOut } from '../../../api/siteLog';
 import { useAuthStore } from '../../../store/auth';
@@ -42,6 +42,8 @@ export function entry(
     by?: Person;
     job?: string | null;
     withdrawn?: boolean;
+    /** Above 1, the entry was corrected or withdrawn since it was captured. */
+    version?: number;
   } = {},
 ): AuthoredEntry {
   const by = o.by ?? WORKER;
@@ -65,7 +67,7 @@ export function entry(
     capture_status: o.lost ? 'partial_failed' : 'complete',
     created_at: created,
     revision: {
-      revision_no: 1,
+      revision_no: o.version ?? 1,
       body_text: o.text === undefined ? `Entry ${id}` : o.text,
       internal_location: o.place ?? null,
       occurred_at: null,
@@ -89,6 +91,11 @@ export function unnamed(e: AuthoredEntry): SiteLogEventOut {
 
 let client: QueryClient;
 const mounted: ReactTestRenderer[] = [];
+
+// The cache tells the screens on a timer, and Windows rounds the shortest one
+// up to 16 ms: hundreds of them made these tests take minutes. This way
+// nothing here waits for a clock.
+notifyManager.setScheduler(queueMicrotask);
 
 /**
  * As the app sets it up: no automatic retries. Nothing is forgotten on a
@@ -115,7 +122,7 @@ export function unmountAll(): void {
 export async function flush(): Promise<void> {
   for (let i = 0; i < 8; i += 1) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setImmediate(r));
     });
   }
 }

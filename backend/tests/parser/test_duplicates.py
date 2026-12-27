@@ -405,9 +405,9 @@ async def test_returns_earliest_match(db_session, seeded_admin):
     job = await _make_job(db_session, seeded_admin, name="Multi Job", code="ML-01")
     sup = await _make_supplier(db_session, name="Multi Supplier")
 
-    # Two priors with the same (job, amount, date, supplier). Each flush
-    # assigns a server-default ``created_at`` in insertion order, so the
-    # FIRST one flushed should be the earliest by ``created_at`` ASC.
+    # Two priors with the same (job, amount, date, supplier). Both rows are
+    # made in one transaction, where ``now()`` stands still, so the second
+    # is given its later ``created_at`` by hand.
     earliest = await _make_expense(
         db_session,
         seeded_admin,
@@ -417,7 +417,7 @@ async def test_returns_earliest_match(db_session, seeded_admin):
         supplier=sup,
         description="first entry",
     )
-    await _make_expense(
+    later = await _make_expense(
         db_session,
         seeded_admin,
         job=job,
@@ -426,6 +426,8 @@ async def test_returns_earliest_match(db_session, seeded_admin):
         supplier=sup,
         description="second entry",
     )
+    later.created_at = earliest.created_at + timedelta(minutes=1)
+    await db_session.flush()
 
     result = await detect_duplicate(
         db=db_session,

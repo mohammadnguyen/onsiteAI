@@ -25,6 +25,7 @@ import { useAuthStore } from '../../src/store/auth';
 import { AssigneeField } from '../../src/tasks/AssigneeField';
 import { DueDateField } from '../../src/tasks/DueDateField';
 import { TaskJobSection } from '../../src/tasks/TaskJobSection';
+import { TaskSourceNote } from '../../src/tasks/TaskSourceNote';
 import { TaskStatusChips } from '../../src/tasks/TaskStatusChips';
 import { isUsableTitle } from '../../src/tasks/proposedTitle';
 import { formatDateAU } from '../../src/util/dates';
@@ -245,6 +246,7 @@ export default function TaskDetail() {
               {t('tasks.detail.source_hidden')}
             </Text>
           )}
+          <TaskSourceNote source={task.source} />
 
           {saving ? <ActivityIndicator /> : null}
           {error ? <Text style={s.error}>{error}</Text> : null}

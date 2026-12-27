@@ -13,8 +13,8 @@ Rules (founder rulings O3/O5, Revision 2 §5):
 * Evidence bound to an event inherits the event's rule — the bound
   branch is looked up here so ``services/evidence.py`` never re-derives
   it;
-* withdrawal never changes the access population (A2b concern, the
-  helper is already withdrawal-agnostic).
+* withdrawal never changes the access population: no rule here looks at
+  it.
 
 V1 single-tenant reality, stated plainly: ``can_read_job`` evaluates to
 "any active authenticated user" today. The point of the helper is that

@@ -57,6 +57,15 @@ export type SiteLogEventOut = {
 
 export type SiteLogAuthor = { user_id: string; full_name: string };
 
+/**
+ * One version of an entry, with who made it and why. The first one is what was
+ * captured, and has no reason.
+ */
+export type EntryVersion = RevisionOut & { reason: string | null; actor: SiteLogAuthor };
+
+/** A change to a saved entry: a corrected text, or the withdrawal of it all. */
+export type EntryChange = { body_text: string } | { withdrawn: true };
+
 /** An entry from one of the lists a job shows: its author is always there. */
 export type AuthoredEntry = SiteLogEventOut & { author: SiteLogAuthor };
 
@@ -175,6 +184,32 @@ export async function relinkJob(
   return r.data;
 }
 
+/**
+ * Change a saved entry: its author or an admin, and with a reason. Nothing is
+ * overwritten, the change becomes a version of its own. `basedOn` is the
+ * version the person was looking at: when that is no longer the newest, the
+ * server refuses.
+ */
+export async function addRevision(
+  eventId: string,
+  change: EntryChange,
+  basedOn: number,
+  reason: string,
+): Promise<SiteLogEventOut> {
+  const r = await api.post<SiteLogEventOut>(`/site-log-events/${eventId}/revisions`, {
+    expected_revision_no: basedOn,
+    reason,
+    ...change,
+  });
+  return r.data;
+}
+
+/** Every version of an entry, oldest first, for whoever may read it. */
+export async function listRevisions(eventId: string): Promise<EntryVersion[]> {
+  const r = await api.get<EntryVersion[]>(`/site-log-events/${eventId}/revisions`);
+  return r.data;
+}
+
 export async function getEvent(eventId: string): Promise<SiteLogEventOut> {
   const r = await api.get<SiteLogEventOut>(`/site-log-events/${eventId}`);
   return r.data;
@@ -182,9 +217,14 @@ export async function getEvent(eventId: string): Promise<SiteLogEventOut> {
 
 export const MINE_PAGE_SIZE = 20;
 
-export async function listMine(offset = 0, limit = MINE_PAGE_SIZE): Promise<SiteLogEventOut[]> {
+/** The caller's own entries, newest first. Withdrawn ones only when asked for. */
+export async function listMine(
+  offset = 0,
+  limit = MINE_PAGE_SIZE,
+  withWithdrawn = false,
+): Promise<SiteLogEventOut[]> {
   const r = await api.get<SiteLogEventOut[]>('/site-log-events/mine', {
-    params: { offset, limit },
+    params: { offset, limit, ...(withWithdrawn ? { include_withdrawn: true } : null) },
   });
   return r.data;
 }

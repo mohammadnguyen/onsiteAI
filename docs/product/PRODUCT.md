@@ -123,6 +123,12 @@ Ack: f81238ff5412
 
 Site Log records carry Job, author, location, attachments (with metadata), original content, edit history and audit history where technically appropriate — on top of DEC-TIME-001 timestamps and DEC-EVIDENCE-001 retention. Schema requirement from the first migration that touches these records.
 
+**Correcting and withdrawing.** The author or the builder can correct the text of a saved entry or withdraw the entry, at any time and also when its Job is completed, and says why. Nothing is overwritten: a change is added as a new, complete version with who, when and why. The first version and its evidence stay as captured. The app shows the newest version; the entry's own page says that it was corrected and opens every version to everybody who may read the entry. A withdrawn entry is no longer shown in the lists or on its Job, to which it stays linked; its page keeps text, files and history and says that it was withdrawn, by whom, when and why. Who may open it does not change, and its author finds it again by asking their own list for withdrawn entries. It takes no further correction, Task or flag, and a withdrawal is final. Tasks and flags made from an entry stay as they are; to whoever may open the entry, their pages say when it has been corrected or withdrawn since. In v1 the builder is the admin role.
+
+Out: deleting; changing or removing files; correcting place or time; taking a withdrawal back; notifying anybody; anything on the Job page or in the Jobs list, marks on corrected entries and a way to see withdrawn ones included (nothing is added there before the reading in "A Job shows its Site Log entries").
+
+Validation: within four weeks on the real app, a wrong real entry was corrected or withdrawn by the person who wrote it, without help. Stopping point: this section. The build goes ahead of ADR-002's baseline step under a scoped exception (`docs/decisions/ADR-002-exception-006-correct-entries.md`).
+
 Source: DEC-SITELOG-META-001 (Charter §17)
 Ack: 00c2965fdb42
 

@@ -58,6 +58,7 @@ jest.mock('react-native-safe-area-context', () => {
 let mockEvent: Record<string, unknown> | undefined;
 jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({ isLoading: false, data: mockEvent }),
+  useQueryClient: () => ({}),
 }));
 
 const mockApiGet = jest.fn();
@@ -75,6 +76,15 @@ jest.mock('../../tasks/EntryTasksSection', () => ({ EntryTasksSection: () => nul
 const mockJobSection = jest.fn((_: { event: unknown }) => null);
 jest.mock('../EntryJobSection', () => ({
   EntryJobSection: (props: { event: unknown }) => mockJobSection(props),
+}));
+// And for its text, and what can be changed about it (entryRevisions.test.tsx).
+const mockTextSection = jest.fn((_: { event: unknown }) => null);
+jest.mock('../EntryTextSection', () => ({
+  EntryTextSection: (props: { event: unknown }) => mockTextSection(props),
+}));
+jest.mock('../WithdrawSection', () => ({
+  WithdrawSection: () => null,
+  WithdrawnBanner: () => null,
 }));
 // And for what AI suggests from it (src/suggestions/__tests__).
 const mockSuggestions = jest.fn((_: { event: unknown }) => null);
@@ -292,7 +302,7 @@ describe('what is listed', () => {
       att('img', 'image'),
     ]);
     const tree = render();
-    expect(textOf(tree, 'detail-body')).toBe('Body text');
+    expect(mockTextSection).toHaveBeenLastCalledWith(expect.objectContaining({ event: mockEvent }));
     expect(countHost(tree, 'attachment-row')).toBe(1);
     expect(has(tree, 'view:img')).toBe(true);
     expect(has(tree, 'share:inline')).toBe(false);
@@ -307,6 +317,13 @@ describe('what is listed', () => {
     expect(countHost(tree, 'attachment-row')).toBe(2);
     expect(has(tree, 'share:notes')).toBe(true);
     expect(has(tree, 'share:csv')).toBe(true);
+  });
+
+  it('says that files cannot be changed, where there are any', () => {
+    mockEvent = eventWith([att('img', 'image')]);
+    expect(showsText(render(), 'siteLog.detail.read_only')).toBe(true);
+    mockEvent = eventWith([]);
+    expect(showsText(render(), 'siteLog.detail.read_only')).toBe(false);
   });
 
   it('names the job of the entry it is showing', () => {

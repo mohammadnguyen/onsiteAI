@@ -43,10 +43,16 @@ export function PvEvidence({ pv }: { pv: PvDetailOut }) {
   return (
     <View style={s.wrap} testID="pv-evidence">
       <Text style={s.caption} testID="pv-pinned-caption">
-        {t('potentialVariations.detail.original', {
-          n: src.revision_no,
-          time: pinned ? new Date(pinned.created_at).toLocaleString() : '—',
-        })}
+        {/* A later version has the time of the correction, not the entry's. */}
+        {t(
+          src.revision_no > 1
+            ? 'potentialVariations.detail.original_corrected'
+            : 'potentialVariations.detail.original',
+          {
+            n: src.revision_no,
+            time: pinned ? new Date(pinned.created_at).toLocaleString() : '—',
+          },
+        )}
       </Text>
       <View style={s.box}>
         {pinned?.body_text ? (

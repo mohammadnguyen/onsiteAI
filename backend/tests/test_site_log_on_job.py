@@ -3,9 +3,10 @@
 Two reads: the entries of one Job, paged, and the newest entry of each active
 Job. Who sees which entries, their order, withdrawn entries, the writer's
 name, and that nothing changed for the routes that save. Rows are inserted
-directly where a moment in time or a withdrawal matters: inside one test
-transaction the database clock stands still, and no route withdraws an entry
-yet. Synthetic text only.
+directly, because the moment they were recorded matters here and inside one
+test transaction the database clock stands still. What correcting and
+withdrawing through the server does is in ``test_site_log_revisions.py``.
+Synthetic text only.
 """
 
 from __future__ import annotations

@@ -68,7 +68,9 @@ import uuid  # noqa: E402
 
 import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy import event  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.security import (  # noqa: E402
     create_access_token,
@@ -79,10 +81,21 @@ from app.database import get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import user as _user_model  # noqa: E402, F401  # register User metadata
 from app.models.base import Base  # noqa: E402
+from app.models.site_log import SiteLogEventRevision  # noqa: E402
 from app.models.user import LanguageCode, User, UserRole  # noqa: E402
 
 SEED_ADMIN_EMAIL = "admin@example.com"
 SEED_ADMIN_PASSWORD = "admin"
+
+
+@event.listens_for(Session, "before_flush")
+def _a_saved_version_stays_as_it_is(session, _flush_context, _instances):
+    """In every test: the app adds versions of a Site Log entry and never changes
+    or deletes one (PRODUCT.md, "Correcting and withdrawing"). A test that needs
+    one to be different sends the UPDATE itself."""
+    changed = [row for row in session.dirty if session.is_modified(row)]
+    for row in (*changed, *session.deleted):
+        assert not isinstance(row, SiteLogEventRevision), "A saved version was changed"
 
 
 @pytest_asyncio.fixture(scope="session")

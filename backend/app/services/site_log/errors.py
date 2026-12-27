@@ -96,7 +96,16 @@ class SiteLogContentMismatch(SiteLogError):
 
 
 class SiteLogWithdrawn(SiteLogError):
-    """The entry was withdrawn; a model does not get to read it."""
+    """The entry was withdrawn: it takes no further version, and a model
+    does not get to read it."""
+
+
+class SiteLogNotAuthor(SiteLogError):
+    """Readable, but neither its author nor an admin asks to change it — 403."""
+
+
+class SiteLogChanged(SiteLogError):
+    """The entry has a newer version than the one the caller changed — 409."""
 
 
 class SiteLogNoText(SiteLogError):

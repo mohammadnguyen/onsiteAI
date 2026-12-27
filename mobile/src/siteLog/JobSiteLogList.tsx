@@ -34,7 +34,7 @@ type Props = {
   ownOnly: boolean | undefined;
 };
 
-function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
+function Entries({ entries: { q, rows, loadMore }, myId, ownOnly }: Props) {
   const s = useScaledStyles(base);
   const { t } = useTranslation();
 
@@ -68,17 +68,10 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
   // own could not tell.
   const none = ownOnly === undefined ? 'empty_unknown' : ownOnly ? 'empty_own' : 'empty';
 
-  const loadMore = async () => {
-    // After a failed refresh the first part is read again before the next one
-    // is added. Otherwise a list that lacks the newest entries would grow at
-    // its other end and, with that read a success, count as up to date.
-    if (q.isRefetchError && (await q.refetch()).isError) return;
-    await q.fetchNextPage();
-  };
-
   return (
     <>
-      {/* The last read failed: what is shown may be missing the newest. */}
+      {/* The last read failed: the newest may be missing, and what is shown
+          may have been corrected or withdrawn since. */}
       {q.isRefetchError ? (
         <View style={s.stale} testID="job-entries-stale">
           <Text style={s.staleText}>{t('siteLog.job.not_refreshed')}</Text>
@@ -135,9 +128,8 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
             </Text>
           ) : null}
           <Pressable
-            onPress={() => void loadMore()}
-            // Asking for more while the list is being read again would cancel
-            // that read and keep the old first part.
+            onPress={loadMore}
+            // While the list is being read again a tap would only wait for it.
             disabled={q.isFetching}
             style={s.action}
             accessibilityRole="button"

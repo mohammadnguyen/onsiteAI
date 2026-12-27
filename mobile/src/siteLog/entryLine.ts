@@ -8,7 +8,12 @@
  *
  * Pure: no rendering, no requests.
  */
-import type { AttachmentOut, AuthoredEntry, SiteLogEventOut } from '../api/siteLog';
+import type {
+  AttachmentOut,
+  AuthoredEntry,
+  SiteLogAuthor,
+  SiteLogEventOut,
+} from '../api/siteLog';
 import { proposedTitleFrom } from '../tasks/proposedTitle';
 import { dateToISO, formatDateAU } from '../util/dates';
 import { describeMedia } from './summary';
@@ -64,7 +69,12 @@ export function entryDayTime(createdAt: string, now?: Date): string {
   return `${entryDay(createdAt, now)} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
-/** Who wrote it, as the reader would say it. */
+/** A person, as the reader would say it. */
+export function personName(who: SiteLogAuthor, myId: string | null, t: Translate): string {
+  return who.user_id === myId ? t('siteLog.job.you') : who.full_name;
+}
+
+/** Who wrote it. */
 export function entryWriter(e: AuthoredEntry, myId: string | null, t: Translate): string {
-  return e.author.user_id === myId ? t('siteLog.job.you') : e.author.full_name;
+  return personName(e.author, myId, t);
 }

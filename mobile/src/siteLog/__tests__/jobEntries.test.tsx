@@ -8,7 +8,7 @@
 import { act, type ReactTestRenderer } from 'react-test-renderer';
 import React from 'react';
 import { Alert, FlatList } from 'react-native';
-import type { QueryClient } from '@tanstack/react-query';
+import { notifyManager, type QueryClient } from '@tanstack/react-query';
 
 const mockRouter = {
   push: jest.fn(),
@@ -407,7 +407,7 @@ describe('the job page', () => {
       await flush();
       // Said at the end of the list too, where the button is.
       expect(linesIn(tree, 'job-entries-more-failed')).toEqual([
-        'Could not refresh, so the newest entries may be missing.',
+        'Could not refresh, so what is shown here may be out of date.',
       ]);
 
       const again = held<unknown>();
@@ -431,6 +431,54 @@ describe('the job page', () => {
       expect(ids[0]).toBe('new');
       expect(shown(tree, 'job-entries-stale')).toHaveLength(0);
       expect(shown(tree, 'job-entries-more-failed')).toHaveLength(0);
+    });
+
+    it.each([
+      ['outlives another read taking the place of that one', true, [0, 0, 0, 0, 20]],
+      ['ends with the page', false, [0, 0, 0]],
+    ])('that wish %s', async (_, stays, asked) => {
+      server.on(ENTRIES, () => many(1, 20));
+      const tree = await render(<JobDetailScreen />);
+      await openAll(tree);
+      server.on(ENTRIES, () => Promise.reject(noSignal()));
+      refreshEntryLists(client);
+      await flush();
+      const again = held<unknown>();
+      server.on(ENTRIES, () => again.answer);
+      await press(tree, 'job-entries-more');
+      if (stays) {
+        server.on(ENTRIES, ({ offset }) => (offset === 0 ? many(1, 20) : many(21, 4)));
+        refreshEntryLists(client);
+        await flush();
+        expect(shown(tree, 'job-entry:')).toHaveLength(24);
+      } else {
+        act(() => tree.unmount());
+        // Without an answer, so that asking without end would end here.
+        server.on(ENTRIES, () => held().answer);
+        again.give(many(1, 20));
+        await flush();
+      }
+      expect(server.sentTo(ENTRIES).map((sent) => sent.offset)).toEqual(asked);
+    });
+
+    it('and is not lost when the page hears of the read only after the tap, as on a phone', async () => {
+      server.on(ENTRIES, () => many(1, 20));
+      const tree = await render(<JobDetailScreen />);
+      await openAll(tree);
+      server.on(ENTRIES, () => Promise.reject(noSignal()));
+      refreshEntryLists(client);
+      await flush();
+      server.on(ENTRIES, ({ offset }) => (offset === 0 ? many(1, 20) : many(21, 4)));
+      const later: (() => void)[] = [];
+      notifyManager.setScheduler((tell) => later.push(tell));
+      try {
+        await press(tree, 'job-entries-more');
+      } finally {
+        notifyManager.setScheduler(queueMicrotask);
+      }
+      await act(async () => later.forEach((tell) => tell()));
+      await flush();
+      expect(shown(tree, 'job-entry:')).toHaveLength(24);
     });
   });
 

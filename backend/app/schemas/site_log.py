@@ -105,6 +105,29 @@ class SiteLogEventWithAuthorOut(SiteLogEventOut):
     author: SiteLogAuthorOut
 
 
+class RevisionIn(BaseModel):
+    """One change to a saved entry: a corrected text, or its withdrawal.
+
+    ``expected_revision_no`` is the version the person was looking at. Place
+    and time cannot be corrected, and a request that tries is refused rather
+    than half followed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision_no: int = Field(ge=1)
+    reason: str
+    body_text: str | None = None
+    withdrawn: bool = False
+
+
+class RevisionWithActorOut(RevisionOut):
+    """One line of an entry's history: the version, who made it and why. The
+    first version is the captured one and has no reason."""
+
+    reason: str | None
+    actor: SiteLogAuthorOut
+
+
 class AssignJobIn(BaseModel):
     job_id: uuid.UUID
 

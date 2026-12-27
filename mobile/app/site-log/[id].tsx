@@ -13,7 +13,7 @@ import {
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -24,9 +24,12 @@ import { BackLink } from '../../src/siteLog/BackLink';
 import { getEvent, type AttachmentOut } from '../../src/api/siteLog';
 import { EntryPvSection } from '../../src/potentialVariations/EntryPvSection';
 import { EntryJobSection } from '../../src/siteLog/EntryJobSection';
+import { EntryTextSection } from '../../src/siteLog/EntryTextSection';
 import { isSameLocalFile } from '../../src/siteLog/localDocument';
+import { NotRefreshed } from '../../src/siteLog/NotRefreshed';
 import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useScreenActive } from '../../src/siteLog/useScreenActive';
+import { WithdrawnBanner, WithdrawSection } from '../../src/siteLog/WithdrawSection';
 import { useAuthStore } from '../../src/store/auth';
 import { EntrySuggestionsSection } from '../../src/suggestions/EntrySuggestionsSection';
 import { EntryTasksSection } from '../../src/tasks/EntryTasksSection';
@@ -163,10 +166,11 @@ async function refreshSession(): Promise<boolean> {
 }
 
 /**
- * What was recorded is read-only. Opening a saved record grants no right to
- * change its text or its files: this screen has no edit affordance for them,
- * and the backend has no revision writer either. Only which job it is on can
- * be set or corrected (EntryJobSection), and the server decides by whom.
+ * What was recorded is never overwritten. Its text can be corrected and the
+ * whole entry withdrawn (EntryTextSection, WithdrawSection): each adds a
+ * version, with a reason, and keeps the ones before it. Its files stay as they
+ * were captured. Which job it is on can be set or corrected as well
+ * (EntryJobSection). By whom, the server decides every time.
  *
  * WHAT THIS SCREEN NOW DOES WITH EACH KIND OF EVIDENCE, and why:
  *  - text is the body, shown once. The server keeps a copy of it as an
@@ -196,6 +200,25 @@ export default function SiteLogRecordDetail() {
     });
   }, []);
   const [error, setError] = useState<string | null>(null);
+  // While the text is being corrected the page offers no withdrawal: what is
+  // typed must not go with it, and one "why" at a time is enough. And while a
+  // withdrawal is on its way, no correction: that would take the box away, and
+  // with it what became of the withdrawal.
+  const [correcting, setCorrecting] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  // The box for a withdrawal is at the end of the page. Once it has opened or
+  // grown the page stays at its end until somebody moves it: what appears
+  // further up a moment later - that the entry could not be read again - would
+  // push the box, and what it has to say, off the screen.
+  const scroll = useRef<ScrollView>(null);
+  const atEnd = useRef(false);
+  const goToEnd = () => {
+    atEnd.current = true;
+    scroll.current?.scrollToEnd();
+  };
+  const letGo = () => {
+    atEnd.current = false;
+  };
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [viewerFailed, setViewerFailed] = useState(false);
   const [viewerLoading, setViewerLoading] = useState(false);
@@ -275,6 +298,22 @@ export default function SiteLogRecordDetail() {
     queryFn: () => getEvent(String(id)),
     enabled: Boolean(id),
   });
+  // "Refresh" is for the whole page: the tasks and flags further down fail
+  // along with the entry, and have no button of their own. What is read about
+  // this entry has its id in the key.
+  const qc = useQueryClient();
+  const refresh = () =>
+    qc.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(id) });
+
+  // That the entry is withdrawn is said at the top of the page. It goes there
+  // once it says so, whoever withdrew it and however the page came to know.
+  // Whoever is correcting the text is told where they are, and stays there.
+  const isWithdrawn = q.data?.revision.withdrawn === true;
+  useEffect(() => {
+    if (!isWithdrawn || correcting) return;
+    letGo();
+    scroll.current?.scrollTo({ y: 0 });
+  }, [isWithdrawn, correcting]);
 
   // A signed-out or switched session takes everything this screen is
   // showing with it: the viewer closes, the player stops. The rows below
@@ -649,13 +688,20 @@ export default function SiteLogRecordDetail() {
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
-      {/* A suggestion is edited in place, anywhere on this long page: iOS
-          scrolls to the field, which only making room for the keyboard
-          would not do. */}
+      {/* The text and a suggestion are edited in place, anywhere on this long
+          page: iOS scrolls to the field, which only making room for the
+          keyboard would not do. */}
       <ScrollView
+        ref={scroll}
         contentContainerStyle={s.body}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
+        onTouchStart={letGo}
+        // A tap on the phone's clock moves the page without touching it.
+        onScrollToTop={letGo}
+        onContentSizeChange={() => {
+          if (atEnd.current) goToEnd();
+        }}
       >
         <BackLink fallback="/site-log" />
         <View style={s.headRow}>
@@ -665,16 +711,22 @@ export default function SiteLogRecordDetail() {
             label={t(`siteLog.status.${e.capture_status}`)}
           />
         </View>
+        {q.isRefetchError ? (
+          <NotRefreshed
+            q={{ isFetching: q.isFetching, refetch: refresh }}
+            message="siteLog.detail.not_refreshed"
+            testID="entry-stale"
+          />
+        ) : null}
+        <WithdrawnBanner event={e} />
         <Text style={s.meta}>{new Date(e.created_at).toLocaleString()}</Text>
         <EntryJobSection event={e} />
-
-        {e.revision.body_text ? (
-          <Text style={s.text} testID="detail-body">
-            {e.revision.body_text}
-          </Text>
-        ) : (
-          <Text style={s.empty}>{t('siteLog.list.no_text')}</Text>
-        )}
+        <EntryTextSection
+          event={e}
+          correcting={correcting}
+          onCorrecting={setCorrecting}
+          locked={withdrawing}
+        />
 
         {files.map((a) => {
           const stored = a.state === 'stored' && Boolean(a.evidence_id) && canOpenAttachments;
@@ -753,7 +805,9 @@ export default function SiteLogRecordDetail() {
         {e.capture_status === 'partial_failed' ? (
           <Text style={s.warnNote}>{t('siteLog.detail.partial_note')}</Text>
         ) : null}
-        <Text style={s.readOnly}>{t('siteLog.detail.read_only')}</Text>
+        {files.length > 0 ? (
+          <Text style={s.readOnly}>{t('siteLog.detail.read_only')}</Text>
+        ) : null}
         {/* What AI suggests from the text above, in Forey Test only
             (DEC-AI-SUGGEST-001). Nothing of it is a task or a flag before
             it is added; then it appears in the lists below. */}
@@ -764,6 +818,13 @@ export default function SiteLogRecordDetail() {
         {/* Potential variations flagged from this entry (DEC-PV-001). A flag
             is independent of the tasks above and changes nothing here. */}
         <EntryPvSection eventId={e.site_log_event_id} withdrawn={e.revision.withdrawn} />
+        {correcting ? null : (
+          <WithdrawSection
+            event={e}
+            onGrow={goToEnd}
+            onSending={setWithdrawing}
+          />
+        )}
       </ScrollView>
 
       {/* Full-screen viewer for a photo or a PDF. One modal, two bodies:
@@ -898,7 +959,6 @@ const s = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   h1: { fontSize: 22, fontWeight: '700', color: tokens.ink },
   meta: { color: tokens.ink3, fontSize: 12 },
-  text: { color: tokens.ink, fontSize: 16, marginTop: 8 },
   att: {
     backgroundColor: tokens.surface,
     borderWidth: 1,

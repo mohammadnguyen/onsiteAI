@@ -396,6 +396,26 @@ describe('creating a task', () => {
     expect(useTaskPendingCreates.getState().forEvent('me-1', 'event-1')).toBeUndefined();
   });
 
+  it('the title follows the entry when that is corrected, until the user types one', async () => {
+    const tree = await render(<NewTaskScreen />);
+    const title = () => byTestId(tree, 'task-title')[0].props;
+    const correctTo = (text: string) => {
+      mockQueryData = { ...ENTRY, revision: { ...ENTRY.revision, body_text: text } };
+      act(() => tree.update(<NewTaskScreen />));
+    };
+    correctTo('Engineer asks for extra wall bracing');
+    expect(title().value).toBe('Engineer asks for extra wall bracing');
+    expect(mockLeave?.prevent).toBe(false); // nothing of the user's to lose
+
+    act(() => title().onChangeText('Brace the north side today'));
+    correctTo('Engineer asks for nothing');
+    expect(title().value).toBe('Brace the north side today');
+    // Emptied by the user: not filled again.
+    act(() => title().onChangeText(''));
+    expect(title().value).toBe('');
+    expect(byTestId(tree, 'task-save')[0].props.disabled).toBe(true);
+  });
+
   it('an unresolved create is checked with the server first, then resent under the SAME key', async () => {
     await act(async () => {
       await useTaskPendingCreates.getState().putDurable({

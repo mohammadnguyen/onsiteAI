@@ -88,8 +88,13 @@ export function EntryJobSection({ event }: { event: SiteLogEventOut }) {
       if (outcome.kind === 'stale') return;
 
       if (outcome.kind === 'saved' || outcome.kind === 'other_job') {
-        // Merged: the answer to a change does not say who wrote the entry.
-        qc.setQueryData<SiteLogEventOut>(eventKey, (prev) => ({ ...prev, ...outcome.event }));
+        // Only the job: this answer does not say who wrote the entry, and its
+        // text can be older than what is shown by now (useRevise.ts).
+        const { job_id, job_state } = outcome.event;
+        qc.setQueryData<SiteLogEventOut>(
+          eventKey,
+          (prev) => prev && { ...prev, job_id, job_state },
+        );
       }
       // Whatever the outcome, and whether or not the user is still here:
       // what this page and the lists hold may be out of date now. Reading the

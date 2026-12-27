@@ -40,13 +40,10 @@ Governing rules baked in:
 
 Services raise domain exceptions only — the API layer maps them.
 
-**Binding for this module (founder ruling D, A2a):** this file is
-accepted at its current size only because transaction ownership is
-concentrated here and heavily tested. No A2b behaviour may be added to
-it. Before A2b implementation or any staging deployment, a separate
-behaviour-preserving A2a.1 structural-refactor checkpoint must split it
-into cohesive modules while retaining ONE public mutation boundary and
-the global lock order.
+**Founder ruling D (A2a), carried out by A2a.1:** before any A2b behaviour
+was added, the one file this used to be had to be split into cohesive
+modules, keeping ONE public mutation boundary and the global lock order.
+New behaviour gets a module of its own.
 
 **Package layout (A2a.1).** The rules above did not change; the code that
 carries them now lives in cohesive modules:
@@ -59,12 +56,15 @@ carries them now lives in cohesive modules:
 * :mod:`views` — access resolution, the view model, the read entry points.
 * :mod:`upload` — the two-phase upload, deliberately one module.
 * :mod:`admin` — reset, finalize, job attribution.
+* :mod:`revisions` — correcting and withdrawing a saved entry: the one
+  writer of versions 2 and up.
 * :mod:`capture` — declare, and the server-owned inline upload.
 * :mod:`exposure` — what of an entry may be sent to a model, and the record
   that one got to read it (DEC-AI-SUGGEST-001).
 
 Dependencies run one way: ``errors`` → ``core`` → ``inline`` → ``views`` →
-``upload``/``admin``/``exposure`` → ``capture``. There are no cycles.
+``upload``/``admin``/``revisions``/``exposure`` → ``capture``. There are no
+cycles.
 
 This module re-exports the service's public surface, so callers keep using
 ``from app.services import site_log as svc``. It is a surface, not a
@@ -93,6 +93,7 @@ from .core import (
 from .errors import (
     SiteLogAlreadyAssigned,
     SiteLogAttemptSuperseded,
+    SiteLogChanged,
     SiteLogContentMismatch,
     SiteLogError,
     SiteLogFingerprintMismatch,
@@ -101,6 +102,7 @@ from .errors import (
     SiteLogJobCompleted,
     SiteLogJobNotFound,
     SiteLogMediaMismatch,
+    SiteLogNotAuthor,
     SiteLogNoText,
     SiteLogNotFound,
     SiteLogNothingToReset,
@@ -117,6 +119,7 @@ from .errors import (
 )
 from .exposure import NoteForModel, note_for_model, release_to_model
 from .inline import inline_attachment_id
+from .revisions import REVISION_REASON_MAX_CHARS, add_revision
 from .upload import (
     UploadResult,
     acquire_attachment,
@@ -130,10 +133,12 @@ from .views import (
     MINE_PAGE_MAX,
     AuthoredEventView,
     EventView,
+    RevisionView,
     get_event,
     latest_per_job,
     list_job_events,
     list_mine,
+    list_revisions,
     list_unassigned,
 )
 
@@ -141,6 +146,7 @@ __all__ = [
     "INLINE_TEXT_MIME",
     "INLINE_TEXT_NAMESPACE",
     "RESET_MIN_AGE",
+    "REVISION_REASON_MAX_CHARS",
     "TXN_B_ATTEMPTS",
     "TXN_B_BACKOFF_SECONDS",
     "AuthoredEventView",
@@ -151,9 +157,11 @@ __all__ = [
     "MINE_PAGE_DEFAULT",
     "MINE_PAGE_MAX",
     "NoteForModel",
+    "RevisionView",
     "SessionFactory",
     "SiteLogAlreadyAssigned",
     "SiteLogAttemptSuperseded",
+    "SiteLogChanged",
     "SiteLogContentMismatch",
     "SiteLogError",
     "SiteLogFingerprintMismatch",
@@ -163,6 +171,7 @@ __all__ = [
     "SiteLogJobNotFound",
     "SiteLogMediaMismatch",
     "SiteLogNoText",
+    "SiteLogNotAuthor",
     "SiteLogNotFound",
     "SiteLogNotReady",
     "SiteLogNothingToReset",
@@ -177,6 +186,7 @@ __all__ = [
     "SiteLogWithdrawn",
     "UploadResult",
     "acquire_attachment",
+    "add_revision",
     "assign_job",
     "complete_attachment",
     "declare_capture",
@@ -186,6 +196,7 @@ __all__ = [
     "latest_per_job",
     "list_job_events",
     "list_mine",
+    "list_revisions",
     "list_unassigned",
     "note_for_model",
     "release_to_model",

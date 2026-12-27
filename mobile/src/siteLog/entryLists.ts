@@ -14,7 +14,10 @@ export const LATEST_PER_JOB_KEY = ['site-log', 'latest-per-job'] as const;
  * were before.
  */
 export function refreshEntryLists(qc: QueryClient): void {
-  void qc.invalidateQueries({ queryKey: ['site-log', 'mine'] });
-  void qc.invalidateQueries({ queryKey: ['site-log', 'job'] });
-  void qc.invalidateQueries({ queryKey: LATEST_PER_JOB_KEY });
+  for (const queryKey of [['site-log', 'mine'], ['site-log', 'job'], LATEST_PER_JOB_KEY]) {
+    // A read that left before the change would bring the old rows back, and
+    // the second line replaces it only in a list that has rows on the screen.
+    void qc.cancelQueries({ queryKey });
+    void qc.invalidateQueries({ queryKey });
+  }
 }

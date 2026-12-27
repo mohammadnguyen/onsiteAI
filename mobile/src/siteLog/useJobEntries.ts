@@ -9,6 +9,7 @@ import {
 } from '../api/siteLog';
 import { useAuthStore } from '../store/auth';
 import { LATEST_PER_JOB_KEY, jobEntriesKey } from './entryLists';
+import { useNextPart } from './useNextPart';
 
 /**
  * Each entry once, in the order the pages came.
@@ -41,7 +42,8 @@ export function useJobEntries(jobId: string | null) {
     enabled: !!accessToken && !!jobId,
   });
   const rows = useMemo(() => uniqueEntries(q.data?.pages ?? []), [q.data]);
-  return { q, rows };
+  const loadMore = useNextPart(q);
+  return { q, rows, loadMore };
 }
 
 export type JobEntries = ReturnType<typeof useJobEntries>;

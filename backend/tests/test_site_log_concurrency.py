@@ -34,6 +34,7 @@ from app.models import (
     SiteLogEvent,
     SiteLogEventAttachment,
     SiteLogEventAuditLog,
+    SiteLogEventRevision,
 )
 from app.models.user import LanguageCode, User, UserRole
 from app.services import site_log as svc
@@ -852,3 +853,76 @@ async def test_an_obsolete_attempt_cannot_fail_the_newer_one(
     att, ev, _event = await _state(factory, eid, inline_id)
     assert att.state is AttachmentState.stored
     assert ev.status is EvidenceStatus.stored
+
+
+# ------------------------------------------------------------------
+# Two changes to the same version of an entry.
+# ------------------------------------------------------------------
+
+
+async def _until_waiting_for_a_lock(engine, how_many: int) -> None:
+    q = text(
+        "select count(*) from pg_stat_activity where datname = :db and wait_event_type = 'Lock'"
+    )
+    for _ in range(100):
+        async with engine.connect() as conn:
+            if (await conn.execute(q, {"db": SCRATCH_DB})).scalar_one() >= how_many:
+                return
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"there were never {how_many} waiting for a lock")
+
+
+@pytest.mark.parametrize(
+    ("first_withdraws", "second_withdraws", "refusal"),
+    [
+        (False, False, svc.SiteLogChanged),
+        (False, True, svc.SiteLogChanged),
+        (True, False, svc.SiteLogWithdrawn),
+        (True, True, svc.SiteLogWithdrawn),
+    ],
+)
+async def test_two_changes_to_one_version_at_once_are_one(
+    engine, factory, actors, tmp_path, first_withdraws, second_withdraws, refusal
+):
+    """Both are held at the entry's lock, so neither can have seen the other.
+    The first in the queue is saved; the second is refused and writes
+    nothing."""
+    admin, contrib, _, _ = actors
+    eid, _, _, _ = await _inline_prepare(factory, LocalEvidenceStorage(tmp_path), contrib)
+    audits = await _audit_count(factory, eid)
+
+    async def change(user, withdraws):
+        async with factory() as s:
+            return await svc.add_revision(
+                s, user=user, event_id=eid, expected_revision_no=1, reason="race",
+                body_text=None if withdraws else f"by {user.full_name}",
+                withdrawn=withdraws, max_bytes=MAX_BYTES,
+            )
+
+    tasks = []
+    async with factory() as holder:
+        await holder.execute(
+            select(SiteLogEvent).where(SiteLogEvent.site_log_event_id == eid).with_for_update()
+        )
+        try:
+            for user, withdraws in ((contrib, first_withdraws), (admin, second_withdraws)):
+                tasks.append(asyncio.create_task(change(user, withdraws)))
+                await _until_waiting_for_a_lock(engine, len(tasks))
+        finally:
+            await holder.rollback()
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+    saved, refused = results
+    assert isinstance(saved, svc.EventView), saved
+    assert isinstance(refused, refusal), refused
+
+    async with factory() as s:
+        versions = (
+            await s.execute(
+                select(SiteLogEventRevision)
+                .where(SiteLogEventRevision.site_log_event_id == eid)
+                .order_by(SiteLogEventRevision.revision_no)
+            )
+        ).scalars().all()
+    assert [v.revision_no for v in versions] == [1, 2]
+    assert (versions[1].actor_user_id, versions[1].withdrawn) == (contrib.user_id, first_withdraws)
+    assert await _audit_count(factory, eid) == audits + 1
