@@ -86,6 +86,14 @@ async def _declare(db, storage, factory, user, **kw):
     return await svc.declare_capture(db, storage, factory, user=user, **params)
 
 
+async def _correct(db, user, event_id, expected_no, text, *, withdrawn=False):
+    return await svc.add_revision(
+        db, user=user, event_id=event_id, expected_revision_no=expected_no,
+        reason="synthetic reason", body_text=None if withdrawn else text,
+        withdrawn=withdrawn, max_bytes=MAX_BYTES,
+    )
+
+
 async def _count(db, model, **where):
     q = select(func.count()).select_from(model)
     for k, v in where.items():
@@ -950,6 +958,10 @@ async def test_cross_tenant_event_is_404_with_no_audit(
             db_session, user=seeded_admin, event_id=eid,
             attachment_client_id=uuid.uuid4(), mime_type="text/plain",
         )
+    with pytest.raises(svc.SiteLogNotFound):
+        await svc.list_revisions(db_session, seeded_admin, eid)
+    with pytest.raises(svc.SiteLogNotFound):
+        await _correct(db_session, seeded_admin, eid, 1, "y")
     assert await _count(db_session, SiteLogEventAuditLog) == before
 
 
@@ -1019,6 +1031,31 @@ def test_thinness_pins_write_sites():
     # Status writes to stored: one per module.
     assert _count_across_service("status = EvidenceStatus.stored") == 1
     assert ev_src.count("status = EvidenceStatus.stored") == 1
+
+
+def test_versions_of_an_entry_are_only_ever_added():
+    """One place writes the captured version, one every later one, and nothing
+    in the app changes or deletes a version."""
+    app_dir = SERVICES_DIR.parent
+    sources = {
+        p.relative_to(app_dir).as_posix(): p.read_text(encoding="utf-8")
+        for p in app_dir.rglob("*.py")
+        if p.parent.name != "models"
+    }
+    writers = {
+        name: text.count("SiteLogEventRevision(")
+        for name, text in sources.items()
+        if "SiteLogEventRevision(" in text
+    }
+    assert writers == {
+        "services/site_log/capture.py": 1, "services/site_log/revisions.py": 1,
+    }
+    changing = re.compile(
+        r"(update|delete|insert)\(\s*SiteLogEventRevision"
+        r"|(?i:update|from|into)\s+site_log_event_revisions"
+        r"|(revision|current)\.\w+ = "
+    )
+    assert [name for name, text in sources.items() if changing.search(text)] == []
 
 
 LOCK_LATER = frozenset({"_lock_attachments", "_lock_attachment", "_lock_evidence_rows"})
@@ -1217,6 +1254,10 @@ async def test_negative_paths_never_commit_or_rollback_caller_session(
     other = await _declare(db_session, storage, site_log_session_factory,
                            seeded_contributor, body_text="unassigned")
     other_eid = other.view.event.site_log_event_id
+    gone = await _declare(db_session, storage, site_log_session_factory,
+                          seeded_contributor, body_text="withdrawn")
+    gone_eid = gone.view.event.site_log_event_id
+    await _correct(db_session, seeded_contributor, gone_eid, 1, None, withdrawn=True)
 
     sentinel_job = await _sentinel(db_session, seeded_admin)
     spy = _SpySession(db_session)
@@ -1292,6 +1333,14 @@ async def test_negative_paths_never_commit_or_rollback_caller_session(
         "relink same job": lambda: expect(
             svc.SiteLogSameJob,
             svc.relink_job(spy, user=ad, event_id=eid, job_id=job.job_id, reason="r")),
+        "correct unknown": lambda: expect(
+            svc.SiteLogNotFound, _correct(spy, ad, missing, 1, "x")),
+        "correct withdrawn": lambda: expect(
+            svc.SiteLogWithdrawn, _correct(spy, sc, gone_eid, 2, "x")),
+        "correct changed": lambda: expect(
+            svc.SiteLogChanged, _correct(spy, sc, other_eid, 2, "x")),
+        "correct same text": lambda: expect(
+            svc.SiteLogValidationError, _correct(spy, sc, other_eid, 1, "unassigned")),
         # idempotent no-write replay
         "upload replay": upload_replay,
         "finalize replay": lambda: svc.finalize_capture(spy, user=sc, event_id=other_eid),
@@ -1335,6 +1384,10 @@ async def test_positive_write_paths_commit_explicitly(
     assert spy.commits == 2  # Txn A on the caller's session; Txn B on its own
     await svc.finalize_capture(spy, user=seeded_admin, event_id=eid)
     assert spy.commits == 3
+    await _correct(spy, seeded_admin, eid, 1, "given a text")
+    assert spy.commits == 4
+    await _correct(spy, seeded_admin, eid, 2, None, withdrawn=True)
+    assert spy.commits == 5
     assert spy.rollbacks == 0
 
 
@@ -1632,6 +1685,27 @@ async def test_inline_recovery_stores_revision_1_text(
     assert not replay.created and not replay.inline_failed
     att = await _att_row(db_session, eid, inline_id)
     assert att.state is AttachmentState.stored
+    assert await _stored_bytes(storage, db_session, att.evidence_id) == body.encode()
+
+
+async def test_inline_recovery_after_a_correction_stores_what_was_captured(
+    db_session, seeded_admin, site_log_session_factory, tmp_path
+):
+    """The entry was corrected before the file of its first words could be
+    stored. The file still gets the first words, not the corrected ones."""
+    storage = _FailingStorage(tmp_path, fail_times=1)
+    res, eid, inline_id, body = await _inline_declare(
+        db_session, storage, site_log_session_factory, seeded_admin
+    )
+    await _correct(db_session, seeded_admin, eid, 1, "Poured 12m3 bay 4")
+
+    replay = await _declare(
+        db_session, storage, site_log_session_factory, seeded_admin,
+        capture_client_id=res.view.event.capture_client_id, body_text=body,
+    )
+    assert not replay.created and not replay.inline_failed
+    assert replay.view.revision.body_text == "Poured 12m3 bay 4"
+    att = await _att_row(db_session, eid, inline_id)
     assert await _stored_bytes(storage, db_session, att.evidence_id) == body.encode()
 
 

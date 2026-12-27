@@ -704,7 +704,11 @@
       "count_audio_other": "{{count}} 条语音",
       "count_text_one": "{{count}} 个文本文件",
       "count_text_other": "{{count}} 个文本文件",
-      "no_job": "未关联项目"
+      "no_job": "未关联项目",
+      "show_withdrawn": "显示已撤回的",
+      "hide_withdrawn": "不显示已撤回的",
+      "corrected": "已修改",
+      "withdrawn": "已撤回"
     },
     "job": {
       "title": "现场记录",
@@ -743,7 +747,7 @@
       "play": "播放",
       "open": "打开",
       "partial_note": "记录已创建，但部分附件未保存成功。",
-      "read_only": "已保存的文字和附件不能修改。",
+      "read_only": "已保存的附件不能修改。",
       "not_found": "无法打开该记录。",
       "open_mobile_only": "附件需在手机 App 中打开。",
       "share": "分享",
@@ -756,6 +760,56 @@
       "no_viewer": "此类文件无法在此显示。可用“分享”在其他 App 中打开。",
       "share_unavailable": "此设备不支持分享。",
       "share_failed": "该文件无法分享。"
+    },
+    "versions": {
+      "corrected": "已修改 · 第 {{n}} 版",
+      "show": "看以前的版本",
+      "hide": "收起以前的版本",
+      "load_failed": "无法加载以前的版本。",
+      "number": "第 {{n}} 版",
+      "original": "第 {{n}} 版（原文）",
+      "withdrawal": "撤回"
+    },
+    "reason": {
+      "other": "其他",
+      "placeholder": "写明原因"
+    },
+    "correct": {
+      "start": "修改",
+      "why": "为什么改？",
+      "typo": "打错字",
+      "wrong": "写错了",
+      "hint": "新发生的事，请另写一条记录。",
+      "changed": "{{name}}刚改过这条记录，上面是对方的文字。你的还没有保存；再点一次保存，就以你的为准。",
+      "earlier_saved": "你之前的修改已经保存，见上面。框里现在的文字还没有保存，请再点一次保存。",
+      "withdrawn": "这条记录已被撤回，你的修改没有保存。",
+      "not_allowed": "没有保存。你已不能更改这条记录。",
+      "refused": "没有保存。{{detail}}",
+      "unavailable": "没有保存。现在暂时不能修改记录，请以后再试。",
+      "unconfirmed": "没能确认是否已保存，请再试一次。",
+      "leave_title": "丢弃这次修改？",
+      "leave_body": "尚未保存，改的文字将会丢失。",
+      "leave_confirm": "丢弃",
+      "leave_cancel": "继续编辑",
+      "saving_leave_title": "修改仍在保存",
+      "saving_leave_body": "现在离开，修改仍可能被保存；如果保存失败，改的文字将会丢失。",
+      "saving_leave_confirm": "仍然离开",
+      "saving_leave_cancel": "留下"
+    },
+    "withdraw": {
+      "start": "撤回这条记录",
+      "what": "列表和项目页里将不再显示这条记录。文字和附件会保留，由它创建的待办和潜在变更不变。撤回后不能恢复。",
+      "why": "为什么撤回？",
+      "mistake": "记错了",
+      "duplicate": "重复了",
+      "confirm": "撤回",
+      "changed": "这条记录刚被改过，上面已是新的文字。还要撤回的话，请再点一次。",
+      "not_allowed": "没有撤回。你已不能更改这条记录。",
+      "refused": "没有撤回。{{detail}}",
+      "unavailable": "没有撤回。现在暂时不能撤回记录，请以后再试。",
+      "unconfirmed": "没能确认是否已撤回，请再试一次。",
+      "done": "已撤回",
+      "done_note": "列表和项目页里不再显示。文字和附件都还在。"
     },
     "draft": {
       "title": "未发送的现场记录",
@@ -924,6 +978,8 @@
       "source": "来源记录",
       "open_source": "打开来源记录",
       "source_hidden": "你无权查看来源记录",
+      "source_corrected": "来源记录之后改过（第 {{n}} 版）。",
+      "source_withdrawn": "来源记录之后已被撤回。",
       "not_found": "找不到这条待办。",
       "save_failed": "无法保存修改。",
       "created_by": "{{name}} 创建 · {{date}}",

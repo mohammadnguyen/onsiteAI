@@ -24,9 +24,11 @@ import { BackLink } from '../../src/siteLog/BackLink';
 import { getEvent, type AttachmentOut } from '../../src/api/siteLog';
 import { EntryPvSection } from '../../src/potentialVariations/EntryPvSection';
 import { EntryJobSection } from '../../src/siteLog/EntryJobSection';
+import { EntryTextSection } from '../../src/siteLog/EntryTextSection';
 import { isSameLocalFile } from '../../src/siteLog/localDocument';
 import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useScreenActive } from '../../src/siteLog/useScreenActive';
+import { WithdrawnBanner, WithdrawSection } from '../../src/siteLog/WithdrawSection';
 import { useAuthStore } from '../../src/store/auth';
 import { EntrySuggestionsSection } from '../../src/suggestions/EntrySuggestionsSection';
 import { EntryTasksSection } from '../../src/tasks/EntryTasksSection';
@@ -163,10 +165,11 @@ async function refreshSession(): Promise<boolean> {
 }
 
 /**
- * What was recorded is read-only. Opening a saved record grants no right to
- * change its text or its files: this screen has no edit affordance for them,
- * and the backend has no revision writer either. Only which job it is on can
- * be set or corrected (EntryJobSection), and the server decides by whom.
+ * What was recorded is never overwritten. Its text can be corrected and the
+ * whole entry withdrawn (EntryTextSection, WithdrawSection): each adds a
+ * version, with a reason, and keeps the ones before it. Its files stay as they
+ * were captured. Which job it is on can be set or corrected as well
+ * (EntryJobSection). By whom, the server decides every time.
  *
  * WHAT THIS SCREEN NOW DOES WITH EACH KIND OF EVIDENCE, and why:
  *  - text is the body, shown once. The server keeps a copy of it as an
@@ -196,6 +199,10 @@ export default function SiteLogRecordDetail() {
     });
   }, []);
   const [error, setError] = useState<string | null>(null);
+  // While the text is being corrected the page offers no withdrawal: what is
+  // typed must not go with it, and one "why" at a time is enough.
+  const [correcting, setCorrecting] = useState(false);
+  const scroll = useRef<ScrollView>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [viewerFailed, setViewerFailed] = useState(false);
   const [viewerLoading, setViewerLoading] = useState(false);
@@ -649,10 +656,11 @@ export default function SiteLogRecordDetail() {
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
-      {/* A suggestion is edited in place, anywhere on this long page: iOS
-          scrolls to the field, which only making room for the keyboard
-          would not do. */}
+      {/* The text and a suggestion are edited in place, anywhere on this long
+          page: iOS scrolls to the field, which only making room for the
+          keyboard would not do. */}
       <ScrollView
+        ref={scroll}
         contentContainerStyle={s.body}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -665,16 +673,10 @@ export default function SiteLogRecordDetail() {
             label={t(`siteLog.status.${e.capture_status}`)}
           />
         </View>
+        <WithdrawnBanner event={e} />
         <Text style={s.meta}>{new Date(e.created_at).toLocaleString()}</Text>
         <EntryJobSection event={e} />
-
-        {e.revision.body_text ? (
-          <Text style={s.text} testID="detail-body">
-            {e.revision.body_text}
-          </Text>
-        ) : (
-          <Text style={s.empty}>{t('siteLog.list.no_text')}</Text>
-        )}
+        <EntryTextSection event={e} correcting={correcting} onCorrecting={setCorrecting} />
 
         {files.map((a) => {
           const stored = a.state === 'stored' && Boolean(a.evidence_id) && canOpenAttachments;
@@ -753,7 +755,9 @@ export default function SiteLogRecordDetail() {
         {e.capture_status === 'partial_failed' ? (
           <Text style={s.warnNote}>{t('siteLog.detail.partial_note')}</Text>
         ) : null}
-        <Text style={s.readOnly}>{t('siteLog.detail.read_only')}</Text>
+        {files.length > 0 ? (
+          <Text style={s.readOnly}>{t('siteLog.detail.read_only')}</Text>
+        ) : null}
         {/* What AI suggests from the text above, in Forey Test only
             (DEC-AI-SUGGEST-001). Nothing of it is a task or a flag before
             it is added; then it appears in the lists below. */}
@@ -764,6 +768,9 @@ export default function SiteLogRecordDetail() {
         {/* Potential variations flagged from this entry (DEC-PV-001). A flag
             is independent of the tasks above and changes nothing here. */}
         <EntryPvSection eventId={e.site_log_event_id} withdrawn={e.revision.withdrawn} />
+        {correcting ? null : (
+          <WithdrawSection event={e} onGrow={() => scroll.current?.scrollToEnd()} />
+        )}
       </ScrollView>
 
       {/* Full-screen viewer for a photo or a PDF. One modal, two bodies:
@@ -898,7 +905,6 @@ const s = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   h1: { fontSize: 22, fontWeight: '700', color: tokens.ink },
   meta: { color: tokens.ink3, fontSize: 12 },
-  text: { color: tokens.ink, fontSize: 16, marginTop: 8 },
   att: {
     backgroundColor: tokens.surface,
     borderWidth: 1,

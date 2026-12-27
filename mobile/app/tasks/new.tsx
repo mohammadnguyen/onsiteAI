@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -77,7 +77,9 @@ export default function NewTaskScreen() {
     return jobs.data?.find((j) => j.job_id === id)?.job_name ?? t('siteLog.detail.assigned');
   }, [entry.data?.job_id, jobs.data, t]);
 
-  const [title, setTitle] = useState<string | null>(null);
+  // Null until the user types one: until then it is the entry's first line,
+  // also when the entry is corrected while this screen is open.
+  const [typedTitle, setTitle] = useState<string | null>(null);
   const [assignee, setAssignee] = useState<{ id: string | null; name: string | null }>({
     id: null,
     name: null,
@@ -97,15 +99,12 @@ export default function NewTaskScreen() {
   // Save was tapped; until its record is on the phone, its values are only here.
   const [attempted, setAttempted] = useState(false);
 
-  // The title starts as the entry's first line, once, when the entry loads.
   const proposed = entry.data ? proposedTitleFrom(entry.data.revision.body_text) : null;
-  useEffect(() => {
-    if (title === null && proposed !== null) setTitle(proposed);
-  }, [proposed, title]);
+  const title = typedTitle ?? proposed ?? '';
 
   useTaskLeaveGuard({
     edited:
-      (title !== null && proposed !== null && title.trim() !== proposed) ||
+      (proposed !== null && title.trim() !== proposed) ||
       assignee.id !== null ||
       due !== null ||
       !dueValid,
@@ -137,9 +136,7 @@ export default function NewTaskScreen() {
   };
 
   const onSave = async () => {
-    if (sending || !dueValid || !userId || !eventId || title === null || !isUsableTitle(title)) {
-      return;
-    }
+    if (sending || !dueValid || !userId || !eventId || !isUsableTitle(title)) return;
     // Read before any await: this is the session the user tapped Save in.
     const startedUnder = useAuthStore.getState().sessionNonce;
     setSending(true);
@@ -235,13 +232,12 @@ export default function NewTaskScreen() {
   } else if (entry.data.revision.withdrawn) {
     body = <Text style={s.note}>{t('tasks.new.entry_withdrawn')}</Text>;
   } else {
-    const current = title ?? '';
-    const tooLong = titleLength(current) > TITLE_MAX_CHARS;
+    const tooLong = titleLength(title) > TITLE_MAX_CHARS;
     body = (
       <View style={s.form}>
         <Text style={s.label}>{t('tasks.new.title_label')}</Text>
         <TextInput
-          value={current}
+          value={title}
           onChangeText={setTitle}
           editable={!sending}
           placeholder={t('tasks.new.title_placeholder')}
@@ -281,7 +277,7 @@ export default function NewTaskScreen() {
         <PrimaryButton
           label={sending ? t('tasks.new.saving') : t('tasks.new.save')}
           onPress={() => void onSave()}
-          disabled={sending || !dueValid || !isUsableTitle(current)}
+          disabled={sending || !dueValid || !isUsableTitle(title)}
           testID="task-save"
         />
       </View>

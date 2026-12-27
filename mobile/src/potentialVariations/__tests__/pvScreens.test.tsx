@@ -357,6 +357,22 @@ describe('flagging an entry', () => {
     expect(usePvPendingCreates.getState().forEvent('me-1', 'event-1')).toBeUndefined();
   });
 
+  it('the title follows the entry when that is corrected, until the user types one', async () => {
+    const tree = await render(<NewPotentialVariationScreen />);
+    const correctTo = (version: number, text: string) => {
+      mockResults['site-log:event'] = { data: entry(version, text) };
+      act(() => tree.update(<NewPotentialVariationScreen />));
+    };
+    correctTo(4, 'Owner asked for three extra power points');
+    expect(byTestId(tree, 'pv-title')[0].props.value).toBe('Owner asked for three extra power points');
+    expect(allText(tree)).toContain('potentialVariations.new.version|n=4');
+    expect(mockLeave?.prevent).toBe(false); // nothing of the user's to lose
+
+    type(tree, 'pv-title', 'Extra power points, kitchen');
+    correctTo(5, 'Owner asked for nothing');
+    expect(byTestId(tree, 'pv-title')[0].props.value).toBe('Extra power points, kitchen');
+  });
+
   it('a voice-only entry starts with an empty title the user types', async () => {
     mockResults['site-log:event'] = { data: entry(1, null) };
     mockCreate.mockResolvedValue(pv());

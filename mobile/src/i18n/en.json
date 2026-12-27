@@ -704,7 +704,11 @@
       "count_audio_other": "{{count}} voice notes",
       "count_text_one": "{{count}} text file",
       "count_text_other": "{{count}} text files",
-      "no_job": "No job"
+      "no_job": "No job",
+      "show_withdrawn": "Show withdrawn",
+      "hide_withdrawn": "Hide withdrawn",
+      "corrected": "Corrected",
+      "withdrawn": "Withdrawn"
     },
     "job": {
       "title": "Site log",
@@ -743,7 +747,7 @@
       "play": "Play",
       "open": "Open",
       "partial_note": "The record was created, but some attachments did not save.",
-      "read_only": "The text and files of a saved record cannot be changed.",
+      "read_only": "The files of a saved record cannot be changed.",
       "not_found": "That record could not be opened.",
       "open_mobile_only": "Attachments can be opened in the mobile app.",
       "share": "Share",
@@ -756,6 +760,56 @@
       "no_viewer": "This kind of file cannot be shown here. Use Share to open it in another app.",
       "share_unavailable": "Sharing is not available on this device.",
       "share_failed": "That file could not be shared."
+    },
+    "versions": {
+      "corrected": "Corrected · version {{n}}",
+      "show": "See earlier versions",
+      "hide": "Hide earlier versions",
+      "load_failed": "Could not load the earlier versions.",
+      "number": "Version {{n}}",
+      "original": "Version {{n}} (original)",
+      "withdrawal": "Withdrawn"
+    },
+    "reason": {
+      "other": "Other",
+      "placeholder": "Say why"
+    },
+    "correct": {
+      "start": "Edit",
+      "why": "Why the change?",
+      "typo": "Typo",
+      "wrong": "Got it wrong",
+      "hint": "Something new happened? Write a new entry.",
+      "changed": "{{name}} has just changed this entry; their text is shown above. Yours is not saved. Tap Save again and yours becomes the newest version.",
+      "earlier_saved": "Your earlier change is saved, see above. What is in the field now is not: tap Save again.",
+      "withdrawn": "This entry has been withdrawn, so your change was not saved.",
+      "not_allowed": "Not saved. You can no longer change this entry.",
+      "refused": "Not saved. {{detail}}",
+      "unavailable": "Not saved. Entries can't be corrected at the moment. Try again later.",
+      "unconfirmed": "We could not confirm that this was saved. Try again.",
+      "leave_title": "Discard this change?",
+      "leave_body": "It has not been saved. What you typed will be lost.",
+      "leave_confirm": "Discard",
+      "leave_cancel": "Keep editing",
+      "saving_leave_title": "Still saving this change",
+      "saving_leave_body": "If you leave now it may still be saved; if saving fails, what you typed is lost.",
+      "saving_leave_confirm": "Leave anyway",
+      "saving_leave_cancel": "Stay"
+    },
+    "withdraw": {
+      "start": "Withdraw this entry",
+      "what": "It will no longer be shown in the lists or on the job. Its text and files are kept, and tasks and potential variations made from it stay as they are. This cannot be undone.",
+      "why": "Why withdraw it?",
+      "mistake": "Recorded by mistake",
+      "duplicate": "Duplicate",
+      "confirm": "Withdraw",
+      "changed": "This entry has just been changed; the new text is shown above. Tap again if it should still be withdrawn.",
+      "not_allowed": "Not withdrawn. You can no longer change this entry.",
+      "refused": "Not withdrawn. {{detail}}",
+      "unavailable": "Not withdrawn. Entries can't be withdrawn at the moment. Try again later.",
+      "unconfirmed": "We could not confirm that this was withdrawn. Try again.",
+      "done": "Withdrawn",
+      "done_note": "No longer shown in the lists or on the job. The text and files are kept."
     },
     "draft": {
       "title": "Unsent site log entry",
@@ -924,6 +978,8 @@
       "source": "Source entry",
       "open_source": "Open source entry",
       "source_hidden": "Source entry not visible to you",
+      "source_corrected": "The source entry has since been corrected (version {{n}}).",
+      "source_withdrawn": "The source entry has since been withdrawn.",
       "not_found": "Task not found.",
       "save_failed": "Could not save the change.",
       "created_by": "Created by {{name}} · {{date}}",

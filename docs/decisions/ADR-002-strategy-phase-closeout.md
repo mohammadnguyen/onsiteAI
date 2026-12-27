@@ -36,6 +36,7 @@ Each exception to the sequence above is a separate founder decision with its own
 - [Exception 003](ADR-002-exception-003-job-site-log.md) — a Job shows its Site Log entries (DEC-SITELOG-JOB-001), built ahead of Baseline v0.1; that package only (founder, 2026-12-22).
 - [Exception 004](ADR-002-exception-004-ai-suggestions-test-app.md) — AI suggestions from an entry's text (DEC-AI-SUGGEST-001), built and tried in the Forey Test app ahead of Baseline v0.1; the real app keeps the order (founder, 2026-12-24).
 - [Exception 005](ADR-002-exception-005-two-question-labels.md) — the notes for Baseline v0.1 are labelled for Tasks and Potential Variations only; plain facts and details are not measured, and H2 stays open on them (founder, 2026-12-25).
+- [Exception 006](ADR-002-exception-006-correct-entries.md) — correcting and withdrawing a saved Site Log entry (DEC-SITELOG-META-001), built ahead of Baseline v0.1; that package only (founder, 2026-12-27).
 
 ## Re-entry bar for strategy discussion
 

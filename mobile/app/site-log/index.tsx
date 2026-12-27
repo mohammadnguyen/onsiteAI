@@ -179,10 +179,14 @@ export default function MySiteLogRecords() {
     [kept, t],
   );
 
+  // Withdrawn entries are left out until they are asked for. That is a list
+  // of its own; whatever has the lists read again (entryLists.ts) goes by the
+  // beginning of the key and reaches both.
+  const [withWithdrawn, setWithWithdrawn] = useState(false);
   const q = useInfiniteQuery({
-    queryKey: ['site-log', 'mine'],
+    queryKey: ['site-log', 'mine', ...(withWithdrawn ? ['with-withdrawn'] : [])],
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => listMine(pageParam as number),
+    queryFn: ({ pageParam }) => listMine(pageParam as number, MINE_PAGE_SIZE, withWithdrawn),
     getNextPageParam: (last, pages) =>
       last.length < MINE_PAGE_SIZE ? undefined : pages.length * MINE_PAGE_SIZE,
   });
@@ -209,6 +213,17 @@ export default function MySiteLogRecords() {
           <Text style={s.newButtonText}>{t('siteLog.list.new')}</Text>
         </Pressable>
       </View>
+      <Pressable
+        style={s.withdrawnToggle}
+        onPress={() => setWithWithdrawn(!withWithdrawn)}
+        accessibilityRole="button"
+        hitSlop={8}
+        testID="mine-withdrawn-toggle"
+      >
+        <Text style={s.withdrawnToggleText}>
+          {t(withWithdrawn ? 'siteLog.list.hide_withdrawn' : 'siteLog.list.show_withdrawn')}
+        </Text>
+      </Pressable>
 
       <FlatList
         data={events}
@@ -315,7 +330,7 @@ export default function MySiteLogRecords() {
           // same "(no text)": the text if there is any, otherwise what was
           // attached ("1 photo · 1 document"); then when, which job, where.
           const media = describeMedia(item.attachments, t);
-          const body = item.revision.body_text;
+          const { body_text: body, revision_no: version, withdrawn } = item.revision;
           const job =
             (item.job_id ? jobName.get(item.job_id) : undefined) ??
             (item.job_id ? t('siteLog.detail.assigned') : t('siteLog.list.no_job'));
@@ -326,6 +341,7 @@ export default function MySiteLogRecords() {
             // The media line is the title when there is no text; with text
             // it still belongs on the row, as part of the meta.
             body && media ? media : null,
+            version > 1 && !withdrawn ? t('siteLog.list.corrected') : null,
           ]
             .filter((part): part is string => Boolean(part))
             .join(' · ');
@@ -336,16 +352,24 @@ export default function MySiteLogRecords() {
               testID={`record:${item.site_log_event_id}`}
             >
               <View style={s.rowMain}>
-                <Text style={s.rowText} numberOfLines={2} testID="record-title">
+                <Text
+                  style={[s.rowText, withdrawn ? s.rowTextWithdrawn : null]}
+                  numberOfLines={2}
+                  testID="record-title"
+                >
                   {body || media || t('siteLog.list.no_text')}
                 </Text>
                 <Text style={s.rowMeta} testID="record-meta">
                   {meta}
                 </Text>
               </View>
+              {/* That it was withdrawn matters more than how it was saved. */}
               <StatusBadge
-                status={captureStatusBadgeKey(item.capture_status)}
-                label={t(`siteLog.status.${item.capture_status}`)}
+                status={withdrawn ? 'withdrawn' : captureStatusBadgeKey(item.capture_status)}
+                label={t(
+                  withdrawn ? 'siteLog.list.withdrawn' : `siteLog.status.${item.capture_status}`,
+                )}
+                testID="record-status"
               />
             </Pressable>
           );
@@ -374,6 +398,8 @@ const s = StyleSheet.create({
   newButtonText: { color: '#ffffff', fontWeight: '600' },
   sectionLabel: { color: tokens.ink3, fontSize: 12, marginBottom: 6 },
   draftBlock: { paddingHorizontal: 16, paddingBottom: 12 },
+  withdrawnToggle: { alignSelf: 'flex-end', paddingHorizontal: 16, paddingBottom: 10 },
+  withdrawnToggleText: { color: tokens.primary, fontSize: 13 },
   keptBlock: { paddingBottom: 12 },
   kept: {
     backgroundColor: tokens.surface,
@@ -410,6 +436,7 @@ const s = StyleSheet.create({
   },
   rowMain: { flex: 1 },
   rowText: { color: tokens.ink },
+  rowTextWithdrawn: { color: tokens.ink3 },
   rowMeta: { color: tokens.ink3, fontSize: 12, marginTop: 4 },
   empty: { color: tokens.muted, textAlign: 'center', marginTop: 32 },
   error: {

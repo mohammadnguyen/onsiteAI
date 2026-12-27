@@ -9,6 +9,7 @@ Task and flag concurrency tests) and run real sessions side by side:
 * no database connection held while the model answers, and the server goes on
   answering others meanwhile;
 * an answer that comes after its reading was given up;
+* an entry corrected or withdrawn at the moment it is read;
 * two "Add" for one suggestion, and "Add" together with "No".
 
 Synthetic rows only; the database is dropped afterwards.
@@ -41,6 +42,7 @@ from app.models import (
     Task,
     TaskAuditLog,
 )
+from app.services import site_log as site_log_svc
 from app.services import suggestions as suggestion_svc
 from app.services import tasks as task_svc
 from tests.support.suggestions import TASK, StandIn, auth, mk_entry, mk_user, reply, switch
@@ -330,6 +332,73 @@ async def test_an_answer_just_being_stored_is_waited_for(engine, factory, scene)
         await asyncio.wait_for(first, timeout=10)
     assert view.state is suggestion_svc.ReadingState.read and len(view.suggestions) == 3
     assert second_model.sent == []
+
+
+# ------------------------------------------- read and changed at once
+
+
+async def _change(session: AsyncSession, user, event_id, text: str | None):
+    """Correct the entry, or withdraw it (no text)."""
+    async with session as s:
+        return await site_log_svc.add_revision(
+            s, user=user, event_id=event_id, expected_revision_no=1, reason="race",
+            body_text=text, withdrawn=text is None, max_bytes=10_000,
+        )
+
+
+@pytest.mark.parametrize("corrected", ["Slab not poured after all", None])
+async def test_a_change_just_being_saved_is_waited_for(engine, factory, scene, corrected):
+    """The old text never leaves once a newer version is on its way."""
+    author, event_id = scene
+    model, saving = StandIn(), Gate()
+    held = HeldSession(bind=engine, expire_on_commit=False, gate=saving)
+    async with _running(_change(held, author, event_id, corrected), saving):
+        await saving.is_reached()
+        async with _running(_ask(factory, author, event_id, model), saving) as asking:
+            await _until_one_waits_for_a_lock(engine)
+            saving.open.set()
+            if corrected is None:
+                with pytest.raises(site_log_svc.SiteLogWithdrawn):
+                    await asyncio.wait_for(asking, timeout=10)
+            else:
+                await asyncio.wait_for(asking, timeout=10)
+    readings = await _all(factory, AiReading, AiReading.site_log_event_id == event_id)
+    if corrected is None:
+        assert model.sent == [] and readings == []
+    else:
+        assert [r.revision_no for r in readings] == [2]
+        [message] = model.sent
+        assert corrected in message and "power point" not in message
+
+
+@pytest.mark.parametrize("corrected", ["Slab not poured after all", None])
+async def test_a_change_while_the_model_answers(engine, factory, scene, corrected):
+    """It waits for the reading to be on record, not for the model. The
+    answer is kept with the version it was made from and shown no more."""
+    author, event_id = scene
+    model, claiming, calling = StandIn(), Gate(), Gate()
+    model.meanwhile = calling
+
+    async def asks():
+        async with HeldSession(bind=engine, expire_on_commit=False, gate=claiming) as s:
+            return await suggestion_svc.ask(s, user=author, event_id=event_id, read=model)
+
+    async with _running(asks(), claiming, calling) as asking:
+        await claiming.is_reached()
+        changing = _change(factory(), author, event_id, corrected)
+        async with _running(changing, claiming) as change:
+            await _until_one_waits_for_a_lock(engine)
+            claiming.open.set()
+            await asyncio.wait_for(change, timeout=10)
+        await calling.is_reached()
+        assert not asking.done()
+        calling.open.set()
+        view = await asyncio.wait_for(asking, timeout=10)
+    assert view.suggestions == []
+    assert view.state is (suggestion_svc.ReadingState.unread if corrected else None)
+    [reading] = await _all(factory, AiReading, AiReading.site_log_event_id == event_id)
+    assert (reading.revision_no, reading.status.value) == (1, "done")
+    assert await _count(factory, AiCandidate, AiCandidate.reading_id == reading.reading_id) == 3
 
 
 # ---------------------------------------------------------- "Add" and "No"

@@ -8,6 +8,8 @@ because the job-scoped listing lives under ``/jobs``):
 * ``POST /site-log-events/{id}/attachments/{client_id}/reset`` — admin.
 * ``POST /site-log-events/{id}/finalize``.
 * ``POST /site-log-events/{id}/assign-job`` / ``relink-job``.
+* ``POST /site-log-events/{id}/revisions`` — correct the text, or withdraw.
+* ``GET  /site-log-events/{id}/revisions`` — every version, oldest first.
 * ``GET  /site-log-events/unassigned`` (declared before ``/{id}``).
 * ``GET  /site-log-events/latest-per-job`` (declared before ``/{id}``).
 * ``GET  /site-log-events/{id}``.
@@ -16,7 +18,8 @@ because the job-scoped listing lives under ``/jobs``):
 Routes map domain exceptions to status codes and hold no business or
 transaction logic. Denials: existence-hiding → 404; admin-only role
 denial on a readable object → 403 "Admin only" (repo convention from
-``app.deps.require_admin`` and the evidence relink precedent).
+``app.deps.require_admin`` and the evidence relink precedent); a change
+to somebody else's readable entry → 403 as well.
 """
 
 from __future__ import annotations
@@ -47,7 +50,9 @@ from app.schemas.site_log import (
     CaptureDeclareIn,
     RelinkJobIn,
     ResetAttachmentIn,
+    RevisionIn,
     RevisionOut,
+    RevisionWithActorOut,
     SiteLogAuthorOut,
     SiteLogEventOut,
     SiteLogEventWithAuthorOut,
@@ -130,6 +135,9 @@ def _map(exc: svc.SiteLogError) -> HTTPException:
         svc.SiteLogResetNotEligible: (409, "Pending attempt is not yet eligible for reset"),
         svc.SiteLogNothingToReset: (409, "Attachment is not pending"),
         svc.SiteLogForbidden: (403, "Admin only"),
+        svc.SiteLogNotAuthor: (403, "Only its author or an admin can change an entry"),
+        svc.SiteLogWithdrawn: (409, "The entry is withdrawn"),
+        svc.SiteLogChanged: (409, "The entry has changed"),
         svc.SiteLogReasonRequired: (422, "A non-empty reason is required"),
         svc.SiteLogSameJob: (409, "Event is already linked to this job"),
         svc.SiteLogAlreadyAssigned: (409, "Job assignment state does not permit this action"),
@@ -285,11 +293,62 @@ async def relink_job(
         raise _map(exc) from exc
 
 
+@router.post(
+    "/site-log-events/{event_id}/revisions",
+    response_model=SiteLogEventOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_revision(
+    event_id: uuid.UUID,
+    payload: RevisionIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Correct the text of a saved entry, or withdraw the entry. Nothing is
+    overwritten: the change is a new version."""
+    try:
+        return _out(await svc.add_revision(
+            db, user=user, event_id=event_id,
+            expected_revision_no=payload.expected_revision_no,
+            reason=payload.reason,
+            body_text=payload.body_text,
+            withdrawn=payload.withdrawn,
+            max_bytes=get_settings().evidence_max_upload_bytes,
+        ))
+    except svc.SiteLogError as exc:
+        raise _map(exc) from exc
+
+
+@router.get(
+    "/site-log-events/{event_id}/revisions", response_model=list[RevisionWithActorOut]
+)
+async def list_revisions(
+    event_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Every version of an entry with who made it, when and why, for whoever
+    may read the entry."""
+    try:
+        views = await svc.list_revisions(db, user, event_id)
+    except svc.SiteLogError as exc:
+        raise _map(exc) from exc
+    return [
+        RevisionWithActorOut(
+            **RevisionOut.model_validate(v.revision).model_dump(),
+            reason=v.revision.reason,
+            actor=SiteLogAuthorOut(user_id=v.actor.user_id, full_name=v.actor.full_name),
+        )
+        for v in views
+    ]
+
+
 @router.get("/site-log-events/mine", response_model=list[SiteLogEventOut])
 async def list_mine(
     limit: int = Query(svc.MINE_PAGE_DEFAULT, ge=1, le=svc.MINE_PAGE_MAX),
     offset: int = Query(0, ge=0),
     capture_client_id: uuid.UUID | None = Query(None),
+    include_withdrawn: bool = Query(False),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -297,10 +356,13 @@ async def list_mine(
 
     Declared before ``/{event_id}`` so the literal path wins, like
     ``/unassigned``. ``capture_client_id`` narrows to the single record a
-    client already created, which is how it recovers from a lost response.
+    client already created, which is how it recovers from a lost response;
+    that record is found even when it was withdrawn. Otherwise withdrawn
+    entries are left out unless ``include_withdrawn`` asks for them.
     """
     views = await svc.list_mine(
-        db, user, limit=limit, offset=offset, capture_client_id=capture_client_id
+        db, user, limit=limit, offset=offset, capture_client_id=capture_client_id,
+        include_withdrawn=include_withdrawn,
     )
     return [_out(v) for v in views]
 

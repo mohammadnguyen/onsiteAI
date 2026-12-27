@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -85,7 +85,9 @@ export default function NewPotentialVariationScreen() {
     return jobs.data?.find((j) => j.job_id === id)?.job_name ?? t('siteLog.detail.assigned');
   }, [entry.data?.job_id, jobs.data, t]);
 
-  const [title, setTitle] = useState<string | null>(null);
+  // Null until the user types one: until then it is the entry's first line,
+  // also when the entry is corrected while this screen is open.
+  const [typedTitle, setTitle] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // The entry is being read again after the server said it had changed.
   const [reloading, setReloading] = useState(false);
@@ -98,14 +100,11 @@ export default function NewPotentialVariationScreen() {
   // Save was tapped; until its record is on the phone, its values are only here.
   const [attempted, setAttempted] = useState(false);
 
-  // The title starts as the entry's first line, once, when the entry loads.
   const proposed = entry.data ? proposedTitleFrom(entry.data.revision.body_text) : null;
-  useEffect(() => {
-    if (title === null && proposed !== null) setTitle(proposed);
-  }, [proposed, title]);
+  const title = typedTitle ?? proposed ?? '';
 
   usePvLeaveGuard({
-    edited: title !== null && proposed !== null && title.trim() !== proposed,
+    edited: proposed !== null && title.trim() !== proposed,
     saving: sending,
     recorded,
     attempted,
@@ -149,7 +148,7 @@ export default function NewPotentialVariationScreen() {
 
   const onSave = async () => {
     if (sending || reloading || !userId || !eventId || !entryReadable || !entry.data) return;
-    if (title === null || !isUsableTitle(title)) return;
+    if (!isUsableTitle(title)) return;
     // Read before any await: this is the session the user tapped Save in,
     // and the version and the job on screen are the ones the user saw.
     const startedUnder = useAuthStore.getState().sessionNonce;
@@ -271,7 +270,7 @@ export default function NewPotentialVariationScreen() {
       <FlagForm
         revision={entry.data.revision}
         jobName={jobName}
-        title={title ?? ''}
+        title={title}
         onTitleChange={setTitle}
         sending={sending}
         reloading={reloading}

@@ -10,7 +10,7 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import ColumnElement, Select, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -94,6 +94,14 @@ class AuthoredEventView(EventView):
     author: User
 
 
+@dataclass
+class RevisionView:
+    """One version of an entry and who made it."""
+
+    revision: SiteLogEventRevision
+    actor: User
+
+
 async def _view(db: AsyncSession, event: SiteLogEvent) -> EventView:
     return EventView(
         event=event,
@@ -143,6 +151,55 @@ async def get_event(
     )
 
 
+async def list_revisions(
+    db: AsyncSession, user: User, event_id: uuid.UUID
+) -> list[RevisionView]:
+    """Every version of one entry, the captured one first, for whoever may
+    read the entry - withdrawn or not."""
+    event, _ = await _readable_event(db, user, event_id)
+    q = (
+        select(SiteLogEventRevision, User)
+        .join(User, User.user_id == SiteLogEventRevision.actor_user_id)
+        .where(
+            SiteLogEventRevision.site_log_event_id == event.site_log_event_id,
+            SiteLogEventRevision.tenant_id == event.tenant_id,
+        )
+        .order_by(SiteLogEventRevision.revision_no)
+    )
+    return [
+        RevisionView(revision=revision, actor=actor)
+        for revision, actor in (await db.execute(q)).all()
+    ]
+
+
+def _is_current_revision() -> ColumnElement[bool]:
+    """Joins an entry to its current revision: the one with the highest
+    number."""
+    numbered = aliased(SiteLogEventRevision)
+    current_no = (
+        select(func.max(numbered.revision_no))
+        .where(
+            numbered.site_log_event_id == SiteLogEvent.site_log_event_id,
+            numbered.tenant_id == SiteLogEvent.tenant_id,
+        )
+        .correlate(SiteLogEvent)
+        .scalar_subquery()
+    )
+    return and_(
+        SiteLogEventRevision.site_log_event_id == SiteLogEvent.site_log_event_id,
+        SiteLogEventRevision.tenant_id == SiteLogEvent.tenant_id,
+        SiteLogEventRevision.revision_no == current_no,
+    )
+
+
+def _without_withdrawn(q: Select[tuple[SiteLogEvent]]) -> Select[tuple[SiteLogEvent]]:
+    """Leaves withdrawn entries out in the query, not after it, so a page is
+    never shorter than asked for because of them."""
+    return q.join(SiteLogEventRevision, _is_current_revision()).where(
+        SiteLogEventRevision.withdrawn.is_(False)
+    )
+
+
 JOB_PAGE_DEFAULT = 20
 JOB_PAGE_MAX = 50
 
@@ -158,30 +215,12 @@ def _entries_to_list(
     (:func:`can_read_event`); every entry listed here passes it.
 
     Withdrawn entries are left out in the query, not after it, so a page is
-    never shorter than asked for because of them. "Current" is the revision
-    with the highest number.
+    never shorter than asked for because of them.
     """
-    numbered = aliased(SiteLogEventRevision)
-    current_no = (
-        select(func.max(numbered.revision_no))
-        .where(
-            numbered.site_log_event_id == SiteLogEvent.site_log_event_id,
-            numbered.tenant_id == SiteLogEvent.tenant_id,
-        )
-        .correlate(SiteLogEvent)
-        .scalar_subquery()
-    )
     q = (
         select(SiteLogEvent, SiteLogEventRevision, User)
         .select_from(SiteLogEvent)
-        .join(
-            SiteLogEventRevision,
-            and_(
-                SiteLogEventRevision.site_log_event_id == SiteLogEvent.site_log_event_id,
-                SiteLogEventRevision.tenant_id == SiteLogEvent.tenant_id,
-                SiteLogEventRevision.revision_no == current_no,
-            ),
-        )
+        .join(SiteLogEventRevision, _is_current_revision())
         .join(User, User.user_id == SiteLogEvent.author_user_id)
         .where(
             SiteLogEvent.tenant_id == TENANT_ID,
@@ -288,8 +327,10 @@ async def list_mine(
     limit: int = MINE_PAGE_DEFAULT,
     offset: int = 0,
     capture_client_id: uuid.UUID | None = None,
+    include_withdrawn: bool = False,
 ) -> list[EventView]:
-    """The caller's own captures, assigned and unassigned alike.
+    """The caller's own captures, assigned and unassigned alike. Withdrawn
+    ones only when asked for.
 
     Scoped to ``author_user_id`` for everyone, admins included: this answers
     "what did I record", not "what exists". It widens nobody's visibility -
@@ -304,7 +345,8 @@ async def list_mine(
 
     ``capture_client_id`` narrows to one record. That is how a client whose
     declare response was lost finds the record it already created, rather
-    than declaring again and risking a second one.
+    than declaring again and risking a second one - so a withdrawn record is
+    never left out of that answer.
     """
     limit = max(1, min(limit, MINE_PAGE_MAX))
     q = (
@@ -321,12 +363,15 @@ async def list_mine(
     )
     if capture_client_id is not None:
         q = q.where(SiteLogEvent.capture_client_id == capture_client_id)
+    elif not include_withdrawn:
+        q = _without_withdrawn(q)
     events = list((await db.execute(q)).scalars().all())
     return [await _view(db, e) for e in events]
 
 
 async def list_unassigned(db: AsyncSession, user: User) -> list[EventView]:
-    q = (
+    """Entries that still need a Job. A withdrawn one does not."""
+    q = _without_withdrawn(
         select(SiteLogEvent)
         .where(SiteLogEvent.job_id.is_(None), SiteLogEvent.tenant_id == TENANT_ID)
         .order_by(SiteLogEvent.created_at.asc())
