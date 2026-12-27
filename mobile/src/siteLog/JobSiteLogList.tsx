@@ -6,6 +6,7 @@ import { JobEntriesUnsupported } from '../api/siteLog';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { entryDayTime, entryFiles, entryIncomplete, entryWriter } from './entryLine';
+import { loadNextPart } from './entryLists';
 import type { JobEntries } from './useJobEntries';
 
 /**
@@ -68,14 +69,6 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
   // own could not tell.
   const none = ownOnly === undefined ? 'empty_unknown' : ownOnly ? 'empty_own' : 'empty';
 
-  const loadMore = async () => {
-    // After a failed refresh the first part is read again before the next one
-    // is added. Otherwise a list that lacks the newest entries would grow at
-    // its other end and, with that read a success, count as up to date.
-    if (q.isRefetchError && (await q.refetch()).isError) return;
-    await q.fetchNextPage();
-  };
-
   return (
     <>
       {/* The last read failed: the newest may be missing, and what is shown
@@ -136,7 +129,7 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
             </Text>
           ) : null}
           <Pressable
-            onPress={() => void loadMore()}
+            onPress={() => void loadNextPart(q)}
             // Asking for more while the list is being read again would cancel
             // that read and keep the old first part.
             disabled={q.isFetching}

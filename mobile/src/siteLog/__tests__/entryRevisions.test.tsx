@@ -118,6 +118,9 @@ function take(who: Person, sent: Record<string, unknown>): unknown {
     throw httpError(409, 'The entry has changed');
   }
   const { expected_revision_no: _no, reason, ...what } = sent;
+  if (what.body_text === newest().body_text) {
+    throw httpError(422, 'The text is the same as before');
+  }
   change(who, what as EntryChange, reason as string);
   return unnamed(current());
 }
@@ -216,6 +219,12 @@ async function goThrough(): Promise<void> {
   const { onConfirm } = mockConfirm.mock.lastCall?.[0] as { onConfirm: () => void };
   await act(async () => onConfirm());
 }
+
+/** The page's own scrolling; nothing here has a size. */
+const scrolling = (tree: ReactTestRenderer) =>
+  (tree.root.findByType(ScrollView) as unknown as {
+    instance: { scrollTo: jest.Mock; scrollToEnd: jest.Mock };
+  }).instance;
 
 describe('who may change an entry', () => {
   it.each([
@@ -595,6 +604,27 @@ describe('correcting the text', () => {
       expect(newest().revision_no).toBe(3);
     });
 
+    it('it was not saved, and the old text is put back: nothing left to do, in no other words', async () => {
+      const tree = await open();
+      await correct(tree, 'Room 2 leaks');
+      server.on(REVISE, () => Promise.reject(noSignal()));
+      await press(tree, 'entry-correction-save');
+      await type(tree, 'entry-correction-text', 'Room 3 leaks');
+
+      // The server refuses the same text once more, and the page does not
+      // pass that on: it looks at the versions.
+      server.on(REVISE, (sent) => take(WORKER, sent));
+      server.on(VERSIONS, () => Promise.reject(noSignal()));
+      await press(tree, 'entry-correction-save');
+      expect(linesIn(tree, 'entry-correction-message')).toEqual([NOT_CONFIRMED]);
+
+      server.on(VERSIONS, () => [...versions]);
+      await press(tree, 'entry-correction-save');
+      expect(shown(tree, 'entry-correction')).toHaveLength(0);
+      expect(body(tree)).toEqual(['Room 3 leaks']);
+      expect(versions).toHaveLength(1);
+    });
+
     it('it was saved, and somebody has changed the entry since: shows theirs', async () => {
       const tree = await open();
       await correct(tree, 'Room 2 leaks');
@@ -692,8 +722,11 @@ describe('correcting the text', () => {
       expect(field(tree)).toMatchObject({ value: 'Room 2 leaks', editable: false });
       expect(linesIn(tree, 'entry-withdrawn')[1]).toBe('Alex Admin · 27/12 14:05 · Duplicate');
 
+      // There is no more editing to go on with.
       await press(tree, 'entry-correction-cancel');
-      expect(mockConfirm).toHaveBeenLastCalledWith(expect.objectContaining(NOT_SAVED));
+      expect(mockConfirm).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ...NOT_SAVED, cancelLabel: 'Cancel' }),
+      );
       await goThrough();
       expect(body(tree)).toEqual(['Room 3 leaks']);
       expect(shown(tree, 'entry-correct')).toHaveLength(0);
@@ -716,7 +749,7 @@ describe('correcting the text', () => {
       change(ADMIN, { withdrawn: true });
       await readAgain();
       expect(linesIn(tree, 'entry-correction-message')[0]).toMatch(/so your change was not saved/);
-      expect(askedOnLeaving()).toMatchObject(NOT_SAVED);
+      expect(askedOnLeaving()).toMatchObject({ ...NOT_SAVED, cancelLabel: 'Cancel' });
     });
 
     it('found out by the page itself: nothing that was typed goes away', async () => {
@@ -729,6 +762,13 @@ describe('correcting the text', () => {
       await readAgain();
       expect(field(tree)).toMatchObject({ value: 'Room 2 leaks', editable: false });
       expect(linesIn(tree, 'entry-correction')).toContain('Close');
+
+      // The page does not move under it either, until it is closed.
+      const { scrollTo } = scrolling(tree);
+      expect(scrollTo).not.toHaveBeenCalled();
+      await press(tree, 'entry-correction-cancel');
+      await goThrough();
+      expect(scrollTo.mock.calls).toEqual([[{ y: 0 }]]);
     });
   });
 
@@ -800,11 +840,18 @@ describe('correcting the text', () => {
 describe('withdrawing the entry', () => {
   beforeEach(() => given(WORKER, WORKER));
 
-  /** The page's own scrolling; nothing here has a size. */
-  const scrolling = (tree: ReactTestRenderer) =>
-    (tree.root.findByType(ScrollView) as unknown as {
-      instance: { scrollTo: jest.Mock; scrollToEnd: jest.Mock };
-    }).instance;
+  /** The box as the phone lays it out, after which the page is another length. */
+  const laidOut = (tree: ReactTestRenderer, y: number, height: number) =>
+    act(() =>
+      shown(tree, 'entry-withdraw-box')[0].props.onLayout({
+        nativeEvent: { layout: { x: 16, y, width: 358, height } },
+      }),
+    );
+  const resized = (tree: ReactTestRenderer) =>
+    act(() => tree.root.findByType(ScrollView).props.onContentSizeChange(390, 1400));
+  /** A finger on the page, to scroll it or on something in it. */
+  const touch = (tree: ReactTestRenderer) =>
+    act(() => tree.root.findByType(ScrollView).props.onTouchStart());
 
   it('says what happens, asks why, and only then does it', async () => {
     for (const key of LISTS) client.setQueryData(key, []);
@@ -841,33 +888,79 @@ describe('withdrawing the entry', () => {
     }
     expect(shown(tree, 'entry-versions-toggle')).toHaveLength(1);
     for (const key of LISTS) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
-    // That it is withdrawn is said at the top, and the button was at the end.
-    expect(scrolling(tree).scrollTo).toHaveBeenCalledWith({ y: 0 });
+  });
+
+  it.each([
+    ['the answer', () => undefined, () => [...versions]],
+    ['the list of versions', () => { throw noSignal(); }, () => [...versions]],
+    ['its own next read', () => { throw noSignal(); }, () => Promise.reject(noSignal())],
+  ])('goes to its top when it says so, and learned it from %s', async (_, lose, look) => {
+    const tree = await open();
+    const { scrollTo, scrollToEnd } = scrolling(tree);
+    await press(tree, 'entry-withdraw');
+    laidOut(tree, 900, 240);
+    await press(tree, 'reason:mistake');
+    expect(scrollTo).not.toHaveBeenCalled();
+    let saidSo = 0;
+    scrollTo.mockImplementationOnce(() => {
+      saidSo = shown(tree, 'entry-withdrawn').length;
+    });
+    server.on(REVISE, (sent) => {
+      const answer = take(WORKER, sent);
+      lose();
+      return answer;
+    });
+    server.on(VERSIONS, look);
+    await press(tree, 'entry-withdraw-confirm');
+    expect(scrollTo.mock.calls).toEqual([[{ y: 0 }]]);
+    expect(saidSo).toBe(1);
+    // The page is shorter now, and stays where it is.
+    resized(tree);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
   });
 
   it('the box is scrolled into view when it opens or grows, not when it only moves', async () => {
     const tree = await open();
     const { scrollToEnd } = scrolling(tree);
-    const laidOut = (y: number, height: number) =>
-      act(() =>
-        shown(tree, 'entry-withdraw-box')[0].props.onLayout({
-          nativeEvent: { layout: { x: 16, y, width: 358, height } },
-        }),
-      );
     await press(tree, 'entry-withdraw');
     expect(scrollToEnd).not.toHaveBeenCalled();
-    laidOut(900, 240);
+    laidOut(tree, 900, 240);
     expect(scrollToEnd).toHaveBeenCalledTimes(1);
     // Something opened above it. Its height can differ by the rounding then.
-    laidOut(1300, 240.34);
+    laidOut(tree, 1300, 240.34);
     expect(scrollToEnd).toHaveBeenCalledTimes(1);
     // The line to type a reason in.
-    laidOut(1300, 290);
+    laidOut(tree, 1300, 290);
     expect(scrollToEnd).toHaveBeenCalledTimes(2);
 
     await press(tree, 'entry-withdraw-cancel');
     await press(tree, 'entry-withdraw');
-    laidOut(1300, 240);
+    laidOut(tree, 1300, 240);
+    expect(scrollToEnd).toHaveBeenCalledTimes(3);
+  });
+
+  it('and stays in view when something appears further up, until the page is touched', async () => {
+    const tree = await open();
+    const { scrollToEnd } = scrolling(tree);
+    resized(tree);
+    expect(scrollToEnd).not.toHaveBeenCalled();
+    await press(tree, 'entry-withdraw');
+    laidOut(tree, 900, 240);
+    await press(tree, 'reason:mistake');
+    for (const route of [REVISE, VERSIONS, READ]) server.on(route, () => Promise.reject(noSignal()));
+    touch(tree);
+    await press(tree, 'entry-withdraw-confirm');
+    // What became of it is said first, in the box; then, on top of the page,
+    // that the entry could not be read again.
+    expect(shown(tree, 'entry-withdraw-message')).toHaveLength(1);
+    laidOut(tree, 900, 270);
+    expect(scrollToEnd).toHaveBeenCalledTimes(2);
+    expect(shown(tree, 'entry-stale')).toHaveLength(1);
+    resized(tree);
+    expect(scrollToEnd).toHaveBeenCalledTimes(3);
+
+    touch(tree);
+    resized(tree);
     expect(scrollToEnd).toHaveBeenCalledTimes(3);
   });
 

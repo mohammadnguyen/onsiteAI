@@ -83,7 +83,9 @@ function expectEveryListRefreshed(): void {
   const keys = mockInvalidate.mock.calls.map(([filter]) => filter.queryKey.join('/'));
   expect(keys.sort()).toEqual(['site-log/job', 'site-log/latest-per-job', 'site-log/mine']);
 }
-jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));
+jest.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ cancelQueries: jest.fn(), invalidateQueries: mockInvalidate }),
+}));
 
 jest.mock('../../api/hooks/useAuth', () => ({
   useMe: () => ({ data: { user_id: 'user-a' } }),

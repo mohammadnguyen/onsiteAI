@@ -54,11 +54,18 @@ const JUDGES_NOTHING = new Set([401, 408, 409, 429]);
  */
 const NOT_FOUND = 'Site log event not found';
 
+/**
+ * The entry says already what was sent: the old text was put back after a save
+ * without an answer, and that save had not arrived. Nothing went wrong then.
+ */
+const SAME_TEXT = 'The text is the same as before';
+
 function refusal(err: unknown): NotDone | null {
   if (!axios.isAxiosError(err) || !err.response) return null;
   const { status, data } = err.response;
   if (status >= 500 || JUDGES_NOTHING.has(status)) return null;
   const detail: unknown = data?.detail;
+  if (detail === SAME_TEXT) return null;
   if (status === 405 || (status === 404 && detail !== NOT_FOUND)) return { kind: 'unavailable' };
   if (status === 403 || status === 404) return { kind: 'not_allowed' };
   return { kind: 'refused', detail: typeof detail === 'string' ? detail : '' };
@@ -72,16 +79,22 @@ function judge(
   myId: string | null,
 ): ReviseOutcome {
   const newest = versions[versions.length - 1];
-  if (newest === undefined || newest.revision_no <= basedOn) return { kind: 'unconfirmed' };
-  if (!('body_text' in change)) return { kind: newest.withdrawn ? 'saved' : 'changed', newest };
+  if (newest === undefined) return { kind: 'unconfirmed' };
+  const isNewer = newest.revision_no > basedOn;
+  if (!('body_text' in change)) {
+    if (!isNewer) return { kind: 'unconfirmed' };
+    return { kind: newest.withdrawn ? 'saved' : 'changed', newest };
+  }
 
   // Nothing is left to save when the entry says it already, whoever wrote
-  // that; nor when mine was saved and somebody has changed it since.
+  // that and whenever; nor when mine was saved and somebody has changed it
+  // since.
   const saysIt = (v: EntryVersion) => !v.withdrawn && v.body_text === change.body_text;
   const mine = versions.some(
     (v) => v.revision_no === basedOn + 1 && v.actor.user_id === myId && saysIt(v),
   );
   if (mine || saysIt(newest)) return { kind: 'saved', newest };
+  if (!isNewer) return { kind: 'unconfirmed' };
   return { kind: newest.actor.user_id === myId ? 'earlier_saved' : 'changed', newest };
 }
 

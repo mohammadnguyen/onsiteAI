@@ -23,6 +23,7 @@ import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useSiteLogDrafts } from '../../src/store/siteLogDrafts';
 import { useKeptRecordings } from '../../src/store/keptRecordings';
 import { confirmDestructive } from '../../src/siteLog/dialogs';
+import { loadNextPart } from '../../src/siteLog/entryLists';
 import {
   fileExists,
   isOwnKeptRecordingPath,
@@ -194,21 +195,6 @@ export default function MySiteLogRecords() {
 
   const events = q.data?.pages.flat() ?? [];
 
-  /**
-   * The next part, once what is there is up to date. Asked for while the list
-   * is being read again it would cancel that read, and after a failed one it
-   * would hide that it failed: either way the rows on the screen would stay as
-   * they were, a corrected or withdrawn entry among them.
-   */
-  const loadMore = async () => {
-    if (!q.hasNextPage || q.isFetchingNextPage) return;
-    if (q.isRefetching || q.isRefetchError) {
-      const { isError } = await q.refetch({ cancelRefetch: false });
-      if (isError) return;
-    }
-    await q.fetchNextPage();
-  };
-
   const openRecord = useCallback((id: string) => {
     router.push(`/site-log/${id}` as never);
   }, []);
@@ -253,7 +239,12 @@ export default function MySiteLogRecords() {
         keyExtractor={(e) => e.site_log_event_id}
         refreshing={q.isRefetching}
         onRefresh={() => q.refetch()}
-        onEndReached={() => void loadMore()}
+        // By itself only until something fails. The spinner at the end comes
+        // and goes with every try, and each time the end counts as reached
+        // again: without signal this would never stop asking.
+        onEndReached={() => {
+          if (q.hasNextPage && !q.isFetchingNextPage && !q.isError) void loadNextPart(q);
+        }}
         // Inside the list, not above it: unfinished captures accumulate
         // during an outage, and a fixed block of them pushed the saved
         // records - and the older drafts themselves - off the screen with
@@ -344,7 +335,18 @@ export default function MySiteLogRecords() {
           )
         }
         ListFooterComponent={
-          q.isFetchingNextPage ? <ActivityIndicator style={s.spinner} /> : null
+          q.isFetchingNextPage ? (
+            <ActivityIndicator style={s.spinner} />
+          ) : q.isError && q.hasNextPage ? (
+            <View style={s.stale}>
+              <NotRefreshed
+                q={{ isFetching: q.isFetching, refetch: () => loadNextPart(q) }}
+                message="siteLog.job.more_failed"
+                action="siteLog.job.load_more"
+                testID="mine-more-failed"
+              />
+            </View>
+          ) : null
         }
         renderItem={({ item }) => {
           // What the row says about a record, so two records are never the

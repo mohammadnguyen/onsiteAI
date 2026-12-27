@@ -12,12 +12,15 @@ import { tokens } from '../ui/tokens';
 export function NotRefreshed({
   q,
   message,
+  action = 'siteLog.detail.refresh',
   testID,
 }: {
   /** The read that failed: of one entry, or of a list. */
   q: { isFetching: boolean; refetch: () => unknown };
   /** What may be out of date, as an i18n key. */
   message: string;
+  /** What the button says, as an i18n key. */
+  action?: string;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -31,7 +34,7 @@ export function NotRefreshed({
         hitSlop={8}
         testID={`${testID}-refresh`}
       >
-        <Text style={[s.link, q.isFetching ? s.dim : null]}>{t('siteLog.detail.refresh')}</Text>
+        <Text style={[s.link, q.isFetching ? s.dim : null]}>{t(action)}</Text>
       </Pressable>
     </View>
   );

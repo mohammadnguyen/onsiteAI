@@ -18,6 +18,9 @@ const UNSAVED: LeaveQuestion = {
   cancel: 'siteLog.correct.leave_cancel',
 };
 
+/** The entry was withdrawn meanwhile, and there is no more editing. */
+const WITHDRAWN: LeaveQuestion = { ...UNSAVED, cancel: 'common.cancel' };
+
 const STILL_SAVING: LeaveQuestion = {
   title: 'siteLog.correct.saving_leave_title',
   body: 'siteLog.correct.saving_leave_body',
@@ -63,18 +66,17 @@ export function CorrectionForm({
   const { withdrawn } = event.revision;
   // A save without an answer may have worked. Then even the text this began
   // with can be a change to what the entry says now.
-  const noAnswer = notSaved?.kind === 'unconfirmed';
-  const unsure = noAnswer && !withdrawn;
+  const unsure = notSaved?.kind === 'unconfirmed';
   const edited = unsure || text !== (base.body_text ?? '');
   const canSave = edited && text.trim() !== '' && reason !== '' && !saving;
-  const question = saving ? STILL_SAVING : unsure ? MAYBE_SAVED : UNSAVED;
+  const question = saving ? STILL_SAVING : withdrawn ? WITHDRAWN : unsure ? MAYBE_SAVED : UNSAVED;
   useLeaveGuard(edited || saving, question);
 
   // Nothing is left to do here once the page has read that such a save had
   // worked - "try again" would be wrong then - or that the entry was withdrawn
   // before anything was typed.
   const done =
-    (noAnswer &&
+    (unsure &&
       event.revision.revision_no > base.revision_no &&
       event.revision.body_text === text) ||
     (withdrawn && !edited);

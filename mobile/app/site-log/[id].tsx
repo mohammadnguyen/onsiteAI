@@ -206,7 +206,16 @@ export default function SiteLogRecordDetail() {
   // with it what became of the withdrawal.
   const [correcting, setCorrecting] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+  // The box for a withdrawal is at the end of the page. Once it has opened or
+  // grown the page stays at its end until somebody touches it: what appears
+  // further up a moment later - that the entry could not be read again - would
+  // push the box, and what it has to say, off the screen.
   const scroll = useRef<ScrollView>(null);
+  const atEnd = useRef(false);
+  const goToEnd = () => {
+    atEnd.current = true;
+    scroll.current?.scrollToEnd();
+  };
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [viewerFailed, setViewerFailed] = useState(false);
   const [viewerLoading, setViewerLoading] = useState(false);
@@ -287,11 +296,21 @@ export default function SiteLogRecordDetail() {
     enabled: Boolean(id),
   });
   // "Refresh" is for the whole page: the tasks and flags further down fail
-  // along with the entry, and have no button of their own. Every read here has
-  // the entry's id in its key.
+  // along with the entry, and have no button of their own. What is read about
+  // this entry has its id in the key.
   const qc = useQueryClient();
   const refresh = () =>
     qc.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(id) });
+
+  // That the entry is withdrawn is said at the top of the page. It goes there
+  // once it says so, whoever withdrew it and however the page came to know.
+  // Whoever is correcting the text is told where they are, and stays there.
+  const isWithdrawn = q.data?.revision.withdrawn === true;
+  useEffect(() => {
+    if (!isWithdrawn || correcting) return;
+    atEnd.current = false;
+    scroll.current?.scrollTo({ y: 0 });
+  }, [isWithdrawn, correcting]);
 
   // A signed-out or switched session takes everything this screen is
   // showing with it: the viewer closes, the player stops. The rows below
@@ -674,6 +693,12 @@ export default function SiteLogRecordDetail() {
         contentContainerStyle={s.body}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
+        onTouchStart={() => {
+          atEnd.current = false;
+        }}
+        onContentSizeChange={() => {
+          if (atEnd.current) goToEnd();
+        }}
       >
         <BackLink fallback="/site-log" />
         <View style={s.headRow}>
@@ -793,9 +818,8 @@ export default function SiteLogRecordDetail() {
         {correcting ? null : (
           <WithdrawSection
             event={e}
-            onGrow={() => scroll.current?.scrollToEnd()}
+            onGrow={goToEnd}
             onSending={setWithdrawing}
-            onWithdrawn={() => scroll.current?.scrollTo({ y: 0 })}
           />
         )}
       </ScrollView>

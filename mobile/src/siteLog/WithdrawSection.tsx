@@ -28,15 +28,12 @@ export function WithdrawSection({
   event,
   onGrow,
   onSending,
-  onWithdrawn,
 }: {
   event: SiteLogEventOut;
   /** The box opened or got longer, below what the page was showing. */
   onGrow: () => void;
   /** A withdrawal is on its way, and then no longer. */
   onSending: (on: boolean) => void;
-  /** It is withdrawn, which the page says at its top. */
-  onWithdrawn: () => void;
 }) {
   const { t } = useTranslation();
   const { mayChange, saving, revise } = useRevise(event);
@@ -80,12 +77,8 @@ export function WithdrawSection({
     onSending(true);
     const outcome = await revise({ withdrawn: true }, basedOn, reason);
     onSending(false);
-    if (outcome.kind === 'stale') return;
-    if (outcome.kind === 'saved') {
-      // The page shows it as withdrawn now, and this section goes away.
-      onWithdrawn();
-      return;
-    }
+    // Saved: the page shows it as withdrawn now, and this section goes away.
+    if (outcome.kind === 'stale' || outcome.kind === 'saved') return;
     if ('newest' in outcome) setBasedOn(outcome.newest.revision_no);
     setNotDone(outcome);
   };

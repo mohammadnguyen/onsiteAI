@@ -127,6 +127,19 @@ it('an entry withdrawn on its page is gone from the list, or marked where such a
   expect(linesIn(tree, 'record-status')).toEqual(['Withdrawn', 'Withdrawn', 'Withdrawn']);
 });
 
+it('before it has any row, a read from before a change does not count', async () => {
+  const early = held<unknown>();
+  const before = entries.slice(0, 2);
+  server.on(MINE, () => early.answer);
+  const tree = await render(<MySiteLogRecords />);
+  entries = [entry('e1', { version: 2, withdrawn: true }), ...entries.slice(1)];
+  server.on(MINE, mine);
+  refreshEntryLists(client);
+  early.give(before);
+  await flush();
+  expect(rows(tree)).toEqual(['e2']);
+});
+
 it('says when it could not be read again, and reads it again when asked', async () => {
   const tree = await render(<MySiteLogRecords />);
   entries = [entry('e1', { version: 2, withdrawn: true }), ...entries.slice(1)];
@@ -171,6 +184,7 @@ describe('at the end of the list', () => {
     await flush();
   };
   const offsets = () => server.sentTo(MINE).map((sent) => sent.offset);
+  const NO_MORE = ['Could not load more. Try again.', 'Load more'];
 
   /** Thirty entries, twenty of them on the screen; the first is corrected then. */
   async function corrected(): Promise<ReactTestRenderer> {
@@ -197,19 +211,64 @@ describe('at the end of the list', () => {
     expect(offsets()).toEqual([0, 0, 20]);
   });
 
-  it('after a failed one, reads what is there again before it adds to it', async () => {
+  it('waits also for the re-read that took the place of that one', async () => {
+    const tree = await corrected();
+    server.on(MINE, () => held().answer);
+    refreshEntryLists(client);
+    await flush();
+    await reachEnd(tree);
+    const again = held<unknown>();
+    server.on(MINE, () => again.answer);
+    refreshEntryLists(client);
+    await flush();
+    server.on(MINE, mine);
+    again.give(entries.slice(0, 20));
+    await flush();
+    expect(texts(tree)).toHaveLength(30);
+    expect(texts(tree)[0]).toBe('Note 0, corrected');
+    expect(offsets()).toEqual([0, 0, 0, 20]);
+  });
+
+  it('after a failed re-read, loads more when asked, and reads what is there again before', async () => {
     const tree = await corrected();
     server.on(MINE, () => Promise.reject(noSignal()));
     refreshEntryLists(client);
     await flush();
     await reachEnd(tree);
+    expect(offsets()).toEqual([0, 0]);
+    expect(linesIn(tree, 'mine-more-failed')).toEqual(NO_MORE);
+    await press(tree, 'mine-more-failed-refresh');
     expect(offsets()).toEqual([0, 0, 0]);
     expect(shown(tree, 'mine-stale')).toHaveLength(1);
 
     server.on(MINE, mine);
-    await reachEnd(tree);
+    await press(tree, 'mine-more-failed-refresh');
     expect(texts(tree)).toHaveLength(30);
     expect(texts(tree)[0]).toBe('Note 0, corrected');
+    for (const id of ['mine-stale', 'mine-more-failed']) expect(shown(tree, id)).toHaveLength(0);
+  });
+
+  it('asks for the next part once, and after a failure not again by itself', async () => {
+    const tree = await corrected();
+    expect(shown(tree, 'mine-more-failed')).toHaveLength(0);
+    server.on(MINE, () => Promise.reject(noSignal()));
+    await act(async () => {
+      const { onEndReached } = tree.root.findByType(FlatList).props;
+      onEndReached();
+      onEndReached();
+    });
+    await flush();
+    // Its spinner has come and gone, which counts as reaching the end again.
+    await reachEnd(tree);
+    expect(offsets()).toEqual([0, 20]);
+    expect(linesIn(tree, 'mine-more-failed')).toEqual(NO_MORE);
+    // The rows that are there were not found to be old.
     expect(shown(tree, 'mine-stale')).toHaveLength(0);
+
+    server.on(MINE, mine);
+    await press(tree, 'mine-more-failed-refresh');
+    expect(texts(tree)).toHaveLength(30);
+    expect(offsets()).toEqual([0, 20, 20]);
+    expect(shown(tree, 'mine-more-failed')).toHaveLength(0);
   });
 });
