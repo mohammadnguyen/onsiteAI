@@ -42,7 +42,7 @@ export function useJobEntries(jobId: string | null) {
     enabled: !!accessToken && !!jobId,
   });
   const rows = useMemo(() => uniqueEntries(q.data?.pages ?? []), [q.data]);
-  const loadMore = useNextPart(q);
+  const { loadMore } = useNextPart(q, jobId ?? '');
   return { q, rows, loadMore };
 }
 

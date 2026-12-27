@@ -277,6 +277,18 @@ describe('at the end of the list', () => {
     expect(offsets()).toEqual([0, 0]);
   });
 
+  it('and with the list: showing the withdrawn ones too is another one', async () => {
+    const tree = await corrected();
+    server.on(MINE, () => held().answer);
+    refreshEntryLists(client);
+    await flush();
+    await reachEnd(tree);
+    server.on(MINE, mine);
+    await press(tree, 'mine-withdrawn-toggle');
+    expect(texts(tree)).toHaveLength(20);
+    expect(offsets()).toEqual([0, 0, 0]);
+  });
+
   it('asks for the next part once, and after a failure not again by itself', async () => {
     const tree = await corrected();
     expect(shown(tree, 'mine-more-failed')).toHaveLength(0);
