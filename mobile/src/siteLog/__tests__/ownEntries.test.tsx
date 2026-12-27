@@ -27,6 +27,7 @@ import { initI18n, setLanguage } from '../../i18n';
 import { refreshEntryLists } from '../entryLists';
 import MySiteLogRecords from '../../../app/site-log/index';
 import { held, noSignal, server } from './support/fakeServer';
+import { phoneWith } from './support/phone';
 import {
   WORKER,
   entry,
@@ -287,6 +288,21 @@ describe('at the end of the list', () => {
     await press(tree, 'mine-withdrawn-toggle');
     expect(texts(tree)).toHaveLength(20);
     expect(offsets()).toEqual([0, 0, 0]);
+  });
+
+  it('which finds its own end, also when it is just as long', async () => {
+    const tree = await corrected();
+    await press(tree, 'mine-withdrawn-toggle');
+    server.on(MINE, () => held().answer);
+    await press(tree, 'mine-withdrawn-toggle');
+    const phone = phoneWith(tree, 'mine-more-failed');
+    await phone.start();
+    await phone.toTheEnd();
+    expect(texts(tree)).toHaveLength(20);
+    server.on(MINE, mine);
+    await press(tree, 'mine-withdrawn-toggle');
+    await phone.settle();
+    expect(texts(tree)).toHaveLength(30);
   });
 
   it('asks for the next part once, and after a failure not again by itself', async () => {

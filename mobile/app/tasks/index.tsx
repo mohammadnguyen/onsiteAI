@@ -47,7 +47,7 @@ export default function TasksList() {
     getNextPageParam: (last, pages) =>
       last.length < TASK_PAGE_SIZE ? undefined : pages.length * TASK_PAGE_SIZE,
   });
-  const { loadMore, onEndReached } = useNextPart(q, `${status} ${mine}`);
+  const next = useNextPart(q, `${status} ${mine}`);
   const tasks = q.data?.pages.flat() ?? [];
   const unavailable =
     q.isError && axios.isAxiosError(q.error) && q.error.response?.status === 404;
@@ -92,7 +92,7 @@ export default function TasksList() {
         keyExtractor={(task) => task.task_id}
         refreshing={q.isRefetching}
         onRefresh={() => q.refetch()}
-        onEndReached={onEndReached}
+        onEndReached={next.onEndReached}
         ListEmptyComponent={
           q.isLoading ? (
             <ActivityIndicator style={s.spinner} />
@@ -105,7 +105,7 @@ export default function TasksList() {
             <Text style={s.note}>{t('tasks.list.empty')}</Text>
           )
         }
-        ListFooterComponent={<ListEnd q={q} loadMore={loadMore} failedTestID="tasks-more-failed" />}
+        ListFooterComponent={<ListEnd q={q} next={next} failedTestID="tasks-more-failed" />}
         renderItem={({ item }) => <TaskRow task={item} />}
       />
     </SafeAreaView>

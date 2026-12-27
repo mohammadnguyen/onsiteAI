@@ -63,7 +63,7 @@ export default function PotentialVariationsList() {
     getNextPageParam: (last, pages) =>
       last.length < PV_PAGE_SIZE ? undefined : pages.length * PV_PAGE_SIZE,
   });
-  const { loadMore, onEndReached } = useNextPart(q, `${state} ${jobId}`);
+  const next = useNextPart(q, `${state} ${jobId}`);
   const rows = q.data?.pages.flat() ?? [];
   const unavailable =
     q.isError && axios.isAxiosError(q.error) && q.error.response?.status === 404;
@@ -117,7 +117,7 @@ export default function PotentialVariationsList() {
         keyExtractor={(pv) => pv.potential_variation_id}
         refreshing={q.isRefetching}
         onRefresh={() => q.refetch()}
-        onEndReached={onEndReached}
+        onEndReached={next.onEndReached}
         ListEmptyComponent={
           q.isLoading ? (
             <ActivityIndicator style={s.spinner} />
@@ -134,7 +134,7 @@ export default function PotentialVariationsList() {
             </Text>
           )
         }
-        ListFooterComponent={<ListEnd q={q} loadMore={loadMore} failedTestID="pv-more-failed" />}
+        ListFooterComponent={<ListEnd q={q} next={next} failedTestID="pv-more-failed" />}
         renderItem={({ item }) => <PvRow pv={item} />}
       />
     </SafeAreaView>

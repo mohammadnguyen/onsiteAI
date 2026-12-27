@@ -60,5 +60,7 @@ export function useNextPart(list: List, which: string) {
   const onEndReached = () => {
     if (hasNextPage && !isError) loadMore();
   };
-  return { loadMore, onEndReached };
+  return { loadMore, onEndReached, waiting: wantedOf === which };
 }
+
+export type NextPart = ReturnType<typeof useNextPart>;

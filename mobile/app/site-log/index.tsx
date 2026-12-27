@@ -193,7 +193,7 @@ export default function MySiteLogRecords() {
     getNextPageParam: (last, pages) =>
       last.length < MINE_PAGE_SIZE ? undefined : pages.length * MINE_PAGE_SIZE,
   });
-  const { loadMore, onEndReached } = useNextPart(q, String(withWithdrawn));
+  const next = useNextPart(q, String(withWithdrawn));
 
   const events = q.data?.pages.flat() ?? [];
 
@@ -241,7 +241,7 @@ export default function MySiteLogRecords() {
         keyExtractor={(e) => e.site_log_event_id}
         refreshing={q.isRefetching}
         onRefresh={() => q.refetch()}
-        onEndReached={onEndReached}
+        onEndReached={next.onEndReached}
         // Inside the list, not above it: unfinished captures accumulate
         // during an outage, and a fixed block of them pushed the saved
         // records - and the older drafts themselves - off the screen with
@@ -331,7 +331,7 @@ export default function MySiteLogRecords() {
             <Text style={s.empty}>{t('siteLog.list.empty')}</Text>
           )
         }
-        ListFooterComponent={<ListEnd q={q} loadMore={loadMore} failedTestID="mine-more-failed" />}
+        ListFooterComponent={<ListEnd q={q} next={next} failedTestID="mine-more-failed" />}
         renderItem={({ item }) => {
           // What the row says about a record, so two records are never the
           // same "(no text)": the text if there is any, otherwise what was

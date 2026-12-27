@@ -29,6 +29,7 @@ import { initI18n, setLanguage } from '../../i18n';
 import PotentialVariationsList from '../../../app/potential-variations/index';
 import TasksList from '../../../app/tasks/index';
 import { held, noSignal, server } from './support/fakeServer';
+import { phoneWith } from './support/phone';
 import {
   WORKER,
   flush,
@@ -102,6 +103,7 @@ describe.each([
     Screen: TasksList,
     route: 'GET /tasks',
     row: task,
+    first: 'tasks-filter:all',
     filters: ['tasks-filter:to_do', 'tasks-filter-mine'],
     moreFailed: 'tasks-more-failed',
   },
@@ -110,10 +112,11 @@ describe.each([
     Screen: PotentialVariationsList,
     route: 'GET /potential-variations',
     row: flag,
+    first: 'pv-filter:to_check',
     filters: ['pv-filter:all', 'pv-list-clear-job'],
     moreFailed: 'pv-more-failed',
   },
-])('$list, at the end of the list', ({ list, Screen, route, row, filters, moreFailed }) => {
+])('$list, at the end of the list', ({ list, Screen, route, row, first, filters, moreFailed }) => {
   let titles: string[];
   /** The part of the list that was asked for, as the server has it now. */
   const rows = (sent: Record<string, unknown>) =>
@@ -169,12 +172,32 @@ describe.each([
     expect(offsets()).toEqual([0, 20, 20, 20, 40]);
   });
 
+  it('on a phone without a signal it asks once, although the list finds its end each time', async () => {
+    const tree = await changed();
+    const phone = phoneWith(tree, moreFailed);
+    await phone.start();
+    let fail = () => undefined as void;
+    server.on(route, () => {
+      const request = held();
+      fail = () => request.fail(noSignal());
+      return request.answer;
+    });
+    await phone.toTheEnd();
+    for (let i = 0; i < 5; i += 1) {
+      fail();
+      await phone.settle();
+    }
+    expect(offsets()).toEqual([0, 20]);
+  });
+
   it('waits for a re-read that is under way: the old rows must not stay', async () => {
     const tree = await changed();
     const again = held<unknown>();
     server.on(route, () => again.answer);
     await readAgain();
     await reachEnd(tree);
+    // Not the end of the list, although nothing has been asked for yet.
+    expect(tree.root.findAllByType(ActivityIndicator)).toHaveLength(1);
     server.on(route, rows);
     again.give(rows({ offset: 0, limit: 20 }));
     await flush();
@@ -195,13 +218,25 @@ describe.each([
     const again = held<unknown>();
     server.on(route, () => again.answer);
     await press(tree, `${moreFailed}-refresh`);
-    expect(shown(tree, `${moreFailed}-refresh`)[0].props.disabled).toBe(true);
+    expect(shown(tree, moreFailed)).toHaveLength(0);
+    expect(tree.root.findAllByType(ActivityIndicator)).toHaveLength(1);
     server.on(route, rows);
     again.give(rows({ offset: 0, limit: 20 }));
     await flush();
     expect(onScreen(tree)).toHaveLength(40);
     expect(onScreen(tree)[0]).toBe('Row 0, changed');
     expect(offsets()).toEqual([0, 0, 0, 0, 20]);
+  });
+
+  it('the button is locked while the list is being read again anyway', async () => {
+    const tree = await changed();
+    server.on(route, () => Promise.reject(noSignal()));
+    await reachEnd(tree);
+    const locked = () => shown(tree, `${moreFailed}-refresh`)[0].props.disabled;
+    expect(locked()).toBe(false);
+    server.on(route, () => held().answer);
+    await readAgain();
+    expect(locked()).toBe(true);
   });
 
   it.each(filters)('a wish for more is not for the list that %s shows', async (filter) => {
@@ -213,6 +248,21 @@ describe.each([
     await press(tree, filter);
     expect(onScreen(tree)).toHaveLength(20);
     expect(offsets()).toEqual([0, 0, 0]);
+  });
+
+  it('but that list finds its own end, also when it is just as long', async () => {
+    const tree = await changed();
+    await press(tree, filters[0]);
+    server.on(route, () => held().answer);
+    await press(tree, first);
+    const phone = phoneWith(tree, moreFailed);
+    await phone.start();
+    await phone.toTheEnd();
+    expect(onScreen(tree)).toHaveLength(20);
+    server.on(route, rows);
+    await press(tree, filters[0]);
+    await phone.settle();
+    expect(onScreen(tree)).toHaveLength(40);
   });
 
   it('asks for one part, also when the end counts as reached again while it comes', async () => {
