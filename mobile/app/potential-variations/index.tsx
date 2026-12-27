@@ -24,6 +24,8 @@ import {
 } from '../../src/api/potentialVariations';
 import { pvStateBadgeKey, visibleTitle } from '../../src/potentialVariations/status';
 import { BackLink } from '../../src/siteLog/BackLink';
+import { ListEnd } from '../../src/siteLog/ListEnd';
+import { useNextPart } from '../../src/siteLog/useNextPart';
 import { Chip, StatusBadge } from '../../src/ui/kit';
 import { tokens } from '../../src/ui/tokens';
 
@@ -61,6 +63,7 @@ export default function PotentialVariationsList() {
     getNextPageParam: (last, pages) =>
       last.length < PV_PAGE_SIZE ? undefined : pages.length * PV_PAGE_SIZE,
   });
+  const next = useNextPart(q, `${state} ${jobId}`);
   const rows = q.data?.pages.flat() ?? [];
   const unavailable =
     q.isError && axios.isAxiosError(q.error) && q.error.response?.status === 404;
@@ -114,9 +117,7 @@ export default function PotentialVariationsList() {
         keyExtractor={(pv) => pv.potential_variation_id}
         refreshing={q.isRefetching}
         onRefresh={() => q.refetch()}
-        onEndReached={() => {
-          if (q.hasNextPage && !q.isFetchingNextPage) q.fetchNextPage();
-        }}
+        onEndReached={next.onEndReached}
         ListEmptyComponent={
           q.isLoading ? (
             <ActivityIndicator style={s.spinner} />
@@ -133,7 +134,7 @@ export default function PotentialVariationsList() {
             </Text>
           )
         }
-        ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator style={s.spinner} /> : null}
+        ListFooterComponent={<ListEnd q={q} next={next} failedTestID="pv-more-failed" />}
         renderItem={({ item }) => <PvRow pv={item} />}
       />
     </SafeAreaView>
@@ -184,7 +185,8 @@ const s = StyleSheet.create({
   },
   jobText: { flexShrink: 1, color: tokens.ink2, fontWeight: '600' },
   link: { color: tokens.primary, fontWeight: '600' },
-  filterBar: { flexGrow: 0 },
+  // Or a list longer than the screen squeezes it.
+  filterBar: { flexGrow: 0, flexShrink: 0 },
   filters: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   row: {
     flexDirection: 'row',
