@@ -248,6 +248,35 @@ describe('at the end of the list', () => {
     for (const id of ['mine-stale', 'mine-more-failed']) expect(shown(tree, id)).toHaveLength(0);
   });
 
+  it('that wish outlives another read taking the place of its own', async () => {
+    const tree = await corrected();
+    server.on(MINE, () => Promise.reject(noSignal()));
+    refreshEntryLists(client);
+    await flush();
+    server.on(MINE, () => held().answer);
+    await press(tree, 'mine-more-failed-refresh');
+    server.on(MINE, mine);
+    refreshEntryLists(client);
+    await flush();
+    expect(texts(tree)).toHaveLength(30);
+    expect(offsets()).toEqual([0, 0, 0, 0, 20]);
+  });
+
+  it('but ends with the page: nobody is left to ask for more', async () => {
+    const tree = await corrected();
+    const again = held<unknown>();
+    server.on(MINE, () => again.answer);
+    refreshEntryLists(client);
+    await flush();
+    await reachEnd(tree);
+    act(() => tree.unmount());
+    // Without an answer, so that asking without end would end here.
+    server.on(MINE, () => held().answer);
+    again.give(entries.slice(0, 20));
+    await flush();
+    expect(offsets()).toEqual([0, 0]);
+  });
+
   it('asks for the next part once, and after a failure not again by itself', async () => {
     const tree = await corrected();
     expect(shown(tree, 'mine-more-failed')).toHaveLength(0);

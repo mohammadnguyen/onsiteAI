@@ -21,28 +21,3 @@ export function refreshEntryLists(qc: QueryClient): void {
     void qc.invalidateQueries({ queryKey });
   }
 }
-
-type ListState = { isRefetching: boolean; isRefetchError: boolean; isError: boolean };
-
-/**
- * Add the next part to a list of entries, once what is there is up to date.
- *
- * Asked for while the list is being read again it would cancel that read, and
- * after a failed one it would hide that it failed: either way the rows on the
- * screen would stay as they were, a corrected or withdrawn entry among them.
- * The read that is waited for can itself be replaced by another, so this looks
- * again after each.
- */
-export async function loadNextPart(
-  list: ListState & {
-    refetch: (o: { cancelRefetch: boolean }) => Promise<ListState>;
-    fetchNextPage: (o: { cancelRefetch: boolean }) => Promise<unknown>;
-  },
-): Promise<void> {
-  let now: ListState = list;
-  while (now.isRefetching || now.isRefetchError) {
-    now = await list.refetch({ cancelRefetch: false });
-    if (now.isError) return;
-  }
-  await list.fetchNextPage({ cancelRefetch: false });
-}

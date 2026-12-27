@@ -23,7 +23,7 @@ import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useSiteLogDrafts } from '../../src/store/siteLogDrafts';
 import { useKeptRecordings } from '../../src/store/keptRecordings';
 import { confirmDestructive } from '../../src/siteLog/dialogs';
-import { loadNextPart } from '../../src/siteLog/entryLists';
+import { useNextPart } from '../../src/siteLog/useNextPart';
 import {
   fileExists,
   isOwnKeptRecordingPath,
@@ -192,6 +192,7 @@ export default function MySiteLogRecords() {
     getNextPageParam: (last, pages) =>
       last.length < MINE_PAGE_SIZE ? undefined : pages.length * MINE_PAGE_SIZE,
   });
+  const loadMore = useNextPart(q);
 
   const events = q.data?.pages.flat() ?? [];
 
@@ -243,7 +244,7 @@ export default function MySiteLogRecords() {
         // and goes with every try, and each time the end counts as reached
         // again: without signal this would never stop asking.
         onEndReached={() => {
-          if (q.hasNextPage && !q.isFetchingNextPage && !q.isError) void loadNextPart(q);
+          if (q.hasNextPage && !q.isFetchingNextPage && !q.isError) loadMore();
         }}
         // Inside the list, not above it: unfinished captures accumulate
         // during an outage, and a fixed block of them pushed the saved
@@ -340,7 +341,7 @@ export default function MySiteLogRecords() {
           ) : q.isError && q.hasNextPage ? (
             <View style={s.stale}>
               <NotRefreshed
-                q={{ isFetching: q.isFetching, refetch: () => loadNextPart(q) }}
+                q={{ isFetching: q.isFetching, refetch: loadMore }}
                 message="siteLog.job.more_failed"
                 action="siteLog.job.load_more"
                 testID="mine-more-failed"

@@ -207,7 +207,7 @@ export default function SiteLogRecordDetail() {
   const [correcting, setCorrecting] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   // The box for a withdrawal is at the end of the page. Once it has opened or
-  // grown the page stays at its end until somebody touches it: what appears
+  // grown the page stays at its end until somebody moves it: what appears
   // further up a moment later - that the entry could not be read again - would
   // push the box, and what it has to say, off the screen.
   const scroll = useRef<ScrollView>(null);
@@ -215,6 +215,9 @@ export default function SiteLogRecordDetail() {
   const goToEnd = () => {
     atEnd.current = true;
     scroll.current?.scrollToEnd();
+  };
+  const letGo = () => {
+    atEnd.current = false;
   };
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [viewerFailed, setViewerFailed] = useState(false);
@@ -308,7 +311,7 @@ export default function SiteLogRecordDetail() {
   const isWithdrawn = q.data?.revision.withdrawn === true;
   useEffect(() => {
     if (!isWithdrawn || correcting) return;
-    atEnd.current = false;
+    letGo();
     scroll.current?.scrollTo({ y: 0 });
   }, [isWithdrawn, correcting]);
 
@@ -693,9 +696,9 @@ export default function SiteLogRecordDetail() {
         contentContainerStyle={s.body}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
-        onTouchStart={() => {
-          atEnd.current = false;
-        }}
+        onTouchStart={letGo}
+        // A tap on the phone's clock moves the page without touching it.
+        onScrollToTop={letGo}
         onContentSizeChange={() => {
           if (atEnd.current) goToEnd();
         }}

@@ -939,7 +939,11 @@ describe('withdrawing the entry', () => {
     expect(scrollToEnd).toHaveBeenCalledTimes(3);
   });
 
-  it('and stays in view when something appears further up, until the page is touched', async () => {
+  it.each([
+    ['is touched', 'onTouchStart'],
+    // iOS does this by itself, without a touch on the page.
+    ['goes to its top by a tap on the clock', 'onScrollToTop'],
+  ])('and stays in view when something appears further up, until the page %s', async (_, moved) => {
     const tree = await open();
     const { scrollToEnd } = scrolling(tree);
     resized(tree);
@@ -959,7 +963,7 @@ describe('withdrawing the entry', () => {
     resized(tree);
     expect(scrollToEnd).toHaveBeenCalledTimes(3);
 
-    touch(tree);
+    act(() => tree.root.findByType(ScrollView).props[moved]());
     resized(tree);
     expect(scrollToEnd).toHaveBeenCalledTimes(3);
   });

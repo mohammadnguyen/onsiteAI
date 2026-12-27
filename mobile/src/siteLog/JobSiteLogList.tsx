@@ -6,7 +6,6 @@ import { JobEntriesUnsupported } from '../api/siteLog';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { entryDayTime, entryFiles, entryIncomplete, entryWriter } from './entryLine';
-import { loadNextPart } from './entryLists';
 import type { JobEntries } from './useJobEntries';
 
 /**
@@ -35,7 +34,7 @@ type Props = {
   ownOnly: boolean | undefined;
 };
 
-function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
+function Entries({ entries: { q, rows, loadMore }, myId, ownOnly }: Props) {
   const s = useScaledStyles(base);
   const { t } = useTranslation();
 
@@ -129,9 +128,8 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
             </Text>
           ) : null}
           <Pressable
-            onPress={() => void loadNextPart(q)}
-            // Asking for more while the list is being read again would cancel
-            // that read and keep the old first part.
+            onPress={loadMore}
+            // While the list is being read again a tap would only wait for it.
             disabled={q.isFetching}
             style={s.action}
             accessibilityRole="button"
