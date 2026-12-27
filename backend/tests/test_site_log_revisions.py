@@ -175,14 +175,23 @@ async def test_the_text_is_stored_as_it_was_sent(client, contributor_token):
     assert (await _correct(client, contributor_token, entry, 2, text=text + " ")).status_code == 201
 
 
-async def test_an_entry_with_files_only_can_be_given_a_text(client, contributor_token):
+async def test_an_entry_with_files_only_can_be_given_a_text_or_withdrawn(
+    client, contributor_token
+):
     photo = {"attachment_client_id": str(uuid.uuid4()), "declared_media_type": "image"}
-    entry = await _capture(client, contributor_token, body_text=None, attachments=[photo])
-    r = await _correct(client, contributor_token, entry, 1, text="Crack above the door")
+    corrected, withdrawn = [
+        await _capture(client, contributor_token, body_text=None, attachments=[photo])
+        for _ in range(2)
+    ]
+    r = await _correct(client, contributor_token, corrected, 1, text="Crack above the door")
     assert r.status_code == 201, r.text
     assert r.json()["revision"]["body_text"] == "Crack above the door"
     # The words are the version's alone: no file is made of them.
-    assert r.json()["attachments"] == entry["attachments"]
+    assert r.json()["attachments"] == corrected["attachments"]
+    # No text before and none after: that is not "the same text again".
+    r = await _withdraw(client, contributor_token, withdrawn, 1)
+    assert r.status_code == 201, r.text
+    assert r.json()["revision"]["withdrawn"] and r.json()["revision"]["body_text"] is None
 
 
 async def test_a_text_may_be_as_long_as_a_captured_one(client, contributor_token, monkeypatch):

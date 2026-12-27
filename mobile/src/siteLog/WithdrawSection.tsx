@@ -1,5 +1,12 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { SiteLogEventOut } from '../api/siteLog';
@@ -20,10 +27,16 @@ const REASONS = ['siteLog.withdraw.mistake', 'siteLog.withdraw.duplicate'] as co
 export function WithdrawSection({
   event,
   onGrow,
+  onSending,
+  onWithdrawn,
 }: {
   event: SiteLogEventOut;
   /** The box opened or got longer, below what the page was showing. */
   onGrow: () => void;
+  /** A withdrawal is on its way, and then no longer. */
+  onSending: (on: boolean) => void;
+  /** It is withdrawn, which the page says at its top. */
+  onWithdrawn: () => void;
 }) {
   const { t } = useTranslation();
   const { mayChange, saving, revise } = useRevise(event);
@@ -32,39 +45,69 @@ export function WithdrawSection({
   const [basedOn, setBasedOn] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [notDone, setNotDone] = useState<NotDone | null>(null);
+  // How tall the box was last.
+  const height = useRef(0);
 
   if (!mayChange) return null;
+  const message =
+    notDone !== null ? (
+      <Text style={s.message} testID="entry-withdraw-message">
+        {t(`siteLog.withdraw.${notDone.kind}`, {
+          detail: notDone.kind === 'refused' ? notDone.detail : '',
+        })}
+      </Text>
+    ) : null;
   if (basedOn === null) {
     return (
-      <Pressable
-        style={s.start}
-        onPress={() => setBasedOn(event.revision.revision_no)}
-        accessibilityRole="button"
-        hitSlop={12}
-        testID="entry-withdraw"
-      >
-        <Text style={s.withdraw}>{t('siteLog.withdraw.start')}</Text>
-      </Pressable>
+      <View style={s.closed}>
+        <Pressable
+          style={s.start}
+          onPress={() => setBasedOn(event.revision.revision_no)}
+          accessibilityRole="button"
+          hitSlop={12}
+          testID="entry-withdraw"
+        >
+          <Text style={s.withdraw}>{t('siteLog.withdraw.start')}</Text>
+        </Pressable>
+        {message}
+      </View>
     );
   }
 
   const canWithdraw = reason !== '' && !saving;
   const withdraw = async () => {
     setNotDone(null);
+    onSending(true);
     const outcome = await revise({ withdrawn: true }, basedOn, reason);
-    // Withdrawn: the page shows it as such now, and this section goes away.
-    if (outcome.kind === 'stale' || outcome.kind === 'saved') return;
+    onSending(false);
+    if (outcome.kind === 'stale') return;
+    if (outcome.kind === 'saved') {
+      // The page shows it as withdrawn now, and this section goes away.
+      onWithdrawn();
+      return;
+    }
     if ('newest' in outcome) setBasedOn(outcome.newest.revision_no);
     setNotDone(outcome);
   };
   const close = () => {
     setBasedOn(null);
     setReason('');
-    setNotDone(null);
+    height.current = 0;
+    // Not when the outcome is unknown: it may have worked, and leaving the box
+    // does not undo it.
+    if (notDone?.kind !== 'unconfirmed') setNotDone(null);
+  };
+  // This also comes when the box only moves, because something above it opened
+  // or closed. Its height can differ by less than a pixel then.
+  const onLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    if (layout.height > height.current + 1) onGrow();
+    height.current = layout.height;
   };
 
   return (
-    <View style={s.box} onLayout={onGrow} testID="entry-withdraw-box">
+    // A view of its own, not the closed section's with a handler added: the web
+    // version never reports the size of such a one.
+    <View key="box" style={s.box} onLayout={onLayout} testID="entry-withdraw-box">
       <Text style={s.title}>{t('siteLog.withdraw.start')}</Text>
       <Text style={s.what}>{t('siteLog.withdraw.what')}</Text>
       <ReasonPicker
@@ -73,13 +116,7 @@ export function WithdrawSection({
         disabled={saving}
         onChange={setReason}
       />
-      {notDone !== null ? (
-        <Text style={s.message} testID="entry-withdraw-message">
-          {t(`siteLog.withdraw.${notDone.kind}`, {
-            detail: notDone.kind === 'refused' ? notDone.detail : '',
-          })}
-        </Text>
-      ) : null}
+      {message}
       <View style={s.buttons}>
         <Pressable
           onPress={() => void withdraw()}
@@ -130,7 +167,8 @@ export function WithdrawnBanner({ event }: { event: SiteLogEventOut }) {
 }
 
 const s = StyleSheet.create({
-  start: { alignSelf: 'flex-start', marginTop: 24 },
+  closed: { marginTop: 24, gap: 8 },
+  start: { alignSelf: 'flex-start' },
   withdraw: { color: tokens.bad, fontWeight: '600', fontSize: 15 },
   box: {
     marginTop: 24,

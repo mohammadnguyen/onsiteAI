@@ -54,6 +54,11 @@ describe('potential-variation copy', () => {
   it('names the pinned text as the entry confirmed when flagging', () => {
     expect(ZH.detail.original).toBe('标记时确认的记录：第 {{n}} 版，记录于 {{time}}');
     expect(EN.detail.original).toBe('Entry as confirmed when flagged: version {{n}}, recorded {{time}}');
+    // A corrected one: its time is the correction's.
+    expect(ZH.detail.original_corrected).toBe('标记时确认的记录：第 {{n}} 版，修改于 {{time}}');
+    expect(EN.detail.original_corrected).toBe(
+      'Entry as confirmed when flagged: version {{n}}, corrected {{time}}',
+    );
   });
 
   it('says why a save was refused when the entry’s job changed, and asks why a flag is moved', () => {

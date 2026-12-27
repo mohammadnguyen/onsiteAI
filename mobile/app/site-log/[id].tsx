@@ -13,7 +13,7 @@ import {
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -26,6 +26,7 @@ import { EntryPvSection } from '../../src/potentialVariations/EntryPvSection';
 import { EntryJobSection } from '../../src/siteLog/EntryJobSection';
 import { EntryTextSection } from '../../src/siteLog/EntryTextSection';
 import { isSameLocalFile } from '../../src/siteLog/localDocument';
+import { NotRefreshed } from '../../src/siteLog/NotRefreshed';
 import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useScreenActive } from '../../src/siteLog/useScreenActive';
 import { WithdrawnBanner, WithdrawSection } from '../../src/siteLog/WithdrawSection';
@@ -200,8 +201,11 @@ export default function SiteLogRecordDetail() {
   }, []);
   const [error, setError] = useState<string | null>(null);
   // While the text is being corrected the page offers no withdrawal: what is
-  // typed must not go with it, and one "why" at a time is enough.
+  // typed must not go with it, and one "why" at a time is enough. And while a
+  // withdrawal is on its way, no correction: that would take the box away, and
+  // with it what became of the withdrawal.
   const [correcting, setCorrecting] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [viewerFailed, setViewerFailed] = useState(false);
@@ -282,6 +286,12 @@ export default function SiteLogRecordDetail() {
     queryFn: () => getEvent(String(id)),
     enabled: Boolean(id),
   });
+  // "Refresh" is for the whole page: the tasks and flags further down fail
+  // along with the entry, and have no button of their own. Every read here has
+  // the entry's id in its key.
+  const qc = useQueryClient();
+  const refresh = () =>
+    qc.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(id) });
 
   // A signed-out or switched session takes everything this screen is
   // showing with it: the viewer closes, the player stops. The rows below
@@ -673,10 +683,22 @@ export default function SiteLogRecordDetail() {
             label={t(`siteLog.status.${e.capture_status}`)}
           />
         </View>
+        {q.isRefetchError ? (
+          <NotRefreshed
+            q={{ isFetching: q.isFetching, refetch: refresh }}
+            message="siteLog.detail.not_refreshed"
+            testID="entry-stale"
+          />
+        ) : null}
         <WithdrawnBanner event={e} />
         <Text style={s.meta}>{new Date(e.created_at).toLocaleString()}</Text>
         <EntryJobSection event={e} />
-        <EntryTextSection event={e} correcting={correcting} onCorrecting={setCorrecting} />
+        <EntryTextSection
+          event={e}
+          correcting={correcting}
+          onCorrecting={setCorrecting}
+          locked={withdrawing}
+        />
 
         {files.map((a) => {
           const stored = a.state === 'stored' && Boolean(a.evidence_id) && canOpenAttachments;
@@ -769,7 +791,12 @@ export default function SiteLogRecordDetail() {
             is independent of the tasks above and changes nothing here. */}
         <EntryPvSection eventId={e.site_log_event_id} withdrawn={e.revision.withdrawn} />
         {correcting ? null : (
-          <WithdrawSection event={e} onGrow={() => scroll.current?.scrollToEnd()} />
+          <WithdrawSection
+            event={e}
+            onGrow={() => scroll.current?.scrollToEnd()}
+            onSending={setWithdrawing}
+            onWithdrawn={() => scroll.current?.scrollTo({ y: 0 })}
+          />
         )}
       </ScrollView>
 

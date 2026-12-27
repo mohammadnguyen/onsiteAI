@@ -35,6 +35,8 @@ jest.mock('../../api/hooks/useJobs', () => ({ useJobs: () => ({ data: [] }) }));
 jest.mock('../../api/hooks/useUsers', () => ({ useUsers: () => ({ data: [] }) }));
 jest.mock('../../siteLog/BackLink', () => ({ BackLink: () => null }));
 jest.mock('../../components/JobPickerSheet', () => ({ JobPickerSheet: () => null }));
+// Reads the entry the task was made from, over the real network (its own test).
+jest.mock('../TaskSourceNote', () => ({ TaskSourceNote: () => null }));
 
 // ---- the fake server ------------------------------------------------------
 type Save = { patch: TaskPatch; answer?: TaskOut; deliver: (t: TaskOut) => void };

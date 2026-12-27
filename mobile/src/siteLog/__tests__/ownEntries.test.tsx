@@ -6,8 +6,9 @@
  * The real screen, request functions, query cache and words; only the server
  * is the test's. Lives under src/ because a file under app/ is a route.
  */
+import { act, type ReactTestRenderer } from 'react-test-renderer';
 import React from 'react';
-import type { ReactTestRenderer } from 'react-test-renderer';
+import { FlatList } from 'react-native';
 import type { QueryClient } from '@tanstack/react-query';
 
 jest.mock('expo-router', () => ({
@@ -25,7 +26,7 @@ jest.mock('../../api/client', () => require('./support/fakeServer'));
 import { initI18n, setLanguage } from '../../i18n';
 import { refreshEntryLists } from '../entryLists';
 import MySiteLogRecords from '../../../app/site-log/index';
-import { server } from './support/fakeServer';
+import { held, noSignal, server } from './support/fakeServer';
 import {
   WORKER,
   entry,
@@ -34,6 +35,7 @@ import {
   idsOf,
   job,
   linesIn,
+  linesOf,
   press,
   render,
   shown,
@@ -61,10 +63,16 @@ beforeEach(async () => {
     entry('e2', { text: 'Room 2 leaks', version: 2 }),
     entry('e3', { text: 'Wrong site', version: 3, withdrawn: true }),
   ];
-  server.on(MINE, (sent) =>
-    entries.filter((e) => sent.include_withdrawn === true || !e.revision.withdrawn),
-  );
+  server.on(MINE, mine);
 });
+
+/** The part of the list that was asked for, as the server has it now. */
+function mine(sent: Record<string, unknown>) {
+  const from = Number(sent.offset);
+  return entries
+    .filter((e) => sent.include_withdrawn === true || !e.revision.withdrawn)
+    .slice(from, from + Number(sent.limit));
+}
 
 afterEach(unmountAll);
 
@@ -117,4 +125,91 @@ it('an entry withdrawn on its page is gone from the list, or marked where such a
   await flush();
   expect(rows(tree)).toEqual(['e1', 'e2', 'e3']);
   expect(linesIn(tree, 'record-status')).toEqual(['Withdrawn', 'Withdrawn', 'Withdrawn']);
+});
+
+it('says when it could not be read again, and reads it again when asked', async () => {
+  const tree = await render(<MySiteLogRecords />);
+  entries = [entry('e1', { version: 2, withdrawn: true }), ...entries.slice(1)];
+  server.on(MINE, () => Promise.reject(noSignal()));
+  refreshEntryLists(client);
+  await flush();
+  expect(rows(tree)).toEqual(['e1', 'e2']);
+  expect(linesIn(tree, 'mine-stale')).toEqual([
+    'Could not refresh, so what is shown here may be out of date.',
+    'Refresh',
+  ]);
+
+  const again = held<unknown>();
+  server.on(MINE, () => again.answer);
+  await press(tree, 'mine-stale-refresh');
+  expect(shown(tree, 'mine-stale-refresh')[0].props.disabled).toBe(true);
+  again.give(entries.slice(1, 2));
+  await flush();
+  expect(rows(tree)).toEqual(['e2']);
+  expect(shown(tree, 'mine-stale')).toHaveLength(0);
+});
+
+it('without any entry on the screen it says that once', async () => {
+  entries = [];
+  const tree = await render(<MySiteLogRecords />);
+  server.on(MINE, () => Promise.reject(noSignal()));
+  refreshEntryLists(client);
+  await flush();
+  expect(linesOf(tree.root)).toContainEqual(
+    expect.stringMatching(/^We could not reach the server/),
+  );
+  expect(shown(tree, 'mine-stale')).toHaveLength(0);
+});
+
+describe('at the end of the list', () => {
+  const texts = (tree: ReactTestRenderer) =>
+    (tree.root.findByType(FlatList).props.data as typeof entries).map((e) => e.revision.body_text);
+  const reachEnd = async (tree: ReactTestRenderer) => {
+    await act(async () => {
+      tree.root.findByType(FlatList).props.onEndReached();
+    });
+    await flush();
+  };
+  const offsets = () => server.sentTo(MINE).map((sent) => sent.offset);
+
+  /** Thirty entries, twenty of them on the screen; the first is corrected then. */
+  async function corrected(): Promise<ReactTestRenderer> {
+    entries = Array.from({ length: 30 }, (_, i) => entry(`n${i}`, { text: `Note ${i}` }));
+    const tree = await render(<MySiteLogRecords />);
+    expect(texts(tree)).toHaveLength(20);
+    entries = [entry('n0', { text: 'Note 0, corrected', version: 2 }), ...entries.slice(1)];
+    return tree;
+  }
+
+  it('waits for a re-read that is under way: the old rows must not stay', async () => {
+    const tree = await corrected();
+    const again = held<unknown>();
+    server.on(MINE, () => again.answer);
+    refreshEntryLists(client);
+    await flush();
+    await reachEnd(tree);
+    server.on(MINE, mine);
+    again.give(entries.slice(0, 20));
+    await flush();
+    expect(texts(tree)).toHaveLength(30);
+    expect(texts(tree)[0]).toBe('Note 0, corrected');
+    // Joined, not started over.
+    expect(offsets()).toEqual([0, 0, 20]);
+  });
+
+  it('after a failed one, reads what is there again before it adds to it', async () => {
+    const tree = await corrected();
+    server.on(MINE, () => Promise.reject(noSignal()));
+    refreshEntryLists(client);
+    await flush();
+    await reachEnd(tree);
+    expect(offsets()).toEqual([0, 0, 0]);
+    expect(shown(tree, 'mine-stale')).toHaveLength(1);
+
+    server.on(MINE, mine);
+    await reachEnd(tree);
+    expect(texts(tree)).toHaveLength(30);
+    expect(texts(tree)[0]).toBe('Note 0, corrected');
+    expect(shown(tree, 'mine-stale')).toHaveLength(0);
+  });
 });

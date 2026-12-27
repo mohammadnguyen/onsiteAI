@@ -78,7 +78,8 @@ function Entries({ entries: { q, rows }, myId, ownOnly }: Props) {
 
   return (
     <>
-      {/* The last read failed: what is shown may be missing the newest. */}
+      {/* The last read failed: the newest may be missing, and what is shown
+          may have been corrected or withdrawn since. */}
       {q.isRefetchError ? (
         <View style={s.stale} testID="job-entries-stale">
           <Text style={s.staleText}>{t('siteLog.job.not_refreshed')}</Text>

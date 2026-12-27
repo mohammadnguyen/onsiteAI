@@ -18,11 +18,14 @@ export function EntryTextSection({
   event,
   correcting,
   onCorrecting,
+  locked,
 }: {
   event: SiteLogEventOut;
   /** Held by the page, which offers no withdrawal meanwhile. */
   correcting: boolean;
   onCorrecting: (on: boolean) => void;
+  /** No correction can be started now. */
+  locked: boolean;
 }) {
   const { t } = useTranslation();
   const { myId, mayChange } = useRevise(event);
@@ -60,11 +63,12 @@ export function EntryTextSection({
             <Pressable
               style={s.correct}
               onPress={() => onCorrecting(true)}
+              disabled={locked}
               accessibilityRole="button"
               hitSlop={12}
               testID="entry-correct"
             >
-              <Text style={s.link}>{t('siteLog.correct.start')}</Text>
+              <Text style={[s.link, locked ? s.dim : null]}>{t('siteLog.correct.start')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -84,4 +88,5 @@ const s = StyleSheet.create({
   // At the right edge, where the job's own "change" is.
   correct: { marginLeft: 'auto' },
   link: { color: tokens.primary, fontWeight: '600', fontSize: 15 },
+  dim: { opacity: 0.4 },
 });

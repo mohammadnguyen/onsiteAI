@@ -29,6 +29,7 @@ import {
   retainedUri,
 } from '../../src/siteLog/files';
 import { formatBytes } from '../../src/siteLog/limits';
+import { NotRefreshed } from '../../src/siteLog/NotRefreshed';
 import { describeMedia } from '../../src/siteLog/summary';
 import { StatusBadge } from '../../src/ui/kit';
 import { tokens } from '../../src/ui/tokens';
@@ -193,6 +194,21 @@ export default function MySiteLogRecords() {
 
   const events = q.data?.pages.flat() ?? [];
 
+  /**
+   * The next part, once what is there is up to date. Asked for while the list
+   * is being read again it would cancel that read, and after a failed one it
+   * would hide that it failed: either way the rows on the screen would stay as
+   * they were, a corrected or withdrawn entry among them.
+   */
+  const loadMore = async () => {
+    if (!q.hasNextPage || q.isFetchingNextPage) return;
+    if (q.isRefetching || q.isRefetchError) {
+      const { isError } = await q.refetch({ cancelRefetch: false });
+      if (isError) return;
+    }
+    await q.fetchNextPage();
+  };
+
   const openRecord = useCallback((id: string) => {
     router.push(`/site-log/${id}` as never);
   }, []);
@@ -225,14 +241,19 @@ export default function MySiteLogRecords() {
         </Text>
       </Pressable>
 
+      {/* Without rows the list itself says that they could not be read. */}
+      {q.isRefetchError && events.length > 0 ? (
+        <View style={s.stale}>
+          <NotRefreshed q={q} message="siteLog.list.not_refreshed" testID="mine-stale" />
+        </View>
+      ) : null}
+
       <FlatList
         data={events}
         keyExtractor={(e) => e.site_log_event_id}
         refreshing={q.isRefetching}
         onRefresh={() => q.refetch()}
-        onEndReached={() => {
-          if (q.hasNextPage && !q.isFetchingNextPage) q.fetchNextPage();
-        }}
+        onEndReached={() => void loadMore()}
         // Inside the list, not above it: unfinished captures accumulate
         // during an outage, and a fixed block of them pushed the saved
         // records - and the older drafts themselves - off the screen with
@@ -400,6 +421,7 @@ const s = StyleSheet.create({
   draftBlock: { paddingHorizontal: 16, paddingBottom: 12 },
   withdrawnToggle: { alignSelf: 'flex-end', paddingHorizontal: 16, paddingBottom: 10 },
   withdrawnToggleText: { color: tokens.primary, fontSize: 13 },
+  stale: { paddingHorizontal: 16, paddingBottom: 10 },
   keptBlock: { paddingBottom: 12 },
   kept: {
     backgroundColor: tokens.surface,

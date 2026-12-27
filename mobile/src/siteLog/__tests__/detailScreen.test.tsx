@@ -58,6 +58,7 @@ jest.mock('react-native-safe-area-context', () => {
 let mockEvent: Record<string, unknown> | undefined;
 jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({ isLoading: false, data: mockEvent }),
+  useQueryClient: () => ({}),
 }));
 
 const mockApiGet = jest.fn();

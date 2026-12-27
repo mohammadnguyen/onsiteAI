@@ -672,6 +672,16 @@ describe('a flag’s detail', () => {
     expect(mockPush).toHaveBeenCalledWith('/site-log/event-1');
   });
 
+  it('a flag on a corrected version: its time is the correction’s, not the recording’s', async () => {
+    const d = detail();
+    const pinned = d.source.pinned && { ...d.source.pinned, revision_no: 2 };
+    mockResults['potential-variations:detail'] = {
+      data: { ...d, source: { ...d.source, revision_no: 2, pinned, current_revision_no: 2 } },
+    };
+    const tree = await render(<PotentialVariationDetail />);
+    expect(allText(tree)).toMatch(/potentialVariations\.detail\.original_corrected\|n=2\|time=/);
+  });
+
   it('says when the entry has a newer version or was withdrawn since', async () => {
     const d = detail();
     mockResults['potential-variations:detail'] = {

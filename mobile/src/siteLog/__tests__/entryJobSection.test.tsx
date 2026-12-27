@@ -420,6 +420,23 @@ describe('moving an entry to another job', () => {
     expect(shown(tree, 'entry-job-confirm-box')).toHaveLength(0);
   });
 
+  it('an answer that is older than what the page knows brings the job only', async () => {
+    const tree = await render(<EntryPage />);
+    const answer = held<unknown>();
+    server.on(MOVE, () => answer.answer);
+    await choose(tree, 'job-2');
+    await type(tree, 'Wrong site picked');
+    await press(tree, 'entry-job-confirm');
+    const withdrawn = entry('e1', { by: OTHER, job: 'job-1', version: 2, withdrawn: true });
+    server.on(READ, () => withdrawn);
+    await readAgain();
+    server.on(READ, () => held().answer);
+    answer.give(unnamed(entry('e1', { by: OTHER, job: 'job-2' })));
+    await flush();
+    expect(jobLine(tree)).toEqual(['Job: Lee Unit']);
+    expect(client.getQueryData(EVENT_KEY)).toEqual({ ...withdrawn, job_id: 'job-2' });
+  });
+
   it('can be left again, and choosing the job it is on does nothing', async () => {
     const tree = await render(<EntryPage />);
     await choose(tree, 'job-2');

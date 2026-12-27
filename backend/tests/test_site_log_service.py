@@ -1034,8 +1034,9 @@ def test_thinness_pins_write_sites():
 
 
 def test_versions_of_an_entry_are_only_ever_added():
-    """One place writes the captured version, one every later one, and nothing
-    in the app changes or deletes a version."""
+    """One place writes the captured version, one every later one, and no
+    statement changes or deletes a version. (That no code changes one it has
+    loaded is looked at in every test: conftest.py.)"""
     app_dir = SERVICES_DIR.parent
     sources = {
         p.relative_to(app_dir).as_posix(): p.read_text(encoding="utf-8")
@@ -1053,9 +1054,25 @@ def test_versions_of_an_entry_are_only_ever_added():
     changing = re.compile(
         r"(update|delete|insert)\(\s*SiteLogEventRevision"
         r"|(?i:update|from|into)\s+site_log_event_revisions"
-        r"|(revision|current)\.\w+ = "
     )
     assert [name for name, text in sources.items() if changing.search(text)] == []
+
+
+async def test_a_changed_or_deleted_version_is_noticed(
+    db_session, seeded_admin, storage, site_log_session_factory
+):
+    """What conftest.py looks for in every test, for once there to be found."""
+    res = await _declare(
+        db_session, storage, site_log_session_factory, seeded_admin, body_text="as captured"
+    )
+    revision = await db_session.get(SiteLogEventRevision, res.view.revision.revision_id)
+    revision.body_text = "something else"
+    with pytest.raises(AssertionError, match="A saved version was changed"):
+        await db_session.flush()
+    db_session.expire(revision)
+    await db_session.delete(revision)
+    with pytest.raises(AssertionError, match="A saved version was changed"):
+        await db_session.flush()
 
 
 LOCK_LATER = frozenset({"_lock_attachments", "_lock_attachment", "_lock_evidence_rows"})
@@ -1719,15 +1736,11 @@ async def test_inline_bytes_come_from_revision_1_not_from_the_request(
     res, eid, inline_id, body = await _inline_declare(
         db_session, storage, site_log_session_factory, seeded_admin
     )
-    revision = (
-        await db_session.execute(
-            select(SiteLogEventRevision).where(
-                SiteLogEventRevision.site_log_event_id == eid,
-                SiteLogEventRevision.revision_no == 1,
-            )
-        )
-    ).scalar_one()
-    revision.body_text = "what the record actually says"
+    await db_session.execute(
+        update(SiteLogEventRevision)
+        .where(SiteLogEventRevision.site_log_event_id == eid)
+        .values(body_text="what the record actually says")
+    )
     await db_session.commit()
 
     await _declare(
@@ -1750,15 +1763,11 @@ async def test_a_missing_revision_1_refuses_rather_than_using_the_request(
     res, eid, inline_id, body = await _inline_declare(
         db_session, storage, site_log_session_factory, seeded_admin
     )
-    revision = (
-        await db_session.execute(
-            select(SiteLogEventRevision).where(
-                SiteLogEventRevision.site_log_event_id == eid,
-                SiteLogEventRevision.revision_no == 1,
-            )
-        )
-    ).scalar_one()
-    revision.body_text = None
+    await db_session.execute(
+        update(SiteLogEventRevision)
+        .where(SiteLogEventRevision.site_log_event_id == eid)
+        .values(body_text=None)
+    )
     await db_session.commit()
 
     replay = await _declare(

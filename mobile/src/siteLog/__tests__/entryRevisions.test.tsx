@@ -190,6 +190,33 @@ const LISTS = [
 
 const NOT_CONFIRMED = 'We could not confirm that this was saved. Try again.';
 
+// What is asked before typed text goes away, by leaving the page or the form.
+const NOT_SAVED = {
+  title: 'Discard this change?',
+  body: 'It has not been saved. What you typed will be lost.',
+  confirmLabel: 'Discard',
+  cancelLabel: 'Keep editing',
+};
+const MAYBE_SAVED = {
+  title: 'This change may already be saved',
+  body: 'We could not confirm it. Anything that was not saved will be lost.',
+  confirmLabel: 'Close',
+  cancelLabel: 'Keep editing',
+};
+
+/** The user tries to leave the page; what they are asked. */
+function askedOnLeaving(): unknown {
+  mockConfirm.mockClear();
+  if (mockLeave?.prevent) mockLeave.onPrevented({ data: { action: {} } });
+  return mockConfirm.mock.lastCall?.[0];
+}
+
+/** They go through with what was asked last. */
+async function goThrough(): Promise<void> {
+  const { onConfirm } = mockConfirm.mock.lastCall?.[0] as { onConfirm: () => void };
+  await act(async () => onConfirm());
+}
+
 describe('who may change an entry', () => {
   it.each([
     ['its writer', WORKER, WORKER, true],
@@ -270,6 +297,42 @@ describe('an entry with more than one version', () => {
   });
 });
 
+describe('an entry that could not be read again', () => {
+  it('says that it may have changed since, and reads it again when asked', async () => {
+    given(WORKER, WORKER);
+    const tree = await open();
+    expect(shown(tree, 'entry-stale')).toHaveLength(0);
+    change(ADMIN, { body_text: 'Room 2 leaks' });
+    server.on(READ, () => Promise.reject(noSignal()));
+    await readAgain();
+    expect(body(tree)).toEqual(['Room 3 leaks']);
+    expect(linesIn(tree, 'entry-stale')).toEqual([
+      'Could not refresh this entry, so what you see may not be its latest state.',
+      'Refresh',
+    ]);
+
+    // The lists further down failed along with it, and have no button of
+    // their own.
+    const below = [
+      ['tasks', 'event', 'e1'],
+      ['potential-variations', 'event', 'e1'],
+    ];
+    const elsewhere = ['tasks', 'event', 'e2'];
+    for (const key of [...below, elsewhere]) client.setQueryData(key, []);
+
+    const again = held<unknown>();
+    server.on(READ, () => again.answer);
+    await press(tree, 'entry-stale-refresh');
+    expect(isOff(tree, 'entry-stale-refresh')).toBe(true);
+    for (const key of below) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(elsewhere)?.isInvalidated).toBe(false);
+    again.give(current());
+    await flush();
+    expect(body(tree)).toEqual(['Room 2 leaks']);
+    expect(shown(tree, 'entry-stale')).toHaveLength(0);
+  });
+});
+
 describe('correcting the text', () => {
   beforeEach(() => given(WORKER, WORKER));
 
@@ -342,10 +405,18 @@ describe('correcting the text', () => {
     expect(body(tree)).toEqual(['Room 2 leaks']);
   });
 
-  it('Cancel puts everything back and sends nothing', async () => {
+  it('Cancel puts everything back and sends nothing, and asks before typed text goes', async () => {
     const tree = await open();
+    await press(tree, 'entry-correct');
+    await press(tree, 'entry-correction-cancel');
+    expect(shown(tree, 'entry-correction')).toHaveLength(0);
+    expect(mockConfirm).not.toHaveBeenCalled();
+
     await correct(tree, 'Room 2 leaks');
     await press(tree, 'entry-correction-cancel');
+    expect(mockConfirm).toHaveBeenLastCalledWith(expect.objectContaining(NOT_SAVED));
+    expect(field(tree)?.value).toBe('Room 2 leaks');
+    await goThrough();
     expect(body(tree)).toEqual(['Room 3 leaks']);
     expect(server.sentTo(REVISE)).toHaveLength(0);
     await press(tree, 'entry-correct');
@@ -476,6 +547,54 @@ describe('correcting the text', () => {
       expect(linesIn(tree, 'entry-correction-message')).toEqual([NOT_CONFIRMED]);
     });
 
+    it('leaving says that it may be saved, whatever is in the field by now', async () => {
+      const tree = await open();
+      await correct(tree, 'Room 2 leaks');
+      server.on(REVISE, () => Promise.reject(noSignal()));
+      server.on(VERSIONS, () => Promise.reject(noSignal()));
+      server.on(READ, () => Promise.reject(noSignal()));
+      await press(tree, 'entry-correction-save');
+      for (const text of ['Room 2 leaks', 'Room 2 leaks badly', 'Room 3 leaks']) {
+        // eslint-disable-next-line no-await-in-loop
+        await type(tree, 'entry-correction-text', text);
+        expect(askedOnLeaving()).toMatchObject(MAYBE_SAVED);
+      }
+      await press(tree, 'entry-correction-cancel');
+      expect(mockConfirm).toHaveBeenLastCalledWith(expect.objectContaining(MAYBE_SAVED));
+      await goThrough();
+      // The old text, and that it may not be the latest.
+      expect(body(tree)).toEqual(['Room 3 leaks']);
+      expect(shown(tree, 'entry-stale')).toHaveLength(1);
+    });
+
+    it('it was saved, but the old text is wanted after all: Save puts that back', async () => {
+      const tree = await open();
+      await correct(tree, 'Room 2 leaks');
+      server.on(REVISE, (sent) => {
+        take(WORKER, sent);
+        throw noSignal();
+      });
+      server.on(VERSIONS, () => Promise.reject(noSignal()));
+      server.on(READ, () => Promise.reject(noSignal()));
+      await press(tree, 'entry-correction-save');
+
+      await type(tree, 'entry-correction-text', 'Room 3 leaks');
+      const answer = held<unknown>();
+      server.on(REVISE, () => answer.answer);
+      server.on(VERSIONS, () => [...versions]);
+      await press(tree, 'entry-correction-save');
+      expect(askedOnLeaving()).toMatchObject({ title: 'Still saving this change' });
+      answer.fail(httpError(409, 'The entry has changed'));
+      await flush();
+      expect(linesIn(tree, 'entry-correction-message')[0]).toMatch(/^Your earlier change is saved/);
+
+      server.on(REVISE, (sent) => take(WORKER, sent));
+      server.on(READ, current);
+      await press(tree, 'entry-correction-save');
+      expect(body(tree)).toEqual(['Room 3 leaks']);
+      expect(newest().revision_no).toBe(3);
+    });
+
     it('it was saved, and somebody has changed the entry since: shows theirs', async () => {
       const tree = await open();
       await correct(tree, 'Room 2 leaks');
@@ -574,8 +693,30 @@ describe('correcting the text', () => {
       expect(linesIn(tree, 'entry-withdrawn')[1]).toBe('Alex Admin · 27/12 14:05 · Duplicate');
 
       await press(tree, 'entry-correction-cancel');
+      expect(mockConfirm).toHaveBeenLastCalledWith(expect.objectContaining(NOT_SAVED));
+      await goThrough();
       expect(body(tree)).toEqual(['Room 3 leaks']);
       expect(shown(tree, 'entry-correct')).toHaveLength(0);
+    });
+
+    it('it was withdrawn before anything was typed: there is nothing left to do', async () => {
+      const tree = await open();
+      await press(tree, 'entry-correct');
+      change(ADMIN, { withdrawn: true });
+      await readAgain();
+      expect(shown(tree, 'entry-correction')).toHaveLength(0);
+      expect(shown(tree, 'entry-withdrawn')).toHaveLength(1);
+    });
+
+    it('it was withdrawn after a save without an answer: that one is not saved any more', async () => {
+      const tree = await open();
+      await correct(tree, 'Room 2 leaks');
+      server.on(REVISE, () => Promise.reject(noSignal()));
+      await press(tree, 'entry-correction-save');
+      change(ADMIN, { withdrawn: true });
+      await readAgain();
+      expect(linesIn(tree, 'entry-correction-message')[0]).toMatch(/so your change was not saved/);
+      expect(askedOnLeaving()).toMatchObject(NOT_SAVED);
     });
 
     it('found out by the page itself: nothing that was typed goes away', async () => {
@@ -637,29 +778,18 @@ describe('correcting the text', () => {
     expect(mockLeave?.prevent).toBe(false);
     await type(tree, 'entry-correction-text', 'Room 2 leaks');
     expect(mockLeave?.prevent).toBe(true);
-    mockLeave?.onPrevented({ data: { action: {} } });
-    expect(mockConfirm).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        title: 'Discard this change?',
-        body: 'It has not been saved. What you typed will be lost.',
-        confirmLabel: 'Discard',
-        cancelLabel: 'Keep editing',
-      }),
-    );
+    expect(askedOnLeaving()).toMatchObject(NOT_SAVED);
 
     const answer = held<unknown>();
     server.on(REVISE, () => answer.answer);
     await press(tree, 'reason:typo');
     await press(tree, 'entry-correction-save');
-    mockLeave?.onPrevented({ data: { action: {} } });
     // Not "discard": it can no longer be taken back.
-    expect(mockConfirm).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        title: 'Still saving this change',
-        confirmLabel: 'Leave anyway',
-        cancelLabel: 'Stay',
-      }),
-    );
+    expect(askedOnLeaving()).toMatchObject({
+      title: 'Still saving this change',
+      confirmLabel: 'Leave anyway',
+      cancelLabel: 'Stay',
+    });
 
     answer.give(take(WORKER, server.sentTo(REVISE)[0]));
     await flush();
@@ -669,6 +799,12 @@ describe('correcting the text', () => {
 
 describe('withdrawing the entry', () => {
   beforeEach(() => given(WORKER, WORKER));
+
+  /** The page's own scrolling; nothing here has a size. */
+  const scrolling = (tree: ReactTestRenderer) =>
+    (tree.root.findByType(ScrollView) as unknown as {
+      instance: { scrollTo: jest.Mock; scrollToEnd: jest.Mock };
+    }).instance;
 
   it('says what happens, asks why, and only then does it', async () => {
     for (const key of LISTS) client.setQueryData(key, []);
@@ -705,18 +841,34 @@ describe('withdrawing the entry', () => {
     }
     expect(shown(tree, 'entry-versions-toggle')).toHaveLength(1);
     for (const key of LISTS) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    // That it is withdrawn is said at the top, and the button was at the end.
+    expect(scrolling(tree).scrollTo).toHaveBeenCalledWith({ y: 0 });
   });
 
-  it('the box is scrolled into view: it opens below the end of the page', async () => {
+  it('the box is scrolled into view when it opens or grows, not when it only moves', async () => {
     const tree = await open();
+    const { scrollToEnd } = scrolling(tree);
+    const laidOut = (y: number, height: number) =>
+      act(() =>
+        shown(tree, 'entry-withdraw-box')[0].props.onLayout({
+          nativeEvent: { layout: { x: 16, y, width: 358, height } },
+        }),
+      );
     await press(tree, 'entry-withdraw');
-    const page = tree.root.findByType(ScrollView) as unknown as {
-      instance: { scrollToEnd: jest.Mock };
-    };
-    const { scrollToEnd } = page.instance;
     expect(scrollToEnd).not.toHaveBeenCalled();
-    act(() => shown(tree, 'entry-withdraw-box')[0].props.onLayout());
+    laidOut(900, 240);
     expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    // Something opened above it. Its height can differ by the rounding then.
+    laidOut(1300, 240.34);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    // The line to type a reason in.
+    laidOut(1300, 290);
+    expect(scrollToEnd).toHaveBeenCalledTimes(2);
+
+    await press(tree, 'entry-withdraw-cancel');
+    await press(tree, 'entry-withdraw');
+    laidOut(1300, 240);
+    expect(scrollToEnd).toHaveBeenCalledTimes(3);
   });
 
   it('can be left again, reason and all', async () => {
@@ -730,16 +882,27 @@ describe('withdrawing the entry', () => {
     expect(server.sentTo(REVISE)).toHaveLength(0);
   });
 
-  it('leaves nothing to tap while it is on its way', async () => {
-    server.on(REVISE, () => held().answer);
+  it('leaves nothing to tap while it is on its way, a correction included', async () => {
+    const answer = held<unknown>();
+    server.on(REVISE, () => answer.answer);
     const tree = await open();
     await press(tree, 'entry-withdraw');
     await press(tree, 'reason:mistake');
+    expect(isOff(tree, 'entry-correct')).toBe(false);
     await press(tree, 'entry-withdraw-confirm');
     expect(shown(tree, 'entry-withdraw-saving')).toHaveLength(1);
-    for (const id of ['reason:duplicate', 'entry-withdraw-confirm', 'entry-withdraw-cancel']) {
-      expect(isOff(tree, id)).toBe(true);
-    }
+    const buttons = [
+      'reason:duplicate',
+      'entry-withdraw-confirm',
+      'entry-withdraw-cancel',
+      // It would take the box away, with what the box has to say.
+      'entry-correct',
+    ];
+    for (const id of buttons) expect(isOff(tree, id)).toBe(true);
+    answer.fail(noSignal());
+    await flush();
+    expect(shown(tree, 'entry-withdraw-message')).toHaveLength(1);
+    for (const id of buttons) expect(isOff(tree, id)).toBe(false);
   });
 
   it('no usable answer, but it is withdrawn: shows that, and nothing went wrong', async () => {
@@ -770,6 +933,41 @@ describe('withdrawing the entry', () => {
     await press(tree, 'entry-withdraw-confirm');
     expect(shown(tree, 'entry-withdrawn')).toHaveLength(1);
     expect(versions).toHaveLength(2);
+  });
+
+  it('left without an answer: it may have worked all the same, and the page keeps saying so', async () => {
+    const tree = await open();
+    await press(tree, 'entry-withdraw');
+    await press(tree, 'reason:mistake');
+    server.on(REVISE, (sent) => {
+      take(WORKER, sent);
+      throw noSignal();
+    });
+    server.on(VERSIONS, () => Promise.reject(noSignal()));
+    server.on(READ, () => Promise.reject(noSignal()));
+    await press(tree, 'entry-withdraw-confirm');
+    await press(tree, 'entry-withdraw-cancel');
+    expect(shown(tree, 'entry-withdraw-box')).toHaveLength(0);
+    expect(linesIn(tree, 'entry-withdraw-message')).toEqual([
+      'We could not confirm that this was withdrawn. Try again.',
+    ]);
+    // On top of the page as well, with a way to find out.
+    server.on(VERSIONS, () => [...versions]);
+    server.on(READ, current);
+    await press(tree, 'entry-stale-refresh');
+    expect(shown(tree, 'entry-withdrawn')).toHaveLength(1);
+    expect(shown(tree, 'entry-withdraw-message')).toHaveLength(0);
+  });
+
+  it('a refusal is not repeated once the box was left', async () => {
+    const tree = await open();
+    await press(tree, 'entry-withdraw');
+    await press(tree, 'reason:mistake');
+    server.on(REVISE, () => Promise.reject(httpError(404, 'Not Found')));
+    await press(tree, 'entry-withdraw-confirm');
+    expect(shown(tree, 'entry-withdraw-message')).toHaveLength(1);
+    await press(tree, 'entry-withdraw-cancel');
+    expect(shown(tree, 'entry-withdraw-message')).toHaveLength(0);
   });
 
   it('the text was changed meanwhile: shows it, and wants another tap', async () => {

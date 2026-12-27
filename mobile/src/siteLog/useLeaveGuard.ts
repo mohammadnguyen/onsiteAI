@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { useAuthStore } from '../store/auth';
@@ -14,6 +15,17 @@ const CAPTURE_QUESTION: LeaveQuestion = {
   confirm: 'siteLog.new.leave_confirm',
   cancel: 'siteLog.new.leave_cancel',
 };
+
+/** Put the question; `onLeave` runs only when they choose to. */
+export function askToLeave(t: TFunction, question: LeaveQuestion, onLeave: () => void): void {
+  confirmDestructive({
+    title: t(question.title),
+    body: t(question.body),
+    confirmLabel: t(question.confirm),
+    cancelLabel: t(question.cancel),
+    onConfirm: onLeave,
+  });
+}
 
 /**
  * Ask before leaving a capture that has not been saved.
@@ -54,18 +66,12 @@ export function useLeaveGuard(
       navigation.dispatch(data.action);
       return;
     }
-    confirmDestructive({
-      title: t(question.title),
-      body: t(question.body),
-      confirmLabel: t(question.confirm),
-      cancelLabel: t(question.cancel),
-      onConfirm: () => {
-        // Checked again HERE: the dialog may be answered after the session
-        // it was asked in has ended, by which point the layout has already
-        // cleared this screen.
-        if (!isSession(openedIn)) return;
-        navigation.dispatch(data.action);
-      },
+    askToLeave(t, question, () => {
+      // Checked again HERE: the dialog may be answered after the session
+      // it was asked in has ended, by which point the layout has already
+      // cleared this screen.
+      if (!isSession(openedIn)) return;
+      navigation.dispatch(data.action);
     });
   });
 }

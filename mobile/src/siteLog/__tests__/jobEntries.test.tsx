@@ -407,7 +407,7 @@ describe('the job page', () => {
       await flush();
       // Said at the end of the list too, where the button is.
       expect(linesIn(tree, 'job-entries-more-failed')).toEqual([
-        'Could not refresh, so the newest entries may be missing.',
+        'Could not refresh, so what is shown here may be out of date.',
       ]);
 
       const again = held<unknown>();

@@ -8,7 +8,7 @@ import { VersionCard } from './EntryVersions';
 import { personName } from './entryLine';
 import { ReasonPicker } from './ReasonPicker';
 import type { NotDone } from './reviseEntry';
-import { type LeaveQuestion, useLeaveGuard } from './useLeaveGuard';
+import { askToLeave, type LeaveQuestion, useLeaveGuard } from './useLeaveGuard';
 import { useRevise } from './useRevise';
 
 const UNSAVED: LeaveQuestion = {
@@ -25,6 +25,14 @@ const STILL_SAVING: LeaveQuestion = {
   cancel: 'siteLog.correct.saving_leave_cancel',
 };
 
+/** After a save without an answer, whatever has been typed since. */
+const MAYBE_SAVED: LeaveQuestion = {
+  title: 'siteLog.correct.unsure_leave_title',
+  body: 'siteLog.correct.unsure_leave_body',
+  confirm: 'common.close',
+  cancel: 'siteLog.correct.leave_cancel',
+};
+
 const REASONS = ['siteLog.correct.typo', 'siteLog.correct.wrong'] as const;
 
 /**
@@ -32,7 +40,8 @@ const REASONS = ['siteLog.correct.typo', 'siteLog.correct.wrong'] as const;
  * and withdrawing"). It asks why, and saves only a text that is another one.
  *
  * What is typed exists nowhere else. So this stays until it is saved or put
- * away, whatever a read in the background brings, and leaving the page asks.
+ * away, whatever a read in the background brings, and leaving it asks: by
+ * Cancel as by leaving the page.
  */
 export function CorrectionForm({
   event,
@@ -50,21 +59,28 @@ export function CorrectionForm({
   const [reason, setReason] = useState('');
   const [notSaved, setNotSaved] = useState<NotDone | null>(null);
 
-  const edited = text !== (base.body_text ?? '');
-  const canSave = edited && text.trim() !== '' && reason !== '' && !saving;
   // A withdrawn entry takes no correction. What was typed can still be read.
   const { withdrawn } = event.revision;
-  useLeaveGuard(edited, saving ? STILL_SAVING : UNSAVED);
+  // A save without an answer may have worked. Then even the text this began
+  // with can be a change to what the entry says now.
+  const noAnswer = notSaved?.kind === 'unconfirmed';
+  const unsure = noAnswer && !withdrawn;
+  const edited = unsure || text !== (base.body_text ?? '');
+  const canSave = edited && text.trim() !== '' && reason !== '' && !saving;
+  const question = saving ? STILL_SAVING : unsure ? MAYBE_SAVED : UNSAVED;
+  useLeaveGuard(edited || saving, question);
 
-  // A try without an answer had worked after all, and the page has read the
-  // entry since. "Try again" would be wrong then.
-  const saved =
-    notSaved?.kind === 'unconfirmed' &&
-    event.revision.revision_no > base.revision_no &&
-    event.revision.body_text === text;
+  // Nothing is left to do here once the page has read that such a save had
+  // worked - "try again" would be wrong then - or that the entry was withdrawn
+  // before anything was typed.
+  const done =
+    (noAnswer &&
+      event.revision.revision_no > base.revision_no &&
+      event.revision.body_text === text) ||
+    (withdrawn && !edited);
   useEffect(() => {
-    if (saved) onClose();
-  }, [saved, onClose]);
+    if (done) onClose();
+  }, [done, onClose]);
 
   const save = async () => {
     setNotSaved(null);
@@ -131,7 +147,7 @@ export function CorrectionForm({
           </Pressable>
         )}
         <Pressable
-          onPress={onClose}
+          onPress={() => (edited ? askToLeave(t, question, onClose) : onClose())}
           disabled={saving}
           accessibilityRole="button"
           hitSlop={12}
