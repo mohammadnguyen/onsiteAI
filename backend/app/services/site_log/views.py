@@ -239,8 +239,8 @@ def _newest_first(
     q: Select[tuple[SiteLogEvent, SiteLogEventRevision, User]], limit: int, offset: int
 ) -> Select[tuple[SiteLogEvent, SiteLogEventRevision, User]]:
     """One capped page of an :func:`_entries_to_list` query. The id separates
-    entries recorded at the same moment, so paging neither repeats nor skips
-    one; it is the order :func:`list_mine` uses."""
+    entries recorded at the same moment, so the pages of an unchanged list
+    neither repeat nor skip one; it is the order :func:`list_mine` uses."""
     return (
         q.order_by(
             SiteLogEvent.created_at.desc(), SiteLogEvent.site_log_event_id.desc()
@@ -357,7 +357,7 @@ async def list_mine(
     "what did I record", not "what exists". It widens nobody's visibility -
     an author can already read every one of these by id.
 
-    Bounded on purpose, like the lists above: it would otherwise grow without
+    Bounded on purpose, like the paged lists above: it would otherwise grow without
     limit and carry every historical attachment with it. The order is
     ``created_at DESC, site_log_event_id DESC`` - the second key makes paging
     stable when two captures share a timestamp, which two offline captures

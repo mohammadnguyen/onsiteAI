@@ -40,7 +40,7 @@ import { tokens } from '../../src/ui/tokens';
 
 export default function MySiteLogRecords() {
   const { t } = useTranslation();
-  const { data: me } = useMe();
+  const { data: me, refetch: readMe } = useMe();
   // /auth/me needs the network; the token does not. On a cold start with no
   // signal the unsent captures on this phone must still be findable, and
   // they must still be the right account's.
@@ -197,8 +197,11 @@ export default function MySiteLogRecords() {
   });
   const next = useNextPart(q, String(withWithdrawn));
   const qc = useQueryClient();
-  // With the number on the admin's line; for anybody else there is none.
+  // Reads the list again, and what the admin's line needs: who is signed in,
+  // while that is not known, and the number. Nobody else has that number
+  // asked for, so for them nothing more is sent.
   const refresh = () => {
+    if (!me) void readMe();
     void q.refetch();
     void qc.invalidateQueries({ queryKey: WITHOUT_JOB_KEY });
   };
@@ -241,7 +244,11 @@ export default function MySiteLogRecords() {
       {/* Without rows the list itself says that they could not be read. */}
       {q.isRefetchError && events.length > 0 ? (
         <View style={s.stale}>
-          <NotRefreshed q={q} message="siteLog.list.not_refreshed" testID="mine-stale" />
+          <NotRefreshed
+            q={{ isFetching: q.isFetching, refetch: refresh }}
+            message="siteLog.list.not_refreshed"
+            testID="mine-stale"
+          />
         </View>
       ) : null}
 

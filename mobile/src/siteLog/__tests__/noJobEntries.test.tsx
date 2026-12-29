@@ -56,6 +56,7 @@ import {
   unnamed,
 } from './support/screens';
 
+const MINE = 'GET /site-log-events/mine';
 const WITHOUT_JOB = 'GET /site-log-events/unassigned';
 
 let client: QueryClient;
@@ -76,7 +77,7 @@ beforeEach(async () => {
   await setLanguage('en');
   signIn(ADMIN);
   server.on('GET /jobs', () => [job('job-1', 'Smith House')]);
-  server.on('GET /site-log-events/mine', () => []);
+  server.on(MINE, () => []);
   waiting = some(3);
   server.on(WITHOUT_JOB, part);
 });
@@ -144,6 +145,27 @@ describe('the line on "My site log"', () => {
     expect(line(tree)[1]).toBe('2 ›');
   });
 
+  it('gets its number back with the list below it', async () => {
+    server.on(MINE, () => [entry('m1', { by: ADMIN })]);
+    const tree = await render(<MySiteLogRecords />);
+    for (const path of [MINE, WITHOUT_JOB]) server.on(path, () => Promise.reject(noSignal()));
+    await pullDown(tree);
+    expect(line(tree)[1]).toBe('›');
+    server.on(MINE, () => [entry('m1', { by: ADMIN })]);
+    server.on(WITHOUT_JOB, part);
+    await press(tree, 'mine-stale-refresh');
+    expect(line(tree)[1]).toBe('3 ›');
+  });
+
+  it('comes by pulling down when it was not known who is reading', async () => {
+    server.on('GET /auth/me', () => Promise.reject(noSignal()));
+    const tree = await render(<MySiteLogRecords />);
+    expect(shown(tree, 'no-job-line')).toHaveLength(0);
+    signIn(ADMIN);
+    await pullDown(tree);
+    expect(line(tree)[1]).toBe('3 ›');
+  });
+
   it.each([
     ['somebody who is no admin', () => signIn(WORKER)],
     ['who is reading not being known', () => server.on('GET /auth/me', () => held().answer)],
@@ -207,6 +229,13 @@ describe('the list behind it', () => {
       '二楼水管漏水',
       '22/12 15:40 · Oscar Other',
     ]);
+  });
+
+  it('says nothing about them before the first answer', async () => {
+    server.on(WITHOUT_JOB, () => held().answer);
+    const tree = await render(<EntriesWithoutJob />);
+    expect(shown(tree, 'no-job-empty')).toHaveLength(0);
+    expect(tree.root.findAllByType(ActivityIndicator)).not.toHaveLength(0);
   });
 
   it('says that there are none, and what an older server is to it', async () => {
@@ -298,6 +327,10 @@ describe('the list behind it', () => {
     // What is there was read, and nothing says that it is old.
     expect(shown(tree, 'no-job-stale')).toHaveLength(0);
     expect(line(mine)[1]).toBe('20+ ›');
+    // It does not ask again by itself.
+    const asked = server.sentTo(WITHOUT_JOB).length;
+    await reachEnd(tree);
+    expect(server.sentTo(WITHOUT_JOB)).toHaveLength(asked);
 
     server.on(WITHOUT_JOB, part);
     await press(tree, 'no-job-more-failed-refresh');

@@ -17,13 +17,13 @@ The package that gives the builder one list of all Site Log entries without a Jo
 ## Scope
 
 - This package only: the change that adds "Entries without a Job" to PRODUCT.md, with its documents, API, mobile screens and tests. No migration.
-- Not covered: notices, choosing the Job in the list or for several entries at once, a suggested Job, everybody's entries in one list (Charter §21), anything on the Job page or in the Jobs list, any extraction or eval work, any other feature.
+- Not covered: notices, choosing the Job in the list or for several entries at once, a suggested Job, everybody's entries that do have a Job in one list (Charter §21), anything on the Job page or in the Jobs list, any extraction or eval work, any other feature.
 - ADR-002's sequence is otherwise unchanged. Any other feature that wants to go ahead of the baseline needs its own exception, with its own reason and scope.
 
 ## Consequences
 
 - No Charter change and no sceptic review: this is not a DIRECTION item. PRODUCT.md states how it is judged.
-- Whoever has the admin role reads everybody's entries without a Job, the other admins' included. No list showed them before.
+- Whoever has the admin role reads everybody's entries without a Job, the other admins' included. No screen showed them before.
 - In the real app the list will bring more entries onto their Jobs, and the reading of the Job page that is due in mid-January 2027 (PRODUCT.md, "A Job shows its Site Log entries") would then measure both together. Whether the real app gets the list before or after that reading is asked with the release.
 - The builder still cannot list withdrawn entries. What exception 006 requires before a real account without the admin role stands.
 - Baseline v0.1 is still required where ADR-002 requires it. The CLAUDE.md eval rule is unaffected: nothing here changes extraction.

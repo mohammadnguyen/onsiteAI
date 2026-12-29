@@ -4,11 +4,10 @@ that have none yet are found ("Entries without a Job", DEC-JOB-ATTR-001).
 Three reads: the entries of one Job, paged, the newest entry of each active
 Job, and the entries without one, paged. Who sees which entries, their order,
 withdrawn entries, the writer's name, and that nothing changed for the routes
-that save. Rows are inserted
-directly, because the moment they were recorded matters here and inside one
-test transaction the database clock stands still. What correcting and
-withdrawing through the server does is in ``test_site_log_revisions.py``.
-Synthetic text only.
+that save. Rows are inserted directly, because the moment they were recorded
+matters here and inside one test transaction the database clock stands still.
+What correcting and withdrawing through the server does is in
+``test_site_log_revisions.py``. Synthetic text only.
 """
 
 from __future__ import annotations
@@ -61,14 +60,17 @@ async def _mk_job(db, admin, *, status=JobStatus.active, name="Job"):
     return job
 
 
-async def _mk_entry(db, author, job, *, minutes=0, text="note", withdrawn=False, media=()):
+async def _mk_entry(
+    db, author, job, *, minutes=0, text="note", withdrawn=False, media=(),
+    status=CaptureStatus.complete,
+):
     """One saved entry, recorded ``minutes`` after T0."""
     entry = SiteLogEvent(
         site_log_event_id=uuid.uuid4(),
         author_user_id=author.user_id,
         job_id=job.job_id if job is not None else None,
         capture_client_id=uuid.uuid4(),
-        capture_status=CaptureStatus.complete,
+        capture_status=status,
         created_at=T0 + timedelta(minutes=minutes),
     )
     db.add(entry)
@@ -367,19 +369,23 @@ async def test_latest_is_the_entry_the_job_puts_first(db_session, seeded_admin):
         assert _ids(first) == [latest[job.job_id]]
 
 
-async def test_another_tenants_entries_are_in_neither_read(db_session, seeded_admin):
+async def test_another_tenants_entries_are_in_none_of_the_reads(db_session, seeded_admin):
     job = await _mk_job(db_session, seeded_admin)
-    entry = await _mk_entry(db_session, seeded_admin, job)
+    moved = [
+        (await _mk_entry(db_session, seeded_admin, where)).site_log_event_id
+        for where in (job, None)
+    ]
     # The whole entry, version included: with only half of it moved, the join
     # between the two would hide it and the tenant filter would go untested.
     for model in (SiteLogEvent, SiteLogEventRevision):
         await db_session.execute(
             update(model)
-            .where(model.site_log_event_id == entry.site_log_event_id)
+            .where(model.site_log_event_id.in_(moved))
             .values(tenant_id=uuid.UUID("00000000-0000-0000-0000-00000000dead"))
         )
     assert await svc.list_job_events(db_session, seeded_admin, job.job_id) == []
     assert await svc.latest_per_job(db_session, seeded_admin) == []
+    assert await svc.list_unassigned(db_session, seeded_admin) == []
 
 
 # ------------------------------------------------------ entries without a Job
@@ -389,19 +395,35 @@ async def test_the_admin_finds_everybodys_entries_without_a_job_others_their_own
     client, db_session, seeded_admin, admin_token, seeded_contributor, contributor_token,
     other_user, other_token,
 ):
-    job = await _mk_job(db_session, seeded_admin)
-    await _mk_entry(db_session, seeded_contributor, None, minutes=1, text="first")
+    partner = User(
+        user_id=uuid.uuid4(), full_name="Second Admin", email="partner@example.com",
+        password_hash=hash_password("x"), role=UserRole.admin,
+        language_preference=LanguageCode.en, is_active=True,
+    )
+    db_session.add(partner)
+    await db_session.flush()
+    job = await _mk_job(db_session, seeded_admin, status=JobStatus.completed)
+    first = await _mk_entry(db_session, seeded_contributor, None, minutes=1, text="first")
     await _mk_entry(db_session, other_user, None, minutes=2, text="second")
     await _mk_entry(db_session, seeded_admin, None, minutes=3, text="third")
     await _mk_entry(db_session, seeded_contributor, job, minutes=4, text="on a job")
     await _mk_entry(db_session, other_user, None, minutes=5, text="gone", withdrawn=True)
+    # Another admin's: a voice note only, and its file has not arrived yet.
+    await _mk_entry(
+        db_session, partner, None, minutes=6, text=None, media=("audio",),
+        status=CaptureStatus.pending_upload,
+    )
+    # Corrected after all of them, and it keeps the place of its day.
+    await _revise(db_session, first, seeded_contributor, 2, "first, corrected")
 
     seen = await client.get(WITHOUT_JOB, headers=_auth(admin_token))
-    assert _texts(seen) == ["third", "second", "first"]  # newest first
+    assert _texts(seen) == [None, "third", "second", "first, corrected"]  # newest first
     assert [e["author"]["full_name"] for e in seen.json()] == [
-        "Seed Admin", "Other Contributor", "Seed Contributor",
+        "Second Admin", "Seed Admin", "Other Contributor", "Seed Contributor",
     ]
-    assert _texts(await client.get(WITHOUT_JOB, headers=_auth(contributor_token))) == ["first"]
+    assert [len(e["attachments"]) for e in seen.json()] == [1, 0, 0, 0]
+    own = await client.get(WITHOUT_JOB, headers=_auth(contributor_token))
+    assert _texts(own) == ["first, corrected"]
     assert _texts(await client.get(WITHOUT_JOB, headers=_auth(other_token))) == ["second"]
     assert (await client.get(WITHOUT_JOB)).status_code == 401
 
@@ -414,6 +436,8 @@ async def test_the_entries_without_a_job_come_in_parts(
         str((await _mk_entry(db_session, seeded_admin, None)).site_log_event_id)
         for _ in range(svc.JOB_PAGE_DEFAULT + 3)
     }
+    # Left out before the parts are cut: a part that comes up short is the last.
+    await _mk_entry(db_session, seeded_admin, None, minutes=1, withdrawn=True)
 
     async def part(query):
         r = await client.get(f"{WITHOUT_JOB}?{query}", headers=_auth(admin_token))
