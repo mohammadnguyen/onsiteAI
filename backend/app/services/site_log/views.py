@@ -88,8 +88,9 @@ class EventView:
 
 @dataclass
 class AuthoredEventView(EventView):
-    """The view of the reads that name the writer: one entry by id, and the
-    two that show entries on their Job (DEC-SITELOG-JOB-001)."""
+    """The view of the reads that name the writer: one entry by id, the two
+    that show entries on their Job (DEC-SITELOG-JOB-001), and the list of
+    entries without one."""
 
     author: User
 
@@ -207,12 +208,13 @@ JOB_PAGE_MAX = 50
 def _entries_to_list(
     user: User,
 ) -> Select[tuple[SiteLogEvent, SiteLogEventRevision, User]]:
-    """The entries the caller may see LISTED on Jobs, each with its current
-    revision and its author.
+    """The entries the caller may see LISTED, on a Job or without one, each
+    with its current revision and its author.
 
-    Who (DEC-SITELOG-JOB-001): an admin lists every author's entries, anybody
-    else only their own. Opening one entry by id keeps its own, wider rule
-    (:func:`can_read_event`); every entry listed here passes it.
+    Who (DEC-SITELOG-JOB-001, and "Entries without a Job" in PRODUCT.md): an
+    admin lists every author's entries, anybody else only their own. Opening
+    one entry by id keeps its own, wider rule (:func:`can_read_event`); every
+    entry listed here passes it.
 
     Withdrawn entries are left out in the query, not after it, so a page is
     never shorter than asked for because of them.
@@ -231,6 +233,21 @@ def _entries_to_list(
     if user.role != UserRole.admin:
         q = q.where(SiteLogEvent.author_user_id == user.user_id)
     return q
+
+
+def _newest_first(
+    q: Select[tuple[SiteLogEvent, SiteLogEventRevision, User]], limit: int, offset: int
+) -> Select[tuple[SiteLogEvent, SiteLogEventRevision, User]]:
+    """One capped page of an :func:`_entries_to_list` query. The id separates
+    entries recorded at the same moment, so paging neither repeats nor skips
+    one; it is the order :func:`list_mine` uses."""
+    return (
+        q.order_by(
+            SiteLogEvent.created_at.desc(), SiteLogEvent.site_log_event_id.desc()
+        )
+        .limit(max(1, min(limit, JOB_PAGE_MAX)))
+        .offset(max(0, offset))
+    )
 
 
 async def _authored_views(
@@ -274,25 +291,29 @@ async def list_job_events(
     limit: int = JOB_PAGE_DEFAULT,
     offset: int = 0,
 ) -> list[AuthoredEventView]:
-    """The entries on one Job, newest first, one capped page at a time.
-
-    A completed Job lists its entries like any other. The order is the one
-    :func:`list_mine` uses: the id separates entries recorded at the same
-    moment, so paging neither repeats nor skips one.
-    """
+    """The entries on one Job, newest first, one capped page at a time. A
+    completed Job lists its entries like any other."""
     job = await db.get(Job, job_id)
     if job is None or not can_read_job(user, job):
         raise SiteLogJobNotFound()
-    return await _authored_views(
-        db,
-        _entries_to_list(user)
-        .where(SiteLogEvent.job_id == job_id)
-        .order_by(
-            SiteLogEvent.created_at.desc(), SiteLogEvent.site_log_event_id.desc()
-        )
-        .limit(max(1, min(limit, JOB_PAGE_MAX)))
-        .offset(max(0, offset)),
-    )
+    q = _entries_to_list(user).where(SiteLogEvent.job_id == job_id)
+    return await _authored_views(db, _newest_first(q, limit, offset))
+
+
+async def list_unassigned(
+    db: AsyncSession,
+    user: User,
+    *,
+    limit: int = JOB_PAGE_DEFAULT,
+    offset: int = 0,
+) -> list[AuthoredEventView]:
+    """The entries that still need a Job, newest first, one capped page at a
+    time: every author's for an admin, who chooses the Job of what others left
+    without one; the caller's own for anybody else. A withdrawn entry needs
+    none.
+    """
+    q = _entries_to_list(user).where(SiteLogEvent.job_id.is_(None))
+    return await _authored_views(db, _newest_first(q, limit, offset))
 
 
 async def latest_per_job(db: AsyncSession, user: User) -> list[AuthoredEventView]:
@@ -336,9 +357,8 @@ async def list_mine(
     "what did I record", not "what exists". It widens nobody's visibility -
     an author can already read every one of these by id.
 
-    Bounded on purpose, like ``list_job_events``. ``list_unassigned`` returns
-    its whole result set; this one would otherwise grow without limit and carry
-    every historical attachment with it. The order is
+    Bounded on purpose, like the lists above: it would otherwise grow without
+    limit and carry every historical attachment with it. The order is
     ``created_at DESC, site_log_event_id DESC`` - the second key makes paging
     stable when two captures share a timestamp, which two offline captures
     submitted together plausibly do.
@@ -365,18 +385,5 @@ async def list_mine(
         q = q.where(SiteLogEvent.capture_client_id == capture_client_id)
     elif not include_withdrawn:
         q = _without_withdrawn(q)
-    events = list((await db.execute(q)).scalars().all())
-    return [await _view(db, e) for e in events]
-
-
-async def list_unassigned(db: AsyncSession, user: User) -> list[EventView]:
-    """Entries that still need a Job. A withdrawn one does not."""
-    q = _without_withdrawn(
-        select(SiteLogEvent)
-        .where(SiteLogEvent.job_id.is_(None), SiteLogEvent.tenant_id == TENANT_ID)
-        .order_by(SiteLogEvent.created_at.asc())
-    )
-    if user.role != UserRole.admin:
-        q = q.where(SiteLogEvent.author_user_id == user.user_id)
     events = list((await db.execute(q)).scalars().all())
     return [await _view(db, e) for e in events]

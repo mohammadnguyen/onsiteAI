@@ -47,10 +47,11 @@ export type SiteLogEventOut = {
   revision: RevisionOut;
   attachments: AttachmentOut[];
   /**
-   * Who wrote it. Sent only by the reads that say so: one entry by id, and
-   * the lists a job shows. The answers to saving and the caller's own lists
-   * do not carry it, and neither does an older server - so absent means "not
-   * known", and an answer without it must not wipe a name already shown.
+   * Who wrote it. Sent only by the reads that say so: one entry by id, the
+   * lists a job shows, and the entries without a job. The answers to saving
+   * and the caller's own list do not carry it, and neither does an older
+   * server - so absent means "not known", and an answer without it must not
+   * wipe a name already shown.
    */
   author?: SiteLogAuthor;
 };
@@ -66,7 +67,7 @@ export type EntryVersion = RevisionOut & { reason: string | null; actor: SiteLog
 /** A change to a saved entry: a corrected text, or the withdrawal of it all. */
 export type EntryChange = { body_text: string } | { withdrawn: true };
 
-/** An entry from one of the lists a job shows: its author is always there. */
+/** An entry from a list that says who wrote it: its author is always there. */
 export type AuthoredEntry = SiteLogEventOut & { author: SiteLogAuthor };
 
 export type AttachmentDeclare = {
@@ -256,6 +257,21 @@ export async function listJobEntries(
   limit = JOB_PAGE_SIZE,
 ): Promise<AuthoredEntry[]> {
   const r = await api.get<SiteLogEventOut[]>(`/jobs/${jobId}/site-log-events`, {
+    params: { offset, limit },
+  });
+  return allAuthored(r.data);
+}
+
+/**
+ * The entries that are on no job, newest first, one page at a time, by the
+ * same rule: everybody's for an admin, their own for anybody else. An older
+ * server sends them all at once and without names, and is refused as well.
+ */
+export async function listWithoutJob(
+  offset = 0,
+  limit = JOB_PAGE_SIZE,
+): Promise<AuthoredEntry[]> {
+  const r = await api.get<SiteLogEventOut[]>('/site-log-events/unassigned', {
     params: { offset, limit },
   });
   return allAuthored(r.data);

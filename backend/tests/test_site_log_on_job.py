@@ -1,8 +1,10 @@
-"""A Job shows its Site Log entries (DEC-SITELOG-JOB-001).
+"""A Job shows its Site Log entries (DEC-SITELOG-JOB-001), and the entries
+that have none yet are found ("Entries without a Job", DEC-JOB-ATTR-001).
 
-Two reads: the entries of one Job, paged, and the newest entry of each active
-Job. Who sees which entries, their order, withdrawn entries, the writer's
-name, and that nothing changed for the routes that save. Rows are inserted
+Three reads: the entries of one Job, paged, the newest entry of each active
+Job, and the entries without one, paged. Who sees which entries, their order,
+withdrawn entries, the writer's name, and that nothing changed for the routes
+that save. Rows are inserted
 directly, because the moment they were recorded matters here and inside one
 test transaction the database clock stands still. What correcting and
 withdrawing through the server does is in ``test_site_log_revisions.py``.
@@ -41,6 +43,7 @@ EVENT_KEYS = {
 }
 WITH_AUTHOR = EVENT_KEYS | {"author"}
 LATEST = "/site-log-events/latest-per-job"
+WITHOUT_JOB = "/site-log-events/unassigned"
 
 
 def _auth(token):
@@ -379,6 +382,76 @@ async def test_another_tenants_entries_are_in_neither_read(db_session, seeded_ad
     assert await svc.latest_per_job(db_session, seeded_admin) == []
 
 
+# ------------------------------------------------------ entries without a Job
+
+
+async def test_the_admin_finds_everybodys_entries_without_a_job_others_their_own(
+    client, db_session, seeded_admin, admin_token, seeded_contributor, contributor_token,
+    other_user, other_token,
+):
+    job = await _mk_job(db_session, seeded_admin)
+    await _mk_entry(db_session, seeded_contributor, None, minutes=1, text="first")
+    await _mk_entry(db_session, other_user, None, minutes=2, text="second")
+    await _mk_entry(db_session, seeded_admin, None, minutes=3, text="third")
+    await _mk_entry(db_session, seeded_contributor, job, minutes=4, text="on a job")
+    await _mk_entry(db_session, other_user, None, minutes=5, text="gone", withdrawn=True)
+
+    seen = await client.get(WITHOUT_JOB, headers=_auth(admin_token))
+    assert _texts(seen) == ["third", "second", "first"]  # newest first
+    assert [e["author"]["full_name"] for e in seen.json()] == [
+        "Seed Admin", "Other Contributor", "Seed Contributor",
+    ]
+    assert _texts(await client.get(WITHOUT_JOB, headers=_auth(contributor_token))) == ["first"]
+    assert _texts(await client.get(WITHOUT_JOB, headers=_auth(other_token))) == ["second"]
+    assert (await client.get(WITHOUT_JOB)).status_code == 401
+
+
+async def test_the_entries_without_a_job_come_in_parts(
+    client, db_session, seeded_admin, admin_token
+):
+    """All recorded at the same moment: no entry comes twice, none is missed."""
+    made = {
+        str((await _mk_entry(db_session, seeded_admin, None)).site_log_event_id)
+        for _ in range(svc.JOB_PAGE_DEFAULT + 3)
+    }
+
+    async def part(query):
+        r = await client.get(f"{WITHOUT_JOB}?{query}", headers=_auth(admin_token))
+        assert r.status_code == 200, r.text
+        return [e["site_log_event_id"] for e in r.json()]
+
+    first, rest = await part(""), await part("offset=20")
+    assert (len(first), len(rest)) == (20, 3)
+    assert set(first) | set(rest) == made
+    assert await part("limit=2&offset=1") == first[1:3]
+    for query in ("limit=51", "limit=0", "offset=-1"):
+        r = await client.get(f"{WITHOUT_JOB}?{query}", headers=_auth(admin_token))
+        assert r.status_code == 422, query
+
+
+async def test_an_entry_outlives_its_writers_account_and_the_admin_gives_it_a_job(
+    client, db_session, seeded_admin, admin_token, other_user
+):
+    job = await _mk_job(db_session, seeded_admin)
+    entry = await _mk_entry(db_session, other_user, None, text="left behind")
+    other_user.is_active = False
+    await db_session.flush()
+    waiting = await client.get(WITHOUT_JOB, headers=_auth(admin_token))
+    assert _texts(waiting) == ["left behind"]
+    assert waiting.json()[0]["author"]["full_name"] == "Other Contributor"
+
+    given = await client.post(
+        f"/site-log-events/{entry.site_log_event_id}/assign-job",
+        json={"job_id": str(job.job_id)}, headers=_auth(admin_token),
+    )
+    assert given.status_code == 200, given.text
+    assert _texts(await client.get(WITHOUT_JOB, headers=_auth(admin_token))) == []
+    on_job = await client.get(_url(job), headers=_auth(admin_token))
+    assert _texts(on_job) == ["left behind"]
+    # It is still that person's entry.
+    assert on_job.json()[0]["author"]["full_name"] == "Other Contributor"
+
+
 # ------------------------------------------------ giving an entry its Job
 
 
@@ -387,7 +460,7 @@ async def test_an_entry_shows_on_the_job_it_is_given_and_moves_with_it(
     site_log_session_factory,
 ):
     """Saved without a Job, given one by its author, moved by the admin: each
-    time both reads follow, with nothing else to do."""
+    time the three reads follow, with nothing else to do."""
     first = await _mk_job(db_session, seeded_admin, name="First")
     second = await _mk_job(db_session, seeded_admin, name="Second")
     saved = await client.post(
@@ -404,6 +477,8 @@ async def test_an_entry_shows_on_the_job_it_is_given_and_moves_with_it(
         for job in (first, second):
             listed = _texts(await client.get(_url(job), headers=_auth(contributor_token)))
             assert listed == (["frame is up"] if str(job.job_id) in on else [])
+        waiting = _texts(await client.get(WITHOUT_JOB, headers=_auth(admin_token)))
+        assert waiting == ([] if on else ["frame is up"])
         return on
 
     assert await where() == []
@@ -435,7 +510,7 @@ async def test_only_the_reads_that_name_the_writer_do(
         (_url(job), WITH_AUTHOR),
         (LATEST, WITH_AUTHOR),
         ("/site-log-events/mine", EVENT_KEYS),
-        ("/site-log-events/unassigned", EVENT_KEYS),
+        (WITHOUT_JOB, WITH_AUTHOR),
     ):
         rows = (await client.get(url, headers=h)).json()
         assert rows and all(set(e) == keys for e in rows), url

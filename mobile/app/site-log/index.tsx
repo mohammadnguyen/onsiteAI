@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import * as Sharing from 'expo-sharing';
 import { useAudioPlayer } from 'expo-audio';
 
@@ -23,6 +23,7 @@ import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useSiteLogDrafts } from '../../src/store/siteLogDrafts';
 import { useKeptRecordings } from '../../src/store/keptRecordings';
 import { confirmDestructive } from '../../src/siteLog/dialogs';
+import { WITHOUT_JOB_KEY } from '../../src/siteLog/entryLists';
 import { useNextPart } from '../../src/siteLog/useNextPart';
 import {
   fileExists,
@@ -31,6 +32,7 @@ import {
 } from '../../src/siteLog/files';
 import { formatBytes } from '../../src/siteLog/limits';
 import { ListEnd } from '../../src/siteLog/ListEnd';
+import { NoJobLine } from '../../src/siteLog/NoJobLine';
 import { NotRefreshed } from '../../src/siteLog/NotRefreshed';
 import { describeMedia } from '../../src/siteLog/summary';
 import { StatusBadge } from '../../src/ui/kit';
@@ -194,6 +196,12 @@ export default function MySiteLogRecords() {
       last.length < MINE_PAGE_SIZE ? undefined : pages.length * MINE_PAGE_SIZE,
   });
   const next = useNextPart(q, String(withWithdrawn));
+  const qc = useQueryClient();
+  // With the number on the admin's line; for anybody else there is none.
+  const refresh = () => {
+    void q.refetch();
+    void qc.invalidateQueries({ queryKey: WITHOUT_JOB_KEY });
+  };
 
   const events = q.data?.pages.flat() ?? [];
 
@@ -217,6 +225,7 @@ export default function MySiteLogRecords() {
           <Text style={s.newButtonText}>{t('siteLog.list.new')}</Text>
         </Pressable>
       </View>
+      {me?.role === 'admin' ? <NoJobLine /> : null}
       <Pressable
         style={s.withdrawnToggle}
         onPress={() => setWithWithdrawn(!withWithdrawn)}
@@ -240,7 +249,7 @@ export default function MySiteLogRecords() {
         data={events}
         keyExtractor={(e) => e.site_log_event_id}
         refreshing={q.isRefetching}
-        onRefresh={() => q.refetch()}
+        onRefresh={refresh}
         onEndReached={next.onEndReached}
         // Inside the list, not above it: unfinished captures accumulate
         // during an outage, and a fixed block of them pushed the saved

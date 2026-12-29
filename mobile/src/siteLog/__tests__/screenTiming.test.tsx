@@ -81,7 +81,12 @@ const mockInvalidate = jest.fn();
 /** "My site log", the entries on a job, and the newest one per job. */
 function expectEveryListRefreshed(): void {
   const keys = mockInvalidate.mock.calls.map(([filter]) => filter.queryKey.join('/'));
-  expect(keys.sort()).toEqual(['site-log/job', 'site-log/latest-per-job', 'site-log/mine']);
+  expect(keys.sort()).toEqual([
+    'site-log/job',
+    'site-log/latest-per-job',
+    'site-log/mine',
+    'site-log/without-job',
+  ]);
 }
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ cancelQueries: jest.fn(), invalidateQueries: mockInvalidate }),

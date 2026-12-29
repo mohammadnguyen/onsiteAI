@@ -1,6 +1,7 @@
 /**
  * One Site Log entry in a line, for the places that show a job's entries
- * (DEC-SITELOG-JOB-001): the Jobs list, the job page's card, and its list.
+ * (DEC-SITELOG-JOB-001): the Jobs list, the job page's card, and its list;
+ * and for the list of the entries without a job.
  *
  * The day is the day the entry was RECORDED - when it reached the server -
  * in this phone's own time. It is never presented as the day the work

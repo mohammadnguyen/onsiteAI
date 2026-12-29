@@ -10,7 +10,8 @@ because the job-scoped listing lives under ``/jobs``):
 * ``POST /site-log-events/{id}/assign-job`` / ``relink-job``.
 * ``POST /site-log-events/{id}/revisions`` — correct the text, or withdraw.
 * ``GET  /site-log-events/{id}/revisions`` — every version, oldest first.
-* ``GET  /site-log-events/unassigned`` (declared before ``/{id}``).
+* ``GET  /site-log-events/unassigned`` — newest first, paged (declared
+  before ``/{id}``).
 * ``GET  /site-log-events/latest-per-job`` (declared before ``/{id}``).
 * ``GET  /site-log-events/{id}``.
 * ``GET  /jobs/{job_id}/site-log-events`` — newest first, paged.
@@ -367,12 +368,19 @@ async def list_mine(
     return [_out(v) for v in views]
 
 
-@router.get("/site-log-events/unassigned", response_model=list[SiteLogEventOut])
+@router.get(
+    "/site-log-events/unassigned", response_model=list[SiteLogEventWithAuthorOut]
+)
 async def list_unassigned(
+    limit: int = Query(svc.JOB_PAGE_DEFAULT, ge=1, le=svc.JOB_PAGE_MAX),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return [_out(v) for v in await svc.list_unassigned(db, user)]
+    """The entries without a Job, newest first, one capped page at a time:
+    every author's for an admin, the caller's own for anybody else."""
+    views = await svc.list_unassigned(db, user, limit=limit, offset=offset)
+    return [_out_with_author(v) for v in views]
 
 
 @router.get(

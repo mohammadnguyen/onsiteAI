@@ -83,6 +83,12 @@ Ack: 79e4d0c77e8c
 
 The authoritative Job on a Capture is set by explicit user selection or confirmation. Navigation context / GPS / contextual intelligence may only prefill a suggestion. Being inside a Job Workspace counts as explicit context. AI inference alone never assigns the final Job. Target: ~one tap.
 
+**Entries without a Job.** An entry can be saved without a Job and is then on none. The builder finds all such entries that have reached the server, whoever wrote them, in one list opened from "My site log": newest first, page by page, with author and day recorded; withdrawn ones are left out. The line that opens it shows how many there are, with a plus when there may be more, and no number when they could not be read. The builder opens an entry and chooses the Job on its page; an entry leaves the list only when it gets a Job or is withdrawn. The app neither chooses nor suggests a Job here. Anybody else finds their own entries, with or without a Job, in their own list. In v1 the builder is the admin role.
+
+Out: a notice, or a number anywhere else; choosing the Job in the list itself, or for several entries at once; marking an entry as belonging to no Job; everybody's entries that do have a Job in one list (Charter §21).
+
+Validation: within four weeks on the real app the builder found an entry of somebody else in this list and put it on its Job. If nobody else saved one without a Job in that time, nothing is judged. Stopping point: this passage. The build goes ahead of ADR-002's baseline step under a scoped exception (`docs/decisions/ADR-002-exception-007-entries-without-a-job.md`).
+
 Source: DEC-JOB-ATTR-001 (Charter Amendment 3)
 Ack: 7a156a02619d
 

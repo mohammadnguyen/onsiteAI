@@ -1,11 +1,10 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { JobEntriesUnsupported } from '../api/siteLog';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
-import { entryDayTime, entryFiles, entryIncomplete, entryWriter } from './entryLine';
+import { AuthoredEntryRow } from './AuthoredEntryRow';
 import type { JobEntries } from './useJobEntries';
 
 /**
@@ -89,34 +88,9 @@ function Entries({ entries: { q, rows, loadMore }, myId, ownOnly }: Props) {
         </Text>
       ) : null}
 
-      {rows.map((e) => {
-        const files = entryFiles(e, t);
-        const body = e.revision.body_text?.trim();
-        const meta = [
-          entryDayTime(e.created_at),
-          entryWriter(e, myId, t),
-          e.revision.internal_location || null,
-          // The files are the title when there is no text.
-          body ? files : null,
-          entryIncomplete(e, t),
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        return (
-          <Pressable
-            key={e.site_log_event_id}
-            style={({ pressed }) => [s.row, pressed && s.pressed]}
-            onPress={() => router.navigate(`/site-log/${e.site_log_event_id}` as never)}
-            accessibilityRole="button"
-            testID={`job-entry:${e.site_log_event_id}`}
-          >
-            <Text style={s.rowText} numberOfLines={2}>
-              {body || files || t('siteLog.list.no_text')}
-            </Text>
-            <Text style={s.rowMeta}>{meta}</Text>
-          </Pressable>
-        );
-      })}
+      {rows.map((e) => (
+        <AuthoredEntryRow key={e.site_log_event_id} entry={e} myId={myId} list="job-entry" />
+      ))}
 
       {q.isFetchingNextPage ? <ActivityIndicator style={s.spinner} /> : null}
       {q.hasNextPage && !q.isFetchingNextPage ? (
@@ -170,17 +144,6 @@ const base = StyleSheet.create({
   },
   staleText: { fontSize: 13, color: tokens.warnMid, textAlign: 'center' },
   note: { fontSize: 12.5, color: tokens.ink3 },
-  row: {
-    gap: 4,
-    borderWidth: 1,
-    borderColor: tokens.line,
-    borderRadius: 14,
-    padding: 12,
-    backgroundColor: tokens.surface,
-  },
-  pressed: { opacity: 0.6 },
-  rowText: { fontSize: 15, color: tokens.ink },
-  rowMeta: { fontSize: 12, color: tokens.ink3, fontVariant: ['tabular-nums'] },
   action: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   actionText: { fontSize: 14.5, fontWeight: '600', color: tokens.primary },
   dim: { opacity: 0.4 },

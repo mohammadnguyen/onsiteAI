@@ -188,6 +188,7 @@ const LISTS = [
   ['site-log', 'mine', 'with-withdrawn'],
   ['site-log', 'job', 'job-1'],
   ['site-log', 'latest-per-job'],
+  ['site-log', 'without-job'],
   ['potential-variations', 'detail', 'pv-1'],
 ];
 
