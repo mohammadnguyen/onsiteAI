@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import * as Sharing from 'expo-sharing';
 import { useAudioPlayer } from 'expo-audio';
 
@@ -23,6 +23,7 @@ import { captureStatusBadgeKey } from '../../src/siteLog/status';
 import { useSiteLogDrafts } from '../../src/store/siteLogDrafts';
 import { useKeptRecordings } from '../../src/store/keptRecordings';
 import { confirmDestructive } from '../../src/siteLog/dialogs';
+import { WITHOUT_JOB_KEY } from '../../src/siteLog/entryLists';
 import { useNextPart } from '../../src/siteLog/useNextPart';
 import {
   fileExists,
@@ -31,6 +32,7 @@ import {
 } from '../../src/siteLog/files';
 import { formatBytes } from '../../src/siteLog/limits';
 import { ListEnd } from '../../src/siteLog/ListEnd';
+import { NoJobLine } from '../../src/siteLog/NoJobLine';
 import { NotRefreshed } from '../../src/siteLog/NotRefreshed';
 import { describeMedia } from '../../src/siteLog/summary';
 import { StatusBadge } from '../../src/ui/kit';
@@ -38,7 +40,7 @@ import { tokens } from '../../src/ui/tokens';
 
 export default function MySiteLogRecords() {
   const { t } = useTranslation();
-  const { data: me } = useMe();
+  const { data: me, refetch: readMe } = useMe();
   // /auth/me needs the network; the token does not. On a cold start with no
   // signal the unsent captures on this phone must still be findable, and
   // they must still be the right account's.
@@ -194,6 +196,15 @@ export default function MySiteLogRecords() {
       last.length < MINE_PAGE_SIZE ? undefined : pages.length * MINE_PAGE_SIZE,
   });
   const next = useNextPart(q, String(withWithdrawn));
+  const qc = useQueryClient();
+  // Reads the list again, and what the admin's line needs: who is signed in,
+  // while that is not known, and the number. Nobody else has that number
+  // asked for, so for them nothing more is sent.
+  const refresh = () => {
+    if (!me) void readMe();
+    void q.refetch();
+    void qc.invalidateQueries({ queryKey: WITHOUT_JOB_KEY });
+  };
 
   const events = q.data?.pages.flat() ?? [];
 
@@ -217,6 +228,7 @@ export default function MySiteLogRecords() {
           <Text style={s.newButtonText}>{t('siteLog.list.new')}</Text>
         </Pressable>
       </View>
+      {me?.role === 'admin' ? <NoJobLine /> : null}
       <Pressable
         style={s.withdrawnToggle}
         onPress={() => setWithWithdrawn(!withWithdrawn)}
@@ -232,7 +244,11 @@ export default function MySiteLogRecords() {
       {/* Without rows the list itself says that they could not be read. */}
       {q.isRefetchError && events.length > 0 ? (
         <View style={s.stale}>
-          <NotRefreshed q={q} message="siteLog.list.not_refreshed" testID="mine-stale" />
+          <NotRefreshed
+            q={{ isFetching: q.isFetching, refetch: refresh }}
+            message="siteLog.list.not_refreshed"
+            testID="mine-stale"
+          />
         </View>
       ) : null}
 
@@ -240,7 +256,7 @@ export default function MySiteLogRecords() {
         data={events}
         keyExtractor={(e) => e.site_log_event_id}
         refreshing={q.isRefetching}
-        onRefresh={() => q.refetch()}
+        onRefresh={refresh}
         onEndReached={next.onEndReached}
         // Inside the list, not above it: unfinished captures accumulate
         // during an outage, and a fixed block of them pushed the saved

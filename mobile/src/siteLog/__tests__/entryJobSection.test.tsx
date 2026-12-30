@@ -207,6 +207,7 @@ describe('putting an entry on a job', () => {
       ['site-log', 'mine'],
       ['site-log', 'job', 'job-1'],
       ['site-log', 'latest-per-job'],
+      ['site-log', 'without-job'],
       ['tasks', 'event', 'e1'],
       ['potential-variations', 'event', 'e1'],
     ];

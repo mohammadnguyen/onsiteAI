@@ -98,9 +98,9 @@ class SiteLogAuthorOut(BaseModel):
 
 class SiteLogEventWithAuthorOut(SiteLogEventOut):
     """The shape of the reads that say who wrote the entry: one entry by id,
-    and the two that show entries on their Job (DEC-SITELOG-JOB-001). The
-    routes that save something, and the caller's own lists, keep the shape
-    above."""
+    the two that show entries on their Job (DEC-SITELOG-JOB-001), and the list
+    of entries without one. The routes that save something, and the caller's
+    own list, keep the shape above."""
 
     author: SiteLogAuthorOut
 

@@ -728,6 +728,13 @@
       "load_more": "Load more",
       "more_failed": "Could not load more. Try again."
     },
+    "no_job": {
+      "line": "Everyone's entries without a job",
+      "title": "Entries without a job",
+      "intro": "Written by anyone and not on a job yet. Open one to set its job.",
+      "empty": "There are no entries without a job.",
+      "unsupported": "They cannot be shown yet."
+    },
     "detail": {
       "title": "Site log record",
       "unassigned": "Not linked to a job",
