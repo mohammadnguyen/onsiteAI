@@ -24,7 +24,7 @@ Ack: d15a6ca6c986
 Source: DEC-SLICE-001 (Charter §62)
 Ack: 6418cdfc4da9
 
-Supporting foundations are limited to what this loop needs: Jobs, project members, project locations, raw evidence storage, Site Log Events, extraction, confirmation, audit history, and basic Tasks where the vertical slice requires them (Charter §62). Nothing downstream (schedule, payments, forecast, quoting) is in Slice 1, except the list of client payments kept by hand ("Client payments" below).
+Supporting foundations are limited to what this loop needs: Jobs, project members, project locations, raw evidence storage, Site Log Events, extraction, confirmation, audit history, and basic Tasks where the vertical slice requires them (Charter §62). Nothing downstream (schedule, payments, forecast, quoting) is in Slice 1, except the list of client payments kept by hand and the pay-day list ("Client payments" and "Pay day" below).
 
 ---
 
@@ -207,6 +207,33 @@ Validation: on running Jobs, from the first payment asked for to the fourth, fou
 Source: DEC-CLIENT-PAY-001 (Charter §31, Amendment 14)
 Ack: 733fa8ba4b25
 
+### Pay day
+
+The builder sets how often wages are paid (weekly, fortnightly or monthly), the next pay day, and which days a pay day pays: the last full week, two weeks (Monday to Sunday) or month before it, or everything up to and including it. It can be switched off again. Wages are paid the way they are paid now; Forey pays nobody.
+
+The list of a pay day has one line for every worker with recorded attendance up to its last day that no payment covers: days, hours, and what they cost by the hourly rate kept with each day, worked out as in the labour summary. The line says what it is made of: days without a rate (then it shows no amount), days without hours (counted with the company's default), a date with more than one day on it, days from before this period, a date this worker was already paid for (such a line is recorded on its own). Attendance from before the day the builder started with is not listed; that day is shown and can be changed. A worker who is not paid through the list, for instance because they send a bill, can be taken off it and put back.
+
+Paid: the builder records that a worker was paid, with the amount and the day, one by one or several together, also before pay day. The amount starts as the cost and can be changed; without a cost the builder types it. Nothing is saved by the first tap: the button that saves names the amount and the day, and for several workers every name and amount stands above it. They are saved together or not at all. If attendance, or an entry by somebody else, has changed the list since the builder last saw it, nothing is saved and they look again.
+
+A day of attendance belongs to one payment at most. So nothing is counted twice when the settings change, and a day recorded late, or a pay day nobody marked, is on the next list. Attendance that was changed after the payment is shown on that payment as days and hours, never as money owed, and nothing changes by itself.
+
+Where it shows: a page of its own, opened from the labour tab and from the settings, with the last pay day and those before it. On Home: one line from pay day until nobody on its list is open; when the list cannot be read, the line says so.
+
+The reminder: once it is switched on there, a phone reminds the builder at a time they choose: on pay day, and for client payments on the day one is expected and on the first day one is overdue. At most one of each kind a day, without a name, a Job or an amount; a second one comes only when the builder moves the time to later on a day whose reminder has already come. The phone plans them itself from what the app last read, so a phone on which the app was not opened for a while can remind of something already done, or not remind at all. The page says whether the phone allows it and when the next one comes. Signing out removes them.
+
+Who: only the builder sees or changes any of it. In v1 the builder is the admin role.
+
+Kept: for every payment who recorded it, the day it was paid, the moment it was entered, the attendance it covered as it was then, and the cost next to the amount. A payment recorded by mistake is taken back and stays on record; its days are open again.
+
+The pages say that no tax is taken off, that superannuation is not in it, and that marking somebody as paid writes no expense: what a Job costs is counted as before.
+
+Out: tax, superannuation, payslips, leave, overtime, allowances and awards; anything owed, advanced or carried over; paying, or a file for a bank; writing expenses; subcontractors' bills; workers seeing it; reports to an authority; reminders sent by the server; AI.
+
+Validation: from the first pay day with attendance, after four of them or ten weeks, whichever comes first. It comes off the screens, with its records kept, if two of those pay days were not fully marked within two days, if a worker was paid twice, short or late because of the list, or if there are fewer than two dated times the reminder or the line on Home caught something. If more than one line in four needed another amount, the amounts go. If no pay day with attendance has come by 30 June 2027, the founder decides whether it stays. Stopping point: this section; nothing is added to it before that reading.
+
+Source: DEC-PAYDAY-001 (Charter Amendment 15)
+Ack: 748d45ff208b
+
 ### Active recall / passive precision
 
 Deliberate captures: tune for recall (a missed client change is worse than one extra confirmation). Passive background detection (when it exists): tune for precision; no false-alert inbox.
@@ -242,7 +269,7 @@ No client accounts required; no subcontractor adoption required.
 Source: DEC-BOUNDARY-PORTAL-001 (Charter §48, §49)
 Ack: c94b9972e91c
 
-Not accounting software: no bank reconciliation, BAS, general ledger, payroll, or full AP/AR accounting. The builder's own record of client payments ("Client payments" above) stays inside this line: nothing in it is read from a bank, matched, credited or reported.
+Not accounting software: no bank reconciliation, BAS, general ledger, payroll, or full AP/AR accounting. The builder's own record of client payments and of pay day ("Client payments" and "Pay day" above) stays inside this line: nothing in it is read from a bank, matched, credited or reported, no tax or superannuation is worked out, and nothing says what a worker is owed.
 
 Source: DEC-BOUNDARY-ACCT-001 (Charter §50)
 Ack: be1d249c590b
