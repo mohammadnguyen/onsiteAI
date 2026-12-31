@@ -769,25 +769,30 @@ describe('the settings', () => {
     expect(shown(tree, 'pay-off-now')).toHaveLength(0);
     expect(shown(tree, 'pay-up-to:pay_day')[0].props.disabled).toBe(true);
 
-    has(payDay(null));
+    has(payDay(null, { settings: { ...SETTINGS, is_on: false, version: 4 } }));
     await readAgain();
     expect(linesIn(tree, 'pay-off-now')[0]).toMatch(/^Pay day is switched off/);
     expect(shown(tree, 'turn-off')).toHaveLength(0);
     server.on(SAVE_SETTINGS, () => has(payDay(payList(6, []), { coming: [day(6)] })));
     await pick(tree, 0, day(6));
     await press(tree, 'payment-save');
-    expect(server.sentTo(SAVE_SETTINGS)).toHaveLength(1);
+    // It was this phone that switched it off: nobody changed it in the meantime.
+    expect(server.sentTo(SAVE_SETTINGS)).toEqual([
+      { expected_version: 4, frequency: 'weekly', up_to: 'before', next_pay_day: day(6) },
+    ]);
     expect(shown(tree, 'pay-off-now')).toHaveLength(0);
     expect(linesIn(tree, 'turn-off')).toEqual(['Switch pay day off']);
   });
 
   it('switching off, changed on another phone: it is about the new settings the next time', async () => {
     has(running);
-    server.on(TURN_OFF, () => {
-      has(payDay(payList(0, [ANNS]), { settings: { ...SETTINGS, version: 4 } }));
-      return Promise.reject(httpError(409, 'settings_changed: changed in the meantime'));
-    });
+    server.on(TURN_OFF, () =>
+      Promise.reject(httpError(409, 'settings_changed: changed in the meantime')),
+    );
     const tree = await render(<SettingsScreen />);
+    // Read here before they press, but nobody told them.
+    has(payDay(payList(0, [ANNS]), { settings: { ...SETTINGS, version: 4 } }));
+    await readAgain();
     await press(tree, 'turn-off');
     await answerYes();
     expect(linesIn(tree, 'turn-off-problem')[0]).toMatch(/^The settings were changed/);

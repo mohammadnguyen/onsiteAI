@@ -46,8 +46,9 @@ export function SettingsForm({
   const back = useOneShotBack('/pay-day' as never);
   const saver = useSavePayDay();
   const turning = useSavePayDay();
-  const version = useSeen(settings?.version ?? 0, saver);
-  const versionToTurnOff = useSeen(settings?.version ?? 0, turning);
+  const version = settings?.version ?? 0;
+  const versionToSave = useSeen(version, saver);
+  const versionToTurnOff = useSeen(version, turning);
   const [frequencyPicked, setFrequency] = useState<PayFrequency | null>(null);
   const [dayPicked, setDay] = useState<string | null>(null);
   const [upToPicked, setUpTo] = useState<PayUpTo | null>(null);
@@ -74,7 +75,8 @@ export function SettingsForm({
     saver.save(
       () =>
         savePayDaySettings({
-          expected_version: version,
+          // Switched off from here: that is no change from another phone.
+          expected_version: isOffNow ? version : versionToSave,
           frequency,
           up_to: upTo,
           ...(running && nextDay === coming[0] ? null : { next_pay_day: nextDay }),
