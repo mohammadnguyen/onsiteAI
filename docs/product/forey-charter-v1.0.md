@@ -170,6 +170,11 @@ Applies-To: slice-1
 
 In the test app a person may ask AI to read the text of one Site Log Event they can read. What it finds is shown on that entry's page, with the original text, to the person who asked and to nobody else: Tasks and Potential Variations, which that person can add, reword or turn down, and plain facts, which are only shown. A Candidate becomes a Task or a Potential Variation only when that person adds it; the record is then theirs, under the same rules as one made by hand. Of a suggestion only the wording is taken over, never an assignee, due date, Job or approval, and the suggested wording of a Potential Variation carries no amount. AI reads only when asked; of the entry it is sent the text, the date and time, and the Job's name or that it has none, and nothing else. The trial ends by itself eight weeks after it is switched on. The real app does not offer this until Baseline v0.1 is on record, the model, prompt, answer format and input in use have been measured on the same unseen notes, and the founder decides separately.
 
+### DEC-CLIENT-PAY-001 — Client payments kept by hand [DECIDED]
+Applies-To: slice-1
+
+In Slice 1 the builder keeps, for each Job, a list of the payments the client is to make, typed in by hand: a name, the amount the client pays and, if known, the day it is expected. The builder records that a payment was asked for, outside Forey, with the amount, the day and the day it is due, and what money arrived for it, with amount and day, in one part or several. These are the builder's own statements: Forey moves no money, issues and sends nothing, and reads no bank account and no invoice. What is still open and what is overdue follow from them and are never stored. That an expected day has come is put to the builder as a question; Forey never says that a stage is finished or that a payment may be claimed. A mistake is taken back and stays on record. Only the builder sees or changes any of it; the phone may remind the builder, without naming a Job, a person or an amount. No payment is created, asked for or marked as received by AI, a Site Log Event, a Task or a Potential Variation. Extra work is a payment typed in like any other and says nothing about a Variation. Milestones tied to progress, preparing or sending a claim or an invoice, online payment, bank matching, credits, money held back, GST reporting and checking what a contract or the law allows remain outside this decision.
+
 ### DEC-GATE-H4-001 — H4 action gate (provisional) [DECIDED]
 Applies-To: h4
 
@@ -1099,7 +1104,9 @@ An authorised user confirms progress.
 
 ---
 
-# 31. Payment Schedule — DIRECTION (original: CORE CAPABILITY; downgraded per Amendment 1)
+# 31. Payment Schedule — DIRECTION (a list of a Job's client payments, kept by hand: DECIDED per Amendment 14) (original: CORE CAPABILITY; downgraded per Amendment 1)
+
+Registry: DEC-CLIENT-PAY-001
 
 Each Job may have a Payment Schedule based on the relevant contract/commercial arrangement.
 
@@ -2019,6 +2026,12 @@ Evidence position, stated plainly: both sceptic reviews returned `insufficient-e
 Founder decision of 2026-12-24, new registry entry **DEC-AI-SUGGEST-001**. Slice 1 runs from capture through Candidate and human confirmation to Site Truth (§62, Amendment 2); so far AI Candidates exist only in the eval tools. This amendment lets the Forey Test app try it in one bounded form: a person asks AI to read one saved entry and gets Tasks and Potential Variations as suggestions, which become records only when that person adds them. For the test app only, it sets aside the line of Amendment 11 that keeps AI-proposed Potential Variations with the paused extraction line. The real app keeps that line and ADR-002's order. Asking back about unclear notes, reading without being asked, voice, photos, and a suggested assignee, date or Job are not part of it.
 
 Evidence position, stated plainly: the sceptic review returned `insufficient-evidence`. No case is on record where making Tasks and flags by hand failed, and the results with this prompt so far come from notes it was tuned on. The trial settles neither point. It shows whether suggestions work on a phone and save work against typing; made-up notes count towards no gate (H1, H2, H3). Record: `docs/decisions/DEC-AI-SUGGEST-001-sceptic-review.md`. The build goes ahead of ADR-002's baseline step under a separate exception limited to the test app: `docs/decisions/ADR-002-exception-004-ai-suggestions-test-app.md`. The amended §38 heading and the new registry entry are acknowledged in PRODUCT.md in the same commit.
+
+### Amendment 14 — Client payments kept by hand (2026-12-31)
+
+Founder decision of 2026-12-31, new registry entry **DEC-CLIENT-PAY-001**. It promotes one bounded part of §31 into Slice 1: a list per Job of what the client is to pay, typed in by the builder, with what was asked for and what arrived. The founder had looked back at what was built and named client payments and pay day as the next two features. "Asked for" means outside Forey: it is the `Mark as invoiced externally` of Amendment 6, kept in the builder's own list, and there is no invoice in Forey. Whatever ties a payment to progress (§31, §32) or prepares or sends a claim remains DIRECTION, the boundary of §50 is unchanged, and the card on Home is a count with a link, not the screen of §47.
+
+Evidence position, stated plainly: the sceptic review returned `insufficient-evidence` (no late, forgotten or disputed payment is on record). The founder had approved the plan before that review came back; its verdict and the changes made because of it go to the founder with the question whether to merge. Whether the list is kept up on real Jobs is unverified; PRODUCT.md states how that is judged. Record: `docs/decisions/DEC-CLIENT-PAY-001-sceptic-review.md`. The amended §31 heading and the new registry entry are acknowledged in PRODUCT.md in the same commit.
 
 ### Repository Authority Split
 

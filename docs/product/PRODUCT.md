@@ -24,7 +24,7 @@ Ack: d15a6ca6c986
 Source: DEC-SLICE-001 (Charter §62)
 Ack: 6418cdfc4da9
 
-Supporting foundations are limited to what this loop needs: Jobs, project members, project locations, raw evidence storage, Site Log Events, extraction, confirmation, audit history, and basic Tasks where the vertical slice requires them (Charter §62). Nothing downstream (schedule, payments, forecast, quoting) is in Slice 1.
+Supporting foundations are limited to what this loop needs: Jobs, project members, project locations, raw evidence storage, Site Log Events, extraction, confirmation, audit history, and basic Tasks where the vertical slice requires them (Charter §62). Nothing downstream (schedule, payments, forecast, quoting) is in Slice 1, except the list of client payments kept by hand ("Client payments" below).
 
 ---
 
@@ -186,6 +186,27 @@ Validation: whether it works on a real phone, and whether reading the cards and 
 Source: DEC-AI-SUGGEST-001 (Charter §22, §38, Amendment 13)
 Ack: 1170f57241f3
 
+### Client payments
+
+Each Job has a list of the payments its client is to make, typed in by the builder from the contract: what the contract calls it, the amount the client pays (with GST where the Job has GST) and, if known, the day it is expected. Extra work is a payment typed in like any other. Forey moves no money and sends nothing; clients pay as before.
+
+Asked for: the builder records that they asked the client, outside Forey, with the amount, the day and the day it is due. Received: the builder records the amount and the day the money arrived, in one part or several, also for a payment that was never asked for. Nothing is saved by the first tap: the button that saves names the amount and the day it will record. More than what is still open is refused, and the same amount entered again within a day is asked about. If the payment was changed since the builder last saw it, nothing is saved and they look again.
+
+What follows from the dates is worked out when it is shown, never stored: overdue from the day after the due day, and from the expected day on the question whether it can be asked for. "Not yet" moves the expected day. The app does not say that a stage is finished, or that the contract or the law allows the claim.
+
+Where it shows. On the Job: received, asked for and still open, not asked for yet, with the contract price next to the sum of the list if the Job has one, and no verdict on the two. In one list over all Jobs, completed ones included: every payment not yet received in full, also those without a day, and the active Jobs that have a contract price and no payments. On Home: one line while something is overdue or the question is due, the two counted apart; when they cannot be read, the line says so. It is a count with a link, not the Today screen (Charter §47). Completing a Job changes nothing about its payments.
+
+Who: only the builder sees or changes any of it. In v1 the builder is the admin role.
+
+Kept: for every change who made it, the day it happened and the moment it was entered. A payment asked for or received by mistake is taken back, and a payment without money on it can be taken off the list; both stay on record. A Job with payments cannot be deleted.
+
+Out: invoices and PDFs; sending anything; online payment; reading, matching or splitting bank transfers; credits and money paid back; statements; GST or BAS figures; amounts from a percentage; repeating payments; money held back; any check of what the contract or the law allows; a link to the Site Log, Tasks, flags or progress; AI.
+
+Validation: on running Jobs, from the first payment asked for to the fourth, four months at most, then compared with the bank account once. It comes off the screens, with its records kept, if money still owed shows as received, if more than one step in five was entered over a week late, or if there are fewer than two dated times it saved a look at the books. If no Job with a contract has started by 30 June 2027, the founder decides whether it stays. Stopping point: this section; nothing is added to it before that reading.
+
+Source: DEC-CLIENT-PAY-001 (Charter §31, Amendment 14)
+Ack: 733fa8ba4b25
+
 ### Active recall / passive precision
 
 Deliberate captures: tune for recall (a missed client change is worse than one extra confirmation). Passive background detection (when it exists): tune for precision; no false-alert inbox.
@@ -221,7 +242,7 @@ No client accounts required; no subcontractor adoption required.
 Source: DEC-BOUNDARY-PORTAL-001 (Charter §48, §49)
 Ack: c94b9972e91c
 
-Not accounting software.
+Not accounting software: no bank reconciliation, BAS, general ledger, payroll, or full AP/AR accounting. The builder's own record of client payments ("Client payments" above) stays inside this line: nothing in it is read from a bank, matched, credited or reported.
 
 Source: DEC-BOUNDARY-ACCT-001 (Charter §50)
 Ack: be1d249c590b
@@ -272,7 +293,7 @@ Ack: 6a5f8a38e45f
 
 ## 4. Explicitly out of Slice 1
 
-Everything the Charter marks DIRECTION (quoting, estimating, signature, schedule beyond slice needs, payments, cost control, forecast, daily-log assembly, comments, weather chains, scope items, Today screen) and everything in DEC-NOTNOW-001. If work seems to need one of these, STOP and surface it — do not build it "small" as a side effect.
+Everything the Charter marks DIRECTION (quoting, estimating, signature, schedule beyond slice needs, payments beyond the list kept by hand ("Client payments" above), cost control, forecast, daily-log assembly, comments, weather chains, scope items, Today screen) and everything in DEC-NOTNOW-001. If work seems to need one of these, STOP and surface it — do not build it "small" as a side effect.
 
 ---
 
