@@ -1483,5 +1483,31 @@
       "not_allowed": "Only an admin can see and change pay day."
     },
     "comma": ", "
+  },
+  "reminders": {
+    "switch": "Remind me on this phone",
+    "time": "At",
+    "about": {
+      "payDay": "The phone reminds you on pay day. The reminder shows no names and no amounts.",
+      "clientPayments": "The phone reminds you on the day a payment is expected, and on the first day one is overdue. The reminder shows no names and no amounts."
+    },
+    "next": "Next one: {{day}}, {{time}}.",
+    "none": "There is no day to remind you of right now.",
+    "not_asked": "This phone has not allowed Forey to remind you yet.",
+    "allow": "Allow",
+    "denied": "This phone does not let Forey remind you. In its settings, tap Notifications, then switch on Allow Notifications.",
+    "phone_settings": "Open the phone settings",
+    "failed": "The phone did not take the reminder. Switch it off and on again.",
+    "only_iphone": "Only an iPhone can remind you.",
+    "notice": {
+      "payDay": {
+        "title": "Pay day today",
+        "body": "Open Forey to see the list"
+      },
+      "clientPayments": {
+        "title": "Client payments",
+        "body": "{{parts}}\nOpen Forey to see which"
+      }
+    }
   }
 }

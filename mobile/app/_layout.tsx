@@ -22,6 +22,7 @@ import i18n, { initI18n } from '../src/i18n';
 import { useFailuresStore } from '../src/store/failures';
 import { useFontScaleStore } from '../src/store/fontScale';
 import { queryClient } from '../src/api/queryClient';
+import { Reminders } from '../src/reminders/Reminders';
 import { resetSessionState } from '../src/store/session';
 import { tokens } from '../src/ui/tokens';
 
@@ -238,6 +239,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <StatusBar style="auto" />
+        {accessToken ? <Reminders /> : null}
         {/* Root Stack (was Slot — back-nav fix): a Stack keeps the
             screens BENEATH a pushed route mounted, so (tabs) preserves
             the active tab across drill-ins. With Slot, every sibling

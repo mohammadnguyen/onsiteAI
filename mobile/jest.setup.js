@@ -20,6 +20,11 @@ jest.mock('expo-crypto', () => {
   };
 });
 
+// A phone that cannot remind (src/reminders/phone.ts).
+jest.mock('expo-notifications', () => {
+  throw new Error('no native part in tests');
+});
+
 // Backed by a global map on purpose: jest.resetModules() gives a test a new
 // module registry, which is how "the app restarted" is expressed - and a
 // restart must find the data still there. A per-module mock would come back

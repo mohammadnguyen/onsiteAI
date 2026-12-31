@@ -6,6 +6,7 @@ import { PAY_DAY } from '../../src/payDay/area';
 import { LeftOut } from '../../src/payDay/LeftOut';
 import { usePayDay } from '../../src/payDay/queries';
 import { SettingsForm } from '../../src/payDay/SettingsForm';
+import { RemindMe } from '../../src/reminders/RemindMe';
 
 export default function PayDaySettingsScreen() {
   const { t } = useTranslation();
@@ -21,7 +22,9 @@ export default function PayDaySettingsScreen() {
               now={now}
               saved={saves > 0}
               onSaved={() => setSaves((n) => n + 1)}
-            />
+            >
+              <RemindMe kind="payDay" />
+            </SettingsForm>
             {now.list !== null && now.left_out.length > 0 ? (
               <LeftOut workers={now.left_out} firstDay={now.list.first_day} />
             ) : null}

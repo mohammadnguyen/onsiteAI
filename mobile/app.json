@@ -51,7 +51,8 @@
         {
           "microphonePermission": "Forey uses the microphone so you can record a voice note for a site log entry."
         }
-      ]
+      ],
+      "./plugins/withoutPush"
     ],
     "experiments": {
       "typedRoutes": true

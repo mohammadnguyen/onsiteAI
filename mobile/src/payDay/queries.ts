@@ -19,6 +19,11 @@ export function usePayDay() {
   return useQuery({ queryKey: NOW_KEY, queryFn: getPayDay, enabled: !!accessToken });
 }
 
+/** The same as it was read last, by whichever page did. Asks for nothing. */
+export function usePayDayAsRead() {
+  return useQuery({ queryKey: NOW_KEY, queryFn: getPayDay, enabled: false });
+}
+
 export function useWorkerPayment(id: string | null) {
   const accessToken = useAuthStore((s) => s.accessToken);
   return useQuery({

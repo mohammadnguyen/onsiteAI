@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -31,12 +31,15 @@ export function SettingsForm({
   now: { settings, coming },
   saved,
   onSaved,
+  children,
 }: {
   now: PayDay;
   /** This is how it was just saved. */
   saved: boolean;
   /** Start again with a new form, from what was saved. */
   onSaved: () => void;
+  /** What else there is to choose while pay day is on. */
+  children: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const today = useToday();
@@ -148,6 +151,7 @@ export function SettingsForm({
           {t('payDay.settings.saved', { day: formatTodayLine(nextDay, i18n.language) })}
         </Note>
       ) : null}
+      {isOn ? children : null}
       {isOn ? (
         <ChangeButton
           saver={turning}

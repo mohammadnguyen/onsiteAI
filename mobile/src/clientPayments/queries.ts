@@ -33,6 +33,11 @@ export function useOpenPayments() {
   return useQuery({ queryKey: OPEN_KEY, queryFn: listOpenPayments, enabled: !!accessToken });
 }
 
+/** The same list as it was read last, by whichever page did. Asks for nothing. */
+export function useOpenPaymentsAsRead() {
+  return useQuery({ queryKey: OPEN_KEY, queryFn: listOpenPayments, enabled: false });
+}
+
 /** The payment as the lists already on the phone have it, the newest of them. */
 function onAList(qc: QueryClient, id: string): ClientPayment | undefined {
   return qc
