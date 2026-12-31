@@ -93,7 +93,7 @@ corrupt each other when run at once.
 Root, from the repository root:
 
 ```bash
-ruff check evals/extraction/tools tests
+ruff check scripts tests
 python -m pytest tests/ -q
 python -m pytest tests/test_check_decision_drift.py -q
 python scripts/check_decision_drift.py --require-full-coverage

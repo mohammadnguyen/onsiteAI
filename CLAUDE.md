@@ -97,12 +97,6 @@ Two gate tiers ("significant" is defined by the Full Gate list):
 
 ---
 
-# Eval Rule
-
-Once the extraction eval harness exists: any change to extraction prompts, context injection, or candidate schema requires re-running the baseline eval and reporting the numbers in the PR alongside the previous baseline.
-
----
-
 # iOS-First Rule
 
 Design for real mobile usage first.

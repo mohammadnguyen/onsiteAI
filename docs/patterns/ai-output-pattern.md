@@ -142,5 +142,3 @@ reading. It is never repaired or shown in part.
   stand-in (`MockLLMParser`; `tests/support/suggestions.py`). No test may
   hit a real LLM endpoint, and `tests/conftest.py` keeps a developer's own
   key out of the suite.
-- A prompt whose quality was measured elsewhere is compared with its
-  source by a test (`tests/test_app_prompt_is_the_measured_one.py`).
