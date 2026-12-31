@@ -63,7 +63,10 @@ export function SettingsForm({
   const nextDay = dayPicked ?? (running ? (coming[0] ?? null) : null);
   const inPast = nextDay !== null && nextDay < today;
   const touched = [frequencyPicked, dayPicked, upToPicked, fromPicked].some((x) => x !== null);
-  const open = saver.phase === 'idle' && turning.phase === 'idle';
+  // No answer came back, but what was read since says that it is off.
+  const isOffNow = turning.phase === 'unsure' && !isOn;
+  const notTurning = turning.phase === 'idle' || isOffNow;
+  const open = saver.phase === 'idle' && notTurning;
   useFormGuard(touched && turning.phase !== 'saved', saver.phase);
 
   const submit = () => {
@@ -74,7 +77,7 @@ export function SettingsForm({
           expected_version: version,
           frequency,
           up_to: upTo,
-          ...(running && dayPicked === null ? null : { next_pay_day: nextDay }),
+          ...(running && nextDay === coming[0] ? null : { next_pay_day: nextDay }),
           ...(fromPicked === null ? null : { counted_from: fromPicked }),
         }),
       onSaved,
@@ -145,7 +148,7 @@ export function SettingsForm({
           dayReadable &&
           fromReadable &&
           (touched || !isOn) &&
-          turning.phase === 'idle'
+          notTurning
         }
         onSave={submit}
       />
@@ -169,6 +172,7 @@ export function SettingsForm({
           buttonTestID="turn-off"
         />
       ) : null}
+      {isOffNow ? <Note testID="pay-off-now">{t('payDay.is_off')}</Note> : null}
     </>
   );
 }

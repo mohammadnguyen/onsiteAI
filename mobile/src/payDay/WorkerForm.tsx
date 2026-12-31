@@ -115,9 +115,12 @@ export function WorkerForm({
         ))}
       </View>
       {once === null ? null : (
-        <Note warn testID="pay-paid-before">
-          {once}
-        </Note>
+        <>
+          <Note warn testID="pay-paid-before">
+            {once}
+          </Note>
+          <Note testID="pay-same-work">{t('payDay.form.same_work')}</Note>
+        </>
       )}
       <AmountField
         label={t('payDay.form.amount')}

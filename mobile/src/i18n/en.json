@@ -1406,7 +1406,8 @@
       "paid_on": "Which day you paid",
       "record": "Record: paid {{name}} {{amount}} on {{day}}",
       "days": "The attendance it covers",
-      "gone": "This worker is not on this list now: recorded already, or their attendance was changed. Go back and look at the list as it is now."
+      "gone": "This worker is not on this list any more. They may have been recorded already, or the list was changed. Go back and look at it as it is now.",
+      "same_work": "If it is the same work, do not pay it again. Take back the earlier payment under Past pay days and record it once more: then it covers this attendance too."
     },
     "all": {
       "title": "Record several",
@@ -1460,7 +1461,8 @@
       "turn_off_body": "There is no list and no reminder any more. What was recorded is kept, and you can switch it on again.",
       "left_out": "Not on the list",
       "put_back_from": "With attendance from",
-      "put_back_from_day": "Put back, with attendance from {{day}}"
+      "put_back_from_day": "Put back, with attendance from {{day}}",
+      "list_from": "The list starts with {{day}} for everybody. Nothing from before that comes onto it."
     },
     "leave_out": {
       "title": "Leave {{name}} off the list from now on?",

@@ -18,7 +18,14 @@ import { whoIs } from './wording';
 
 /** The workers who are not paid through the list, and the way back onto it:
  * from which day their attendance is on it is for the builder to say. */
-export function LeftOut({ workers }: { workers: LeftOutWorker[] }) {
+export function LeftOut({
+  workers,
+  listFrom,
+}: {
+  workers: LeftOutWorker[];
+  /** The day the list itself starts with, for everybody. */
+  listFrom: string;
+}) {
   const s = useScaledStyles(base);
   const { t } = useTranslation();
   const today = useToday();
@@ -26,7 +33,9 @@ export function LeftOut({ workers }: { workers: LeftOutWorker[] }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [readable, setReadable] = useState(true);
-  const open = saver.phase === 'idle';
+  // No answer came back, but whoever was put back is not in here any more.
+  const settled = saver.phase === 'unsure' && !workers.some((w) => w.worker_id === chosen);
+  const open = saver.phase === 'idle' || settled;
   const choose = (id: string | null) => {
     setChosen(id);
     setPicked(null);
@@ -52,7 +61,11 @@ export function LeftOut({ workers }: { workers: LeftOutWorker[] }) {
                 <>
                   <Field
                     label={t('payDay.settings.put_back_from')}
-                    note={t('payDay.settings.from_note')}
+                    note={
+                      day < listFrom
+                        ? t('payDay.settings.list_from', { day: formatDayShort(listFrom, today) })
+                        : t('payDay.settings.from_note')
+                    }
                   >
                     <DueDateField
                       value={day}

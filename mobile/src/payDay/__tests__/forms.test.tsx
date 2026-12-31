@@ -226,7 +226,7 @@ describe('one worker was paid', () => {
       next();
       await readAgain();
     }
-    expect(linesIn(tree, 'pay-gone')[0]).toMatch(/Go back and look at the list as it is now\.$/);
+    expect(linesIn(tree, 'pay-gone')[0]).toMatch(/Go back and look at it as it is now\.$/);
     expect(shown(tree, 'payment-save')).toHaveLength(0);
     // Why nothing was saved still stands there.
     expect(shown(tree, 'payment-problem')).toHaveLength(isSent ? 1 : 0);
@@ -241,11 +241,15 @@ describe('one worker was paid', () => {
     expect(linesIn(tree, 'pay-paid-before')).toEqual([
       `Already paid once for ${shortDay(-9)}: check before you pay`,
     ]);
+    // And what to do when that day was only recorded again.
+    expect(linesIn(tree, 'pay-same-work')[0]).toMatch(/^If it is the same work, do not pay it again\./);
     expect(saveLabel(tree)).toBe(`Record: paid Ann $360 on ${shortDay(0)}`);
     unmountAll();
     freshCache();
     has(payDay(payList(0, [ANNS])));
-    expect(shown(await render(<WorkerScreen />), 'pay-paid-before')).toHaveLength(0);
+    const other = await render(<WorkerScreen />);
+    expect(shown(other, 'pay-paid-before')).toHaveLength(0);
+    expect(shown(other, 'pay-same-work')).toHaveLength(0);
   });
 
   it('says that it is early while the pay day is still to come', async () => {
@@ -277,7 +281,7 @@ describe('one worker was paid', () => {
     await type(tree, 'payment-amount', '1500');
     has(AFTER);
     await readAgain();
-    expect(linesIn(tree, 'pay-gone')[0]).toMatch(/^This worker is not on this list now/);
+    expect(linesIn(tree, 'pay-gone')[0]).toMatch(/^This worker is not on this list any more/);
     expect(shown(tree, 'payment-save')).toHaveLength(0);
     // Whose page it was is still said.
     expect(words(tree)).toContain('Ann');
@@ -657,6 +661,23 @@ describe('the settings', () => {
     ]);
   });
 
+  it('on pay day: the day it is stays that, and the next one is another day', async () => {
+    has(running);
+    server.on(SAVE_SETTINGS, () => running);
+    const tree = await render(<SettingsScreen />);
+    // Chosen in the calendar, but it is the one that stood there.
+    await pick(tree, 0, day(0));
+    await press(tree, 'pay-up-to:pay_day');
+    await press(tree, 'payment-save');
+    // Today is to be skipped.
+    await pick(tree, 0, day(14));
+    await press(tree, 'payment-save');
+    expect(server.sentTo(SAVE_SETTINGS)).toEqual([
+      { expected_version: 3, frequency: 'weekly', up_to: 'pay_day' },
+      { expected_version: 3, frequency: 'weekly', up_to: 'before', next_pay_day: day(14) },
+    ]);
+  });
+
   it('want a new pay day for another rhythm', async () => {
     has(running);
     server.on(SAVE_SETTINGS, () => running);
@@ -737,6 +758,29 @@ describe('the settings', () => {
     expect(moves.back).toHaveBeenCalledTimes(1);
   });
 
+  it('switched off, only the answer was lost: it says so, and can be switched on again', async () => {
+    has(running);
+    server.on(TURN_OFF, NO_ANSWER);
+    const tree = await render(<SettingsScreen />);
+    await press(tree, 'turn-off');
+    await answerYes();
+    // Nobody knows yet: only the same request can be sent again.
+    expect(linesIn(tree, 'turn-off')).toEqual(['Send again']);
+    expect(shown(tree, 'pay-off-now')).toHaveLength(0);
+    expect(shown(tree, 'pay-up-to:pay_day')[0].props.disabled).toBe(true);
+
+    has(payDay(null));
+    await readAgain();
+    expect(linesIn(tree, 'pay-off-now')[0]).toMatch(/^Pay day is switched off/);
+    expect(shown(tree, 'turn-off')).toHaveLength(0);
+    server.on(SAVE_SETTINGS, () => has(payDay(payList(6, []), { coming: [day(6)] })));
+    await pick(tree, 0, day(6));
+    await press(tree, 'payment-save');
+    expect(server.sentTo(SAVE_SETTINGS)).toHaveLength(1);
+    expect(shown(tree, 'pay-off-now')).toHaveLength(0);
+    expect(linesIn(tree, 'turn-off')).toEqual(['Switch pay day off']);
+  });
+
   it('switching off, changed on another phone: it is about the new settings the next time', async () => {
     has(running);
     server.on(TURN_OFF, () => {
@@ -762,19 +806,24 @@ describe('the settings', () => {
 
   it('put a worker back, from a day they choose', async () => {
     const BACK = 'POST /pay-day/workers/w2/put-back';
-    has(payDay(payList(0, [ANNS]), { left_out: [leftOut(BEN, -18), leftOut(CAL, -11)] }));
+    has(payDay(payList(0, [ANNS]), { left_out: [leftOut(BEN, -8), leftOut(CAL, -11)] }));
     server.on(BACK, () => has(payDay(payList(0, [ANNS, BENS]), { left_out: [leftOut(CAL, -11)] })));
     const tree = await render(<SettingsScreen />);
     expect(idsOf(shown(tree, 'left-out:'))).toEqual(['w2', 'w3']);
     await press(tree, 'put-back:w2');
     // One at a time, starting with the day the server says for each of them.
-    expect(linesIn(tree, 'put-back')).toEqual([`Put back, with attendance from ${shortDay(-18)}`]);
+    expect(linesIn(tree, 'put-back')).toEqual([`Put back, with attendance from ${shortDay(-8)}`]);
     expect(linesIn(tree, 'left-out:w2')).toContain(
       'Attendance from before this day is not on the list.',
     );
+    // The list itself starts later than that: said, before they rely on it.
     await pick(tree, 2, day(-20));
+    expect(linesIn(tree, 'left-out:w2')).toContain(
+      `The list starts with ${shortDay(-11)} for everybody. Nothing from before that comes onto it.`,
+    );
+    await pick(tree, 2, day(-10));
     await press(tree, 'put-back');
-    expect(server.sentTo(BACK)).toEqual([{ counted_from: day(-20) }]);
+    expect(server.sentTo(BACK)).toEqual([{ counted_from: day(-10) }]);
     expect(idsOf(shown(tree, 'left-out:'))).toEqual(['w3']);
     expect(shown(tree, 'put-back')).toHaveLength(0);
 
@@ -785,6 +834,22 @@ describe('the settings', () => {
     );
     await press(tree, 'put-back');
     expect(linesIn(tree, 'put-back-problem')).toEqual(['That day is too far away.']);
+  });
+
+  it('put back, only the answer was lost: the others can be put back', async () => {
+    has(payDay(payList(0, [ANNS]), { left_out: [leftOut(BEN, -11), leftOut(CAL, -11)] }));
+    server.on('POST /pay-day/workers/w2/put-back', NO_ANSWER);
+    const tree = await render(<SettingsScreen />);
+    await press(tree, 'put-back:w2');
+    await press(tree, 'put-back');
+    expect(linesIn(tree, 'put-back')).toEqual(['Send again']);
+    expect(shown(tree, 'put-back:w3')[0].props.disabled).toBe(true);
+
+    has(payDay(payList(0, [ANNS, BENS]), { left_out: [leftOut(CAL, -11)] }));
+    await readAgain();
+    await press(tree, 'put-back:w3');
+    expect(linesIn(tree, 'put-back')).toEqual([`Put back, with attendance from ${shortDay(-11)}`]);
+    expect(shown(tree, 'put-back-problem')).toHaveLength(0);
   });
 
   it('an open calendar is closed to taps while the answer is awaited', async () => {
