@@ -69,6 +69,7 @@ def upgrade() -> None:
         sa.Column("frequency", sa.String(16), nullable=False),
         sa.Column("first_pay_day", sa.Date(), nullable=False),
         sa.Column("up_to", sa.String(16), nullable=False),
+        sa.Column("last_before_change", sa.Date(), nullable=True),
         sa.Column("counted_from", sa.Date(), nullable=False),
         sa.Column("counted_from_chosen", sa.Boolean(), nullable=False),
         sa.Column("version", sa.Integer(), nullable=False, server_default="1"),
@@ -156,6 +157,10 @@ def upgrade() -> None:
         sa.Column("hours", sa.Numeric(4, 2), nullable=True),
         sa.Column("rate", sa.Numeric(8, 2), nullable=True),
         sa.Column("counts", sa.Boolean(), nullable=False, server_default="true"),
+        sa.Column("open_again", sa.Boolean(), nullable=False, server_default="false"),
+        sa.CheckConstraint(
+            "NOT (counts AND open_again)", name="ck_worker_payment_day_counts_or_open"
+        ),
     )
     op.create_index(
         "uq_worker_payment_day_entry",

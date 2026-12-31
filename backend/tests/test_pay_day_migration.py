@@ -104,7 +104,7 @@ async def _assert_schema() -> None:
     assert {
         "ck_pay_day_settings_frequency", "ck_pay_day_settings_up_to",
         "ck_pay_day_settings_version_ge_1", "ck_worker_payment_amount_positive",
-        "ck_worker_payment_taken_back_pair",
+        "ck_worker_payment_taken_back_pair", "ck_worker_payment_day_counts_or_open",
     } <= await _constraints("c")
 
     rows = await _query(

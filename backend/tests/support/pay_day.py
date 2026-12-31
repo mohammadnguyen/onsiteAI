@@ -8,27 +8,33 @@ week before that Friday's.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.core.sydney import sydney_today
 from app.models import Job, JobStatus, LabourEntry, PayDayAuditLog, Worker
 from app.services.pay_day import common, payments, settings, views, workers
 
 FRIDAY = "2027-01-08"
 
+_now = [FRIDAY]
+
 
 def set_clock(monkeypatch):
-    """The day it is in Sydney for every part of pay day. Call what comes back
-    to move on."""
-    now = [FRIDAY]
-    for module in (common, payments, settings, views, workers):
-        monkeypatch.setattr(module, "sydney_today", lambda: date.fromisoformat(now[0]))
+    """The day it is in Sydney for every part of pay day, and for attendance that
+    is written down. Call what comes back to move on."""
+
+    def today(moment=None):
+        return sydney_today(moment) if moment else date.fromisoformat(_now[0])
 
     def to(day):
-        now[0] = day
+        _now[0] = day
 
+    to(FRIDAY)
+    for module in (common, payments, settings, views, workers):
+        monkeypatch.setattr(module, "sydney_today", today)
     return to
 
 
@@ -70,9 +76,10 @@ class Site:
         ))
 
     async def day(
-        self, worker, day, *, hours="8", rate="50", fraction="1.0", job=None
+        self, worker, day, *, hours="8", rate="50", fraction="1.0", job=None, at=None
     ) -> LabourEntry:
-        """One attendance record; ``hours`` and ``rate`` may be None."""
+        """One attendance record; ``hours`` and ``rate`` may be None. Written down
+        ``at`` that moment, or in the middle of the day it is."""
         self._job = self._job or await self.job()
         return await self._add(LabourEntry(
             entry_id=uuid.uuid4(), worker_id=worker.worker_id,
@@ -81,6 +88,7 @@ class Site:
             hours=None if hours is None else Decimal(hours),
             rate_snapshot=None if rate is None else Decimal(rate),
             recorded_by_user_id=self.admin.user_id,
+            created_at=at or datetime.fromisoformat(f"{_now[0]}T01:00:00+00:00"),
         ))
 
     async def days(self, worker, *days, **values) -> list[LabourEntry]:

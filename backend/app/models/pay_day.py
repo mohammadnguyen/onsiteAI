@@ -105,7 +105,12 @@ class PayDaySettings(Base):
 
     up_to: Mapped[str] = mapped_column(String(16), nullable=False)
 
-    # Attendance before this day is never on a list.
+    # The last pay day that was over when the pay days were changed: whether
+    # one has gone by since some day must not depend on the ones there are now.
+    last_before_change: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    # Attendance from before this day is not on a list, unless a payment that
+    # covered it was taken back after the day was set (``open_again``).
     counted_from: Mapped[date] = mapped_column(Date, nullable=False)
     # The builder said so themself: then it does not follow the first pay day.
     counted_from_chosen: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -155,7 +160,8 @@ class PayDayWorker(Base):
     # this day in Sydney. Empty: on it again.
     left_out_since: Mapped[date | None] = mapped_column(Date, nullable=True)
 
-    # Set when put back: attendance from while they were left out is not listed.
+    # Set when put back from another day than the one that counted for them:
+    # attendance from while they were left out is not listed.
     counted_from: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     updated_by_user_id: Mapped[uuid.UUID] = mapped_column(
@@ -284,8 +290,16 @@ class WorkerPaymentDay(Base):
     counts: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    # True from then on: the day is on the list however old it is. A start day
+    # put after it later says that it was settled in another way: false again.
+    open_again: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     __table_args__ = (
+        CheckConstraint(
+            "NOT (counts AND open_again)", name="ck_worker_payment_day_counts_or_open"
+        ),
         # An attendance record belongs to one payment at most.
         Index(
             "uq_worker_payment_day_entry",

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +20,7 @@ from app.models.user import User
 from app.services.site_log_access import TENANT_ID
 
 from .calendar import Schedule
-from .common import audit_row, check_near, one_at_a_time
+from .common import audit_row, check_near, one_at_a_time, settle_before
 from .errors import PayDaySettingsChanged, PayDayValidationError
 
 logger = logging.getLogger("app.services.pay_day")
@@ -36,6 +36,23 @@ def schedule_of(row: PayDaySettings) -> Schedule:
         first=row.first_pay_day,
         up_to=PayUpTo(row.up_to),
     )
+
+
+def _last_over(row: PayDaySettings, today: date) -> date | None:
+    """The latest pay day that is over. While there was none yet since they were
+    changed: the last one before that."""
+    return schedule_of(row).latest(today - timedelta(days=1)) or row.last_before_change
+
+
+def went_by(row: PayDaySettings, since: date, today: date) -> bool:
+    """A pay day came after ``since`` and is over, whichever they were then."""
+    last = _last_over(row, today)
+    return last is not None and last > since
+
+
+def start_for(row: PayDaySettings, own: date | None) -> date:
+    """From which day a worker's attendance counts; ``own``: set for them."""
+    return row.counted_from if own is None else max(row.counted_from, own)
 
 
 def _as_written(values: dict) -> dict:
@@ -86,13 +103,12 @@ async def _start_day(
     first_day = schedule.first_day(schedule.first)
     if row is None:
         return first_day
-    was = schedule_of(row)
-    if row.off_since is not None and was.went_by(row.off_since, today):
+    if row.off_since is not None and went_by(row, row.off_since, today):
         return first_day
-    if today > was.first or row.counted_from_chosen:
+    if today > row.first_pay_day or row.counted_from_chosen:
         return row.counted_from
     paid = select(WorkerPayment.worker_payment_id).where(
-        WorkerPayment.tenant_id == TENANT_ID, WorkerPayment.pay_day == was.first
+        WorkerPayment.tenant_id == TENANT_ID, WorkerPayment.pay_day == row.first_pay_day
     )
     if (await db.execute(paid.limit(1))).first() is not None:
         return row.counted_from
@@ -121,12 +137,12 @@ async def save_settings(
     today = sydney_today()
     running = schedule_of(row) if row is not None and row.is_on else None
     first = next_pay_day
-    if running is not None and running.frequency is frequency:
-        # On pay day itself the page can show that one or, once it is done,
-        # the one after it.
-        as_it_is = (None, next(running.coming(today)), running.next_after(today))
-        if next_pay_day in as_it_is:
-            first = running.first
+    if (
+        running is not None
+        and running.frequency is frequency
+        and next_pay_day in (None, next(running.coming(today)))
+    ):
+        first = running.first
     if first is None:
         raise PayDayValidationError("pay_day_missing: the next pay day is needed")
     schedule = Schedule(frequency=frequency, first=first, up_to=up_to)
@@ -155,6 +171,11 @@ async def save_settings(
         raise PayDayValidationError(
             "counted_from_too_late: attendance has to count from before the next pay day"
         )
+    if row is not None:
+        if start > row.counted_from:
+            await settle_before(db, start)
+        if (row.frequency, row.first_pay_day) != (frequency.value, schedule.first):
+            row.last_before_change = _last_over(row, today)
     await _write(db, row, user, PayDayAuditAction.settings_changed, values)
 
 

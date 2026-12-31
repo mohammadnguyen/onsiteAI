@@ -1,4 +1,5 @@
-"""What every change to pay day shares: one lock, one history row, usable days."""
+"""What changes to pay day share: one lock, one history row, usable days, and
+what a later start day settles."""
 
 from __future__ import annotations
 
@@ -6,11 +7,16 @@ import hashlib
 import uuid
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sydney import sydney_today
-from app.models.pay_day import PayDayAuditAction, PayDayAuditLog
+from app.models.pay_day import (
+    PayDayAuditAction,
+    PayDayAuditLog,
+    WorkerPayment,
+    WorkerPaymentDay,
+)
 from app.models.user import User
 from app.services.site_log_access import TENANT_ID
 
@@ -40,6 +46,23 @@ def check_near(day: date, *, happened: bool = False) -> None:
         raise PayDayValidationError("date_in_future: this day is in the future")
     if abs(day - today) > timedelta(days=MAX_DAYS_AWAY):
         raise PayDayValidationError("date_too_far: more than a year away")
+
+
+async def settle_before(
+    db: AsyncSession, day: date, *, worker_id: uuid.UUID | None = None
+) -> None:
+    """Attendance counts from this later day now, for everybody or for one worker.
+    What was worked before it was settled in another way, also the days that a
+    payment taken back had opened again."""
+    q = update(WorkerPaymentDay).where(
+        WorkerPaymentDay.open_again, WorkerPaymentDay.work_date < day
+    )
+    if worker_id is not None:
+        theirs = select(WorkerPayment.worker_payment_id).where(
+            WorkerPayment.worker_id == worker_id
+        )
+        q = q.where(WorkerPaymentDay.worker_payment_id.in_(theirs))
+    await db.execute(q.values(open_again=False))
 
 
 def audit_row(

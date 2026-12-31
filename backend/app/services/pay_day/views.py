@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Date, func, literal, select, tuple_
+from sqlalchemy import Date, func, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sydney import sydney_today
@@ -30,7 +30,7 @@ from app.services.org_settings import get_default_day_hours
 from .calendar import Schedule, over_from
 from .lines import ZERO, Line, Record, line_of
 from .recorded import PaidBefore, PaymentView, by_name, paid_before, paid_for
-from .settings import load_settings, schedule_of
+from .settings import load_settings, schedule_of, start_for, went_by
 
 COMING = 8
 
@@ -61,7 +61,7 @@ class PayList:
 @dataclass(frozen=True)
 class LeftOut:
     worker: Worker
-    # From this day on putting them back loses nothing.
+    # The day that putting them back starts with, unless the builder says another.
     back_from: date
 
 
@@ -76,16 +76,11 @@ class Overview:
 
 
 async def _uncovered(
-    db: AsyncSession,
-    settings: PayDaySettings,
-    last_day: date,
-    *,
-    left_out: bool = False,
-    for_writing: bool = False,
+    db: AsyncSession, settings: PayDaySettings, last_day: date, *, for_writing: bool
 ) -> dict[uuid.UUID, tuple[Worker, list[Record]]]:
-    """Attendance up to ``last_day`` that no payment covers, by worker: of
-    those on the list, or of those ``left_out`` of it. ``for_writing``: nobody
-    can change or delete it until this request is done."""
+    """Attendance up to ``last_day`` that no payment covers, by worker.
+    ``for_writing``: nobody can change or delete it until this request is
+    done."""
     copies = select(WorkerPaymentDay.worker_payment_day_id).where(
         WorkerPaymentDay.labour_entry_id == LabourEntry.entry_id
     )
@@ -97,7 +92,8 @@ async def _uncovered(
         )
         .where(WorkerPaymentDay.counts)
     )
-    since = PayDayWorker.left_out_since
+    # GREATEST leaves out the null of a worker without a day of their own.
+    start = func.greatest(literal(settings.counted_from, Date), PayDayWorker.counted_from)
     q = (
         select(
             LabourEntry,
@@ -111,10 +107,11 @@ async def _uncovered(
         .outerjoin(PayDayWorker, PayDayWorker.worker_id == LabourEntry.worker_id)
         .where(
             LabourEntry.work_date <= last_day,
-            # GREATEST leaves out the null of a worker without a day of their own.
-            LabourEntry.work_date
-            >= func.greatest(literal(settings.counted_from, Date), PayDayWorker.counted_from),
-            since.is_not(None) if left_out else since.is_(None),
+            or_(
+                LabourEntry.work_date >= start,
+                copies.where(WorkerPaymentDay.open_again).exists(),
+            ),
+            PayDayWorker.left_out_since.is_(None),
             ~copies.where(WorkerPaymentDay.counts).exists(),
         )
         # Workers in this order, as saving attendance locks them.
@@ -130,6 +127,7 @@ async def _uncovered(
             Record(
                 entry_id=entry.entry_id,
                 work_date=entry.work_date,
+                entered_on=sydney_today(entry.created_at),
                 job_name=job_name,
                 day_fraction=entry.day_fraction,
                 hours=entry.hours,
@@ -142,13 +140,16 @@ async def _uncovered(
 
 
 def _is_for_the_next(record: Record, payments: Sequence[WorkerPayment]) -> bool:
-    """Recorded after the worker was paid for this pay day: on the next list.
+    """Written down too late for this pay day, on which the worker was paid: on
+    the next list. Too late is after the pay day, and on it for that very day:
+    who is paid in the afternoon has the evening's attendance on the next one.
 
     Not when they were paid early, while its days were still running: the rest
     of them is on this one. And not when a payment that covered it was taken
     back: then it is open at once."""
     return not record.freed and any(
         record.work_date <= p.last_day
+        and (record.entered_on > p.pay_day or record.work_date == p.pay_day)
         and p.recorded_on >= over_from(p.pay_day, p.last_day)
         for p in payments
     )
@@ -212,26 +213,25 @@ async def current_list(
 async def _left_out(
     db: AsyncSession, settings: PayDaySettings, shown: PayList
 ) -> list[LeftOut]:
-    """Who is not on the list. Putting them back starts with the first day of
-    the list that is up. Until a pay day has gone by without them it can undo a
-    slip: then with their oldest open day, if that is older."""
+    """Who is not on the list. Until a pay day has gone by without them it may
+    be a slip: put back from the day that counted for them before, everything is
+    as it was. After that what they worked was settled in another way, and they
+    are back with the period of the list that is up."""
     q = (
-        select(Worker, PayDayWorker.left_out_since)
+        select(Worker, PayDayWorker.left_out_since, PayDayWorker.counted_from)
         .join(PayDayWorker, PayDayWorker.worker_id == Worker.worker_id)
         .where(PayDayWorker.left_out_since.is_not(None))
     )
-    rows = (await db.execute(q)).all()
-    if not rows:
-        return []
-    schedule, today = schedule_of(settings), sydney_today()
-    uncovered = await _uncovered(db, settings, shown.last_day, left_out=True)
-    found = []
-    for worker, since in rows:
-        back_from = shown.first_day
-        if worker.worker_id in uncovered and not schedule.went_by(since, today):
-            _, records = uncovered[worker.worker_id]
-            back_from = min(back_from, records[0].work_date)
-        found.append(LeftOut(worker=worker, back_from=back_from))
+    today = sydney_today()
+    found = [
+        LeftOut(
+            worker=worker,
+            back_from=start_for(settings, shown.first_day)
+            if went_by(settings, since, today)
+            else start_for(settings, own),
+        )
+        for worker, since, own in (await db.execute(q)).all()
+    ]
     return sorted(found, key=lambda x: by_name(x.worker))
 
 

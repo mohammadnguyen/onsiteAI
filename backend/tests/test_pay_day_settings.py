@@ -137,10 +137,9 @@ async def test_nothing_unknown_is_taken(api, values):
 async def test_monthly_on_the_31st_stays_that(api, clock):
     clock("2027-01-31")
     await api.settings(frequency="monthly", next_pay_day="2027-01-31")
-    # Something else is changed, with the next pay day left out or sent as it
-    # is shown. On pay day itself that is the one after it, once it is done.
+    # Something else is changed, with the next pay day left out or sent as it is.
     changes = [
-        ("2027-01-31", {"next_pay_day": "2027-02-28", "up_to": "pay_day"}),
+        ("2027-01-31", {"next_pay_day": "2027-01-31", "up_to": "pay_day"}),
         ("2027-02-10", {"next_pay_day": None}),
         ("2027-02-10", {"next_pay_day": "2027-02-28", "up_to": "pay_day"}),
     ]
@@ -153,6 +152,16 @@ async def test_monthly_on_the_31st_stays_that(api, clock):
     # Another day is another day.
     shown = await api.settings(version=4, frequency="monthly", next_pay_day="2027-02-27")
     assert shown["coming"][:2] == ["2027-02-27", "2027-03-27"]
+
+
+async def test_a_pay_day_that_is_skipped(api, site):
+    """It is pay day, Ana is open, and the builder chooses the Friday after it:
+    today is no pay day any more, and her days are on that list."""
+    await site.day(await site.worker("Ana"), "2026-12-28")
+    await api.settings()
+    shown = await api.settings(version=1, next_pay_day="2027-01-15")
+    assert (shown["list"]["pay_day"], shown["coming"][0]) == ("2027-01-15", "2027-01-15")
+    assert dates(lines(shown)["Ana"]) == ["2026-12-28"]
 
 
 async def test_another_rhythm_starts_on_the_day_they_say(api, clock):
@@ -204,6 +213,16 @@ async def test_while_it_is_being_set_up(api, choices, counted_from):
     for version, choice in enumerate(choices):
         shown = await api.settings(version=version, **choice)
     assert shown["settings"]["counted_from"] == counted_from
+
+
+async def test_an_earlier_start_after_somebody_was_paid(api, site):
+    """The older days were written down in time: they are on this list, not on
+    the next one."""
+    await site.days(await site.worker("Ana"), "2026-12-22", "2026-12-28")
+    after = await api.pay(await api.settings())
+    assert after["list"]["open"] == []
+    shown = await api.settings(version=1, counted_from="2026-12-21")
+    assert (shown["list"]["pay_day"], dates(lines(shown)["Ana"])) == (FRIDAY, ["2026-12-22"])
 
 
 @pytest.mark.parametrize("how", ["somebody was paid", "the first pay day is over"])

@@ -2,8 +2,9 @@
 
 Months of a small made-up company, by chance but the same every time. Days are
 recorded, changed, deleted and recorded again; workers are paid early, on the
-day, late or not at all; payments are taken back; the rhythm changes; pay day
-is switched off and on; somebody is left out and put back.
+day, late or not at all; payments are taken back; the rhythm changes, and from
+which day attendance counts; pay day is switched off and on; somebody is left
+out and put back, on purpose or by a slip.
 
 After every step the list is compared with a slow and simple reckoning in
 plain Python, and no day may drop off by itself. At the end everybody is paid,
@@ -21,6 +22,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import NamedTuple
 
 import pytest
 from sqlalchemy import select
@@ -36,12 +38,30 @@ pytestmark = pytest.mark.asyncio
 STEPS = 90
 
 
+class Worked(NamedTuple):
+    worker: uuid.UUID
+    day: date
+    job: uuid.UUID
+    written_down: date
+
+
+class Settled(NamedTuple):
+    """The builder said, or it follows from a long time off: what was worked
+    before this day was settled in another way."""
+
+    step: int
+    before: date
+    # None: of everybody.
+    worker: uuid.UUID | None
+
+
 @dataclass
 class Payment:
     row: WorkerPayment
     entries: set[uuid.UUID]
     dates: set[date]
-    stands: bool = True
+    # The step at which it was taken back.
+    back: int | None = None
 
 
 @dataclass
@@ -52,54 +72,84 @@ class Company:
     chance: random.Random
     today: date = date(2027, 1, 8)
     workers: list = field(default_factory=list)
-    # What was worked and still stands: the worker, the date and the Job.
-    records: dict[uuid.UUID, tuple] = field(default_factory=dict)
+    step: int = 0
+    # What was worked and still stands.
+    records: dict[uuid.UUID, Worked] = field(default_factory=dict)
     payments: list[Payment] = field(default_factory=list)
+    settled: list[Settled] = field(default_factory=list)
+    # The pay days that came and are over, whatever they are now.
+    over: list[date] = field(default_factory=list)
     left_out: dict[uuid.UUID, date] = field(default_factory=dict)
-    # Of a worker who was put back.
+    # Of a worker who was put back from another day than the one that counted.
     own_start: dict[uuid.UUID, date] = field(default_factory=dict)
 
     async def build(self):
         self.site = Site(self.db, self.admin)
         self.workers = [await self.site.worker(name) for name in ("Ana", "Ben", "Cal")]
         self.jobs = [await self.site.job(name) for name in ("House", "Garage")]
-        self.move(0)
+        await self.move(0)
         await self.settings()
         return self
 
-    def move(self, days):
-        self.today += timedelta(days=days)
+    async def move(self, days):
+        """Day by day: a pay day that nobody moved away until its end is over."""
+        row = await load_settings(self.db)
+        for _ in range(days):
+            if schedule_of(row).latest(self.today) == self.today:
+                self.over.append(self.today)
+            self.today += timedelta(days=1)
         self.clock(self.today.isoformat())
 
     # --- the simple reckoning ----------------------------------------------------
 
-    def standing(self) -> list[Payment]:
-        return [p for p in self.payments if p.stands]
+    def went_by(self, since) -> bool:
+        return any(day > since for day in self.over)
 
-    def counted(self, start) -> dict[uuid.UUID, tuple]:
+    def standing(self) -> list[Payment]:
+        return [p for p in self.payments if p.back is None]
+
+    def start_of(self, worker, start) -> date:
+        return max(start, self.own_start.get(worker, start))
+
+    def opened_again(self, entry) -> bool:
+        """By a payment taken back, and nobody said since then that it was
+        settled in another way."""
+        worker, day, *_ = self.records[entry]
+        return any(
+            entry in p.entries
+            and not any(
+                s.step > p.back and s.worker in (None, worker) and day < s.before
+                for s in self.settled
+            )
+            for p in self.payments
+            if p.back is not None
+        )
+
+    def counted(self, start) -> dict[uuid.UUID, Worked]:
         """What is to be paid through the list at some time, paid or not."""
         return {
-            entry: (worker, day)
-            for entry, (worker, day, _) in self.records.items()
-            if worker not in self.left_out and day >= max(start, self.own_start.get(worker, start))
+            entry: r
+            for entry, r in self.records.items()
+            if r.worker not in self.left_out
+            and (r.day >= self.start_of(r.worker, start) or self.opened_again(entry))
         }
 
     def open_for(self, pay_day, schedule, start) -> dict[uuid.UUID, set]:
         covered = {e for p in self.standing() for e in p.entries}
-        freed = {e for p in self.payments if not p.stands for e in p.entries}
+        freed = {e for p in self.payments if p.back is not None for e in p.entries}
         found = defaultdict(set)
-        for entry, (worker, day) in self.counted(start).items():
-            if entry in covered or day > schedule.last_day(pay_day):
+        for entry, r in self.counted(start).items():
+            if entry in covered or r.day > schedule.last_day(pay_day):
                 continue
-            settled = any(
-                p.row.worker_id == worker
+            too_late = (r.written_down > pay_day or r.day == pay_day) and any(
+                p.row.worker_id == r.worker
                 and p.row.pay_day == pay_day
-                and day <= p.row.last_day
+                and r.day <= p.row.last_day
                 and (p.row.recorded_on >= pay_day or p.row.recorded_on > p.row.last_day)
                 for p in self.standing()
             )
-            if entry in freed or not settled:
-                found[worker].add(entry)
+            if entry in freed or not too_late:
+                found[r.worker].add(entry)
         return dict(found)
 
     async def check(self):
@@ -138,14 +188,14 @@ class Company:
     # --- what can happen -------------------------------------------------------------
 
     async def time_goes_by(self):
-        self.move(self.chance.randint(1, 5))
+        await self.move(self.chance.randint(1, 5))
 
     async def a_day_is_recorded(self, worker=None, day=None):
         worker = worker or self.chance.choice(self.workers)
         day = day or self.today - timedelta(days=self.chance.randint(0, 12))
         job = self.chance.choice(self.jobs)
-        record = (worker.worker_id, day, job.job_id)
-        if record in self.records.values():
+        record = Worked(worker.worker_id, day, job.job_id, self.today)
+        if any(r[:3] == record[:3] for r in self.records.values()):
             return
         entry = await self.site.day(
             worker, day.isoformat(), job=job, hours=self.chance.choice([None, "8", "6.5"]),
@@ -157,7 +207,7 @@ class Company:
         if not self.records:
             return
         entry_id = self.chance.choice(list(self.records))
-        worker_id, day, _ = self.records.pop(entry_id)
+        worker_id, day, *_ = self.records.pop(entry_id)
         await self.db.delete(await self.db.get(LabourEntry, entry_id))
         await self.db.flush()
         for p in self.payments:
@@ -202,30 +252,43 @@ class Company:
             ))
 
     async def a_payment_is_taken_back(self):
-        if self.standing():
-            payment = self.chance.choice(self.standing())
-            payment.stands = False
-            await svc.take_back_payment(
-                self.db, user=self.admin, payment_id=payment.row.worker_payment_id
-            )
+        if not self.standing():
+            return
+        payment = self.chance.choice(self.standing())
+        payment.back = self.step
+        await svc.take_back_payment(
+            self.db, user=self.admin, payment_id=payment.row.worker_payment_id
+        )
+        now = await svc.overview(self.db)
+        if now.list is None or payment.row.worker_id in self.left_out:
+            return
+        shown = {r.entry_id for line in now.list.open for r in line.records}
+        for entry in payment.entries:
+            assert entry in shown or self.records[entry].day > now.list.last_day, "not open again"
 
     async def settings(self):
-        """Another rhythm, or on again; the app works out the first day."""
+        """Another rhythm, or on again. From which day attendance counts, the
+        app works out, or the builder says it, also a later one than before."""
         row = await load_settings(self.db)
-        was = row and (row.version, row.off_since, row.counted_from, schedule_of(row))
+        was = row and (row.version, row.off_since, row.counted_from)
         next_pay_day = self.today + timedelta(days=self.chance.randint(0, 9))
         if next_pay_day.day > 28:
             next_pay_day += timedelta(days=4)
+        chosen = None
+        if self.chance.random() < 0.3:
+            chosen = self.today - timedelta(days=self.chance.randint(0, 40))
         await svc.save_settings(
             self.db, user=self.admin, expected_version=was[0] if was else 0,
             frequency=self.chance.choice(list(PayFrequency)), next_pay_day=next_pay_day,
-            up_to=self.chance.choice(list(PayUpTo)), counted_from=None,
+            up_to=self.chance.choice(list(PayUpTo)), counted_from=chosen,
         )
         if was:
-            row = await load_settings(self.db)
-            _, off_since, start, schedule = was
-            if off_since is None or not schedule.next_after(off_since) < self.today:
-                assert row.counted_from <= start, "days dropped off by themselves"
+            _, off_since, start = was
+            now = (await load_settings(self.db)).counted_from
+            if chosen is None and (off_since is None or not self.went_by(off_since)):
+                assert now <= start, "days dropped off by themselves"
+            if now > start:
+                self.settled.append(Settled(self.step, now, None))
 
     async def it_is_switched_off(self):
         row = await load_settings(self.db)
@@ -237,31 +300,50 @@ class Company:
         await svc.leave_out(self.db, user=self.admin, worker_id=worker.worker_id)
 
     async def somebody_is_put_back(self):
+        """From the day the app offers, or from another one."""
         now = await svc.overview(self.db)
         if not now.left_out:
             return
         back = self.chance.choice(now.left_out)
         worker_id = back.worker.worker_id
         since = self.left_out.pop(worker_id)
-        schedule, start = schedule_of(now.settings), now.settings.counted_from
-        if not schedule.next_after(since) < self.today:
-            was_open = self.open_for(now.list.pay_day, schedule, start).get(worker_id, ())
-            for entry in was_open:
-                assert back.back_from <= self.records[entry][1], "lost by a slip"
-        self.own_start[worker_id] = back.back_from
-        await svc.put_back(
-            self.db, user=self.admin, worker_id=worker_id, counted_from=back.back_from
-        )
+        as_before = self.start_of(worker_id, now.settings.counted_from)
+        if self.went_by(since):
+            assert back.back_from == max(now.settings.counted_from, now.list.first_day)
+        else:
+            assert back.back_from == as_before, "a slip that cannot be undone"
+        day = back.back_from
+        if self.chance.random() < 0.3:
+            day += timedelta(days=self.chance.randint(-10, 10))
+        if day != as_before:
+            self.own_start[worker_id] = day
+            self.settled.append(Settled(self.step, day, worker_id))
+        await svc.put_back(self.db, user=self.admin, worker_id=worker_id, counted_from=day)
+
+    async def a_slip(self):
+        """Taken off and put back at once: as if nothing had happened."""
+        worker_id = self.chance.choice(self.workers).worker_id
+        before = await svc.overview(self.db)
+        if before.list is None or worker_id in self.left_out:
+            return
+        await svc.leave_out(self.db, user=self.admin, worker_id=worker_id)
+        [day] = [
+            x.back_from for x in (await svc.overview(self.db)).left_out
+            if x.worker.worker_id == worker_id
+        ]
+        await svc.put_back(self.db, user=self.admin, worker_id=worker_id, counted_from=day)
+        assert await svc.overview(self.db) == before
 
     async def everybody_is_paid(self):
         """List after list, until nobody is on one any more."""
+        self.step += 1
         if not (await load_settings(self.db)).is_on:
             await self.settings()
-        self.move(40)
+        await self.move(40)
         for _ in range(8):
             await self.some_are_paid(everybody=True)
             await self.check()
-            self.move(1)
+            await self.move(1)
 
 
 EVENTS = {
@@ -276,6 +358,7 @@ EVENTS = {
     Company.it_is_switched_off: 2,
     Company.somebody_is_left_out: 2,
     Company.somebody_is_put_back: 3,
+    Company.a_slip: 1,
 }
 
 
@@ -284,7 +367,8 @@ async def test_every_day_is_paid_once(db_session, seeded_admin, monkeypatch, see
     company = await Company(
         db_session, seeded_admin, set_clock(monkeypatch), random.Random(seed)
     ).build()
-    for event in company.chance.choices(list(EVENTS), list(EVENTS.values()), k=STEPS):
+    events = company.chance.choices(list(EVENTS), list(EVENTS.values()), k=STEPS)
+    for company.step, event in enumerate(events, start=1):
         await event(company)
         await company.check()
 

@@ -28,6 +28,8 @@ class Record:
 
     entry_id: uuid.UUID
     work_date: date
+    # The day in Sydney it was written down.
+    entered_on: date
     job_name: str
     day_fraction: Decimal
     hours: Decimal | None

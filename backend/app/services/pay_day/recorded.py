@@ -75,7 +75,8 @@ class PaymentView:
 
 @dataclass(frozen=True)
 class PaidBefore:
-    """The pay day before the one the list is for."""
+    """The latest pay day somebody was paid for, apart from the one the list is
+    for. It can be a later one: paid early, and then pay day was moved."""
 
     pay_day: date
     people: int
@@ -151,7 +152,7 @@ async def paid_before(db: AsyncSession, pay_day: date | None) -> PaidBefore | No
         .limit(1)
     )
     if pay_day is not None:
-        q = q.where(WorkerPayment.pay_day < pay_day)
+        q = q.where(WorkerPayment.pay_day != pay_day)
     row = (await db.execute(q)).first()
     return PaidBefore(pay_day=row[0], people=row[1], amount=row[2]) if row else None
 

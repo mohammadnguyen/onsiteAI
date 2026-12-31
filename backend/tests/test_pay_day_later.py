@@ -9,6 +9,7 @@ list. Made-up people only.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -64,6 +65,24 @@ def _path(shown, name) -> str:
     return f"/payments/{paid(shown)[name]['worker_payment_id']}"
 
 
+async def _take_back(api, path) -> dict:
+    return await api.send("POST", f"{path}/take-back", expect=200)
+
+
+async def _leave_out(api, worker) -> dict:
+    return await api.send("POST", f"/workers/{worker.worker_id}/leave-out", expect=200)
+
+
+async def _put_back(api, worker, day) -> dict:
+    path = f"/workers/{worker.worker_id}/put-back"
+    return await api.send("POST", path, {"counted_from": day}, expect=200)
+
+
+async def _back_from(api) -> str:
+    [left] = (await api.get())["left_out"]
+    return left["back_from"]
+
+
 # --- which list is up -------------------------------------------------------------
 
 
@@ -108,22 +127,45 @@ async def test_the_list_stays_for_the_day_on_which_the_last_one_is_marked(api, c
 # --- days that come late, workers paid early -----------------------------------------
 
 
-async def test_a_day_recorded_after_the_payment_is_on_the_next_list(api, site, crew, clock):
+async def test_a_day_recorded_after_the_payment(api, site, crew, clock):
+    """Written down by pay day it is on the same list, later on the next one."""
     ana, _ = crew
-    after = await api.pay(await api.settings(), "Ana")
+    await api.pay(await api.settings(), "Ana")
     await site.day(ana, "2026-12-31")
+    shown = await api.get()
+    assert (shown["list"]["pay_day"], list(lines(shown))) == (FRIDAY, ["Ana", "ben"])
+    assert dates(lines(shown)["Ana"]) == ["2026-12-31"]
+    # Not a date she was paid for.
+    assert lines(shown)["Ana"]["paid_before"] == []
+    after = await api.pay(shown, "Ana")
 
-    # Ben is open still; Ana was paid for this pay day already.
-    assert await api.get() == after
-    assert (list(lines(after)), list(paid(after))) == (["ben"], ["Ana"])
-    await api.pay(after)
+    # Saturday morning, while it is Friday still in London. Ben is open, so
+    # that list is still up; Ana was paid for this pay day already.
     clock("2027-01-09")
+    await site.day(ana, "2027-01-02", at=datetime(2027, 1, 8, 20, tzinfo=UTC))
+    shown = await api.get()
+    assert (shown["list"], list(lines(shown))) == (after["list"], ["ben"])
+    await api.pay(shown)
+    clock("2027-01-10")
     shown = await api.get()
     assert shown["list"]["pay_day"] == "2027-01-15"
     late = lines(shown)["Ana"]
-    assert dates(late) == late["earlier"] == ["2026-12-31"]
-    # Late, but not a date she was paid for.
-    assert late["paid_before"] == []
+    assert dates(late) == late["earlier"] == ["2027-01-02"]
+
+
+async def test_a_forgotten_day_between_paying_and_pay_day(api, site, crew, clock):
+    """Everybody was paid on Monday for Friday. A day of the week they were paid
+    for turns up on Tuesday: it is for Friday too, and not a week late."""
+    ana, _ = crew
+    clock("2027-01-04")
+    after = await api.pay(await api.settings(), paid_on="2027-01-04")
+    assert (after["list"]["open"], after["coming"][0]) == ([], "2027-01-15")
+    clock("2027-01-05")
+    await site.day(ana, "2026-12-31")
+    shown = await api.get()
+    assert (shown["list"]["pay_day"], dates(lines(shown)["Ana"])) == (FRIDAY, ["2026-12-31"])
+    # And there is a reminder on Friday again.
+    assert shown["coming"][0] == FRIDAY
 
 
 async def test_everybody_paid_before_pay_day(api, crew, clock):
@@ -141,6 +183,17 @@ async def test_everybody_paid_before_pay_day(api, crew, clock):
     clock("2027-01-09")
     shown = await api.get()
     assert (shown["list"]["pay_day"], shown["coming"][0]) == ("2027-01-15", "2027-01-15")
+    assert shown["before"] == {"pay_day": FRIDAY, "people": 2, "amount": "1320.00"}
+
+
+async def test_everybody_paid_early_and_then_pay_day_comes_forward(api, crew, clock):
+    """Paid on Tuesday for Friday, and then pay day is Thursday. Nobody is open
+    for that one; who was paid stays in sight."""
+    clock("2027-01-05")
+    await api.pay(await api.settings(), paid_on="2027-01-05")
+    shown = await api.settings(version=1, next_pay_day="2027-01-07")
+    assert (shown["list"]["pay_day"], shown["list"]["open"]) == ("2027-01-07", [])
+    assert shown["list"]["paid"] == []
     assert shown["before"] == {"pay_day": FRIDAY, "people": 2, "amount": "1320.00"}
 
 
@@ -168,6 +221,18 @@ async def test_paid_early_and_then_for_the_rest(api, site, crew, clock):
     }
 
 
+async def test_paid_early_and_the_rest_written_down_late(api, site, crew, clock):
+    """On Saturday Ana was still paid only for the days up to the 30th, so the
+    rest of that week does not wait for the next pay day."""
+    ana, _ = crew
+    clock("2026-12-30")
+    await api.pay(await api.settings(), "Ana", paid_on="2026-12-30")
+    clock("2027-01-09")
+    await site.day(ana, "2027-01-02")
+    shown = await api.get()
+    assert (shown["list"]["pay_day"], dates(lines(shown)["Ana"])) == (FRIDAY, ["2027-01-02"])
+
+
 async def test_everybody_paid_while_the_days_still_run(api, crew, clock):
     clock("2026-12-30")
     after = await api.pay(await api.settings(), paid_on="2026-12-30")
@@ -191,24 +256,31 @@ async def test_paid_up_to_the_pay_day_itself(api, site, clock):
     shown = await api.get()
     assert (shown["list"]["pay_day"], dates(lines(shown)["Ana"])) == (FRIDAY, ["2027-01-07"])
     clock(FRIDAY)
-    await api.pay(shown)
     await site.day(ana, FRIDAY)
+    shown = await api.get()
+    assert dates(lines(shown)["Ana"]) == ["2027-01-07", FRIDAY]
+    await api.pay(shown)
+    # Paid in the afternoon, and then there was an evening.
+    await site.day(ana, FRIDAY, job=await site.job("Garage"))
     assert lines(await api.get()) == {}
     clock("2027-01-09")
     shown = await api.get()
     assert (shown["list"]["pay_day"], dates(lines(shown)["Ana"])) == ("2027-01-15", [FRIDAY])
 
 
-async def test_a_pay_day_that_pays_more_days_than_before(api, site):
+async def test_a_pay_day_that_pays_more_days_than_before(api, site, clock):
     """Ana was paid for the week before. Then the same pay day is to pay up to
     the day itself: what that adds was in no payment, so it is on this list. A
-    day of the week she was paid for waits for the next one."""
+    day of the week she was paid for, written down too late, waits for the next
+    one."""
     ana = await site.worker("Ana")
     await site.days(ana, "2026-12-28", "2027-01-05")
     await api.pay(await api.settings())
-    await site.day(ana, "2026-12-30")
-    shown = await api.settings(version=1, up_to="pay_day")
-    assert (shown["list"]["pay_day"], dates(lines(shown)["Ana"])) == (FRIDAY, ["2027-01-05"])
+    clock("2027-01-09")
+    await site.days(ana, "2026-12-30", "2027-01-07")
+    shown = await api.settings(version=1, next_pay_day=None, up_to="pay_day")
+    assert shown["list"]["pay_day"] == FRIDAY
+    assert dates(lines(shown)["Ana"]) == ["2027-01-05", "2027-01-07"]
 
 
 # --- a mistake ----------------------------------------------------------------------
@@ -243,6 +315,21 @@ async def test_a_payment_taken_back(api, crew, db_session, seeded_admin):
     assert (await api.send("GET", f"/payments/{uuid.uuid4()}")).status_code == 404
 
 
+async def test_the_first_of_two_payments_taken_back(api, site):
+    """Paid up to Friday itself, and once more for a day that was forgotten. All
+    the days of the first one are open on this list, the Friday too."""
+    ana = await site.worker("Ana")
+    await site.days(ana, "2027-01-07", FRIDAY)
+    first = _path(await api.pay(await api.settings(up_to="pay_day")), "Ana")
+    await site.day(ana, "2027-01-06")
+    await api.pay(await api.get())
+
+    back = await _take_back(api, first)
+
+    assert back["list"]["pay_day"] == FRIDAY
+    assert dates(lines(back)["Ana"]) == ["2027-01-07", FRIDAY]
+
+
 async def test_an_older_payment_taken_back(api, site, crew, clock):
     """Ana was paid for the next pay day as well when the first payment turns
     out to be a mistake. Its days are open at once, not a pay day later."""
@@ -259,6 +346,44 @@ async def test_an_older_payment_taken_back(api, site, crew, clock):
     assert (back["list"]["pay_day"], list(paid(back))) == ("2027-01-15", ["Ana"])
     line = lines(back)["Ana"]
     assert dates(line) == line["earlier"] == ["2026-12-28", "2026-12-29"]
+
+
+@pytest.mark.parametrize("how", ["a later start", "off and on again", "only for ben"])
+async def test_a_payment_from_before_the_start_taken_back(api, crew, clock, how):
+    """By now attendance counts from a later day. The days of that payment were
+    settled by it and by nothing else, so they are on the list again."""
+    _, ben = crew
+    path = _path(await api.pay(await api.settings()), "ben")
+    if how == "a later start":
+        clock("2027-01-20")
+        await api.settings(version=1, next_pay_day=None, counted_from="2027-01-11")
+    elif how == "off and on again":
+        await api.send("POST", "/settings/turn-off", {"expected_version": 1}, expect=200)
+        clock("2027-01-20")
+        on = await api.settings(version=2, next_pay_day="2027-01-22")
+        assert on["settings"]["counted_from"] == "2027-01-11"
+    else:
+        await _leave_out(api, ben)
+        clock("2027-01-20")
+        await _put_back(api, ben, "2027-01-11")
+    assert (await api.get())["list"]["open"] == []
+
+    back = await _take_back(api, path)
+
+    assert list(lines(back)) == ["ben"]
+    line = lines(back)["ben"]
+    assert dates(line) == line["earlier"] == ["2026-12-28", "2026-12-30"]
+    clock("2027-01-29")
+    assert dates(lines(await api.get())["ben"]) == ["2026-12-28", "2026-12-30"]
+
+    # A later start once more, by somebody who sees them on the list: they
+    # were settled in another way.
+    version = back["settings"]["version"]
+    shown = await api.settings(version=version, next_pay_day=None, counted_from="2027-01-12")
+    assert shown["list"]["open"] == []
+    # An earlier one lists them like any other day.
+    shown = await api.settings(version=version + 1, next_pay_day=None, counted_from="2026-12-28")
+    assert ("ben" in lines(shown)) is (how != "only for ben")
 
 
 # --- attendance that changes afterwards -------------------------------------------------
@@ -374,27 +499,113 @@ async def test_a_worker_who_is_not_paid_through_the_list(api, crew, db_session):
 
 
 async def test_from_which_day_somebody_is_put_back(api, site, crew, clock):
-    """Taken off by a slip: until a pay day has gone by without them, putting
-    them back starts with their oldest open day."""
+    """Until a pay day has gone by without them it may have been a slip: they
+    are back with everything that was open."""
     _, ben = crew
     await api.settings()
     await site.day(ben, "2027-01-05")
     clock("2027-01-14")
-    path = f"/workers/{ben.worker_id}"
-
-    async def back_from():
-        [left] = (await api.get())["left_out"]
-        return left["back_from"]
-
-    await api.send("POST", f"{path}/leave-out", expect=200)
-    assert await back_from() == "2026-12-28"
+    await _leave_out(api, ben)
+    assert await _back_from(api) == "2026-12-28"
     clock("2027-01-15")
     assert (await api.get())["list"]["first_day"] == "2027-01-04"
-    assert await back_from() == "2026-12-28"
+    assert await _back_from(api) == "2026-12-28"
     clock("2027-01-16")
     # They were paid in another way by then.
-    assert await back_from() == "2027-01-04"
+    assert await _back_from(api) == "2027-01-04"
     clock("2027-01-15")
-    body = {"counted_from": await back_from()}
-    shown = await api.send("POST", f"{path}/put-back", body, expect=200)
+    shown = await _put_back(api, ben, await _back_from(api))
     assert dates(lines(shown)["ben"]) == ["2026-12-28", "2026-12-30", "2027-01-05"]
+
+
+async def test_left_off_by_a_slip_on_pay_day_itself(api, crew, clock):
+    """Everybody else was paid that day. On Saturday it turns out that Ben is
+    missing: he is back on that list with the days he was not paid for."""
+    _, ben = crew
+    await api.settings()
+    await api.pay(await _leave_out(api, ben))
+    clock("2027-01-09")
+    assert await _back_from(api) == "2026-12-28"
+    shown = await _put_back(api, ben, "2026-12-28")
+    assert (shown["list"]["pay_day"], list(lines(shown))) == (FRIDAY, ["ben"])
+
+
+async def test_put_back_no_earlier_than_attendance_counts(api, crew, clock):
+    _, ben = crew
+    await api.settings()
+    await _leave_out(api, ben)
+    clock("2027-01-20")
+    shown = await api.settings(version=1, next_pay_day=None, counted_from="2027-01-13")
+    assert shown["list"]["first_day"] == "2027-01-11"
+    assert await _back_from(api) == "2027-01-13"
+
+
+async def test_a_slip_undone_keeps_a_start_day_of_their_own(api, crew):
+    _, ben = crew
+    await api.settings()
+    await _leave_out(api, ben)
+    shown = await _put_back(api, ben, "2026-12-30")
+    await _leave_out(api, ben)
+    assert await _back_from(api) == "2026-12-30"
+    assert await _put_back(api, ben, "2026-12-30") == shown
+
+
+async def test_left_out_for_long_when_the_pay_days_change(api, site, crew, clock):
+    """Ben has been sending bills since January. That pay day is on Thursdays
+    from March on does not make it look like a slip of yesterday."""
+    _, ben = crew
+    await api.pay(await api.settings(), "Ana")
+    await _leave_out(api, ben)
+    await site.day(ben, "2027-02-10")
+    clock("2027-03-06")
+    await api.settings(version=1, next_pay_day="2027-03-11")
+    assert (await api.get())["list"]["first_day"] == "2027-03-01"
+    assert await _back_from(api) == "2027-03-01"
+    # And changed once more before the first of those has come.
+    await api.settings(version=2, next_pay_day="2027-03-10")
+    assert await _back_from(api) == "2027-03-01"
+    assert (await _put_back(api, ben, "2027-03-01"))["list"]["open"] == []
+
+
+async def test_a_pay_day_that_was_moved_away_has_not_gone_by(api, crew, clock):
+    _, ben = crew
+    clock("2027-01-07")
+    await api.settings()
+    await _leave_out(api, ben)
+    clock(FRIDAY)
+    await api.settings(version=1, next_pay_day="2027-01-12")
+    clock("2027-01-12")
+    assert await _back_from(api) == "2026-12-28"
+    clock("2027-01-13")
+    assert await _back_from(api) == "2027-01-04"
+
+
+async def test_a_slip_undone_leaves_nothing_behind(api, site, crew, clock):
+    """Taken off the list and put back from the day the app offers."""
+    _, ben = crew
+    await site.day(ben, "2026-12-22")
+    path = _path(await api.pay(await api.settings()), "ben")
+    await api.settings(version=1, counted_from="2027-01-04")
+    # Days from before the start, open again.
+    shown = await _take_back(api, path)
+    assert dates(lines(shown)["ben"]) == ["2026-12-28", "2026-12-30"]
+
+    await _leave_out(api, ben)
+    assert await _put_back(api, ben, await _back_from(api)) == shown
+
+    # Later on as well: attendance is to count from an earlier day, and he has
+    # no start day of his own that would keep his 22nd off the list.
+    shown = await api.settings(version=2, counted_from="2026-12-21")
+    assert dates(lines(shown)["ben"]) == ["2026-12-22", "2026-12-28", "2026-12-30"]
+
+
+async def test_a_start_day_of_one_worker_settles_only_theirs(api, crew):
+    _, ben = crew
+    after = await api.pay(await api.settings())
+    await api.settings(version=1, counted_from="2027-01-04")
+    for name in ("Ana", "ben"):
+        shown = await _take_back(api, _path(after, name))
+    assert list(lines(shown)) == ["Ana", "ben"]
+    await _leave_out(api, ben)
+    shown = await _put_back(api, ben, "2027-01-05")
+    assert list(lines(shown)) == ["Ana"]

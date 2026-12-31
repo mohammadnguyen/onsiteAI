@@ -67,10 +67,6 @@ class Schedule:
         n = self._from(day + timedelta(days=1)) - 1
         return self.pay_day(n) if n >= 0 else None
 
-    def went_by(self, since: date, today: date) -> bool:
-        """A pay day came after ``since`` and is over."""
-        return self.next_after(since) < today
-
     def last_day(self, pay_day: date) -> date:
         """The last day of attendance this pay day pays."""
         if self.up_to is PayUpTo.pay_day:

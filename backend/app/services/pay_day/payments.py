@@ -163,7 +163,8 @@ async def take_back_payment(
     db: AsyncSession, *, user: User, payment_id: uuid.UUID
 ) -> None:
     """That was a mistake. The record stays, marked as taken back, and the
-    attendance it covered is on the list again."""
+    attendance it covered is on the list again, also from before the day
+    attendance counts from by now: only this payment had settled it."""
     await one_at_a_time(db)
     payment = await db.get(WorkerPayment, payment_id, populate_existing=True)
     if payment is None or payment.tenant_id != TENANT_ID:
@@ -175,7 +176,7 @@ async def take_back_payment(
     await db.execute(
         update(WorkerPaymentDay)
         .where(WorkerPaymentDay.worker_payment_id == payment_id)
-        .values(counts=False)
+        .values(counts=False, open_again=True)
     )
     db.add(
         audit_row(
