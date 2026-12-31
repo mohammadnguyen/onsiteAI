@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -58,6 +58,15 @@ export function useLeaveGuard(
   const navigation = useNavigation();
   const [openedIn] = useState(() => useAuthStore.getState().sessionNonce);
   const sameSession = useAuthStore((s) => s.accessToken !== null && s.sessionNonce === openedIn);
+  // The save can come through while the question is up, and close the screen.
+  // Leaving after that would close the one below.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   usePreventRemove(hasUnsaved && sameSession, ({ data }) => {
     // Belt and braces for the sign-out clear-out: should it reach here
@@ -70,7 +79,7 @@ export function useLeaveGuard(
       // Checked again HERE: the dialog may be answered after the session
       // it was asked in has ended, by which point the layout has already
       // cleared this screen.
-      if (!isSession(openedIn)) return;
+      if (!here.current || !isSession(openedIn)) return;
       navigation.dispatch(data.action);
     });
   });

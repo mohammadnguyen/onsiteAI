@@ -90,12 +90,14 @@ export function DueDateField({
           value={value ? isoToDate(value) : new Date()}
           mode="date"
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
+          // What was sent stays on the screen until the answer is there.
+          disabled={disabled}
           themeVariant="light"
           onChange={(event: { type?: string } | undefined, picked?: Date) => {
             setPicking(false);
             // Android reports a dismissed dialog with the old value: not a choice.
             if (event?.type === 'dismissed') return;
-            if (picked) onChange(dateToISO(picked));
+            if (picked && !disabled) onChange(dateToISO(picked));
           }}
           testID="due-date-picker"
         />

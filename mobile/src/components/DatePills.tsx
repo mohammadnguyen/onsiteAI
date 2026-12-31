@@ -88,6 +88,12 @@ export type DatePillsProps = {
   bare?: boolean;
 };
 
+/** The day a typed text means, or null while it means none. */
+function typedISO(text: string): string | null {
+  const day = parseLooseDate(text);
+  return day ? dateToISO(day) : null;
+}
+
 export function DatePills({
   value,
   onChange,
@@ -152,6 +158,9 @@ export function DatePills({
   // (audit X-1) the "Today" pill stayed lit while a past date was
   // actually loaded — the user saved to a day the pills lied about.
   useEffect(() => {
+    // The day being typed here: the text stays as it is and the field stays
+    // open. "30/1" is a day already, and has to be able to become "30/12".
+    if (mode === 'custom' && customEntry === 'typed' && typedISO(customText) === value) return;
     if (value === today) {
       setMode('today');
       setCustomError(null);
@@ -207,7 +216,7 @@ export function DatePills({
   // (dismiss = keep the last good value, emit nothing).
   const onPickerChange = (_event: unknown, picked?: Date) => {
     if (Platform.OS === 'android') setShowAndroidPicker(false);
-    if (picked) onChange(dateToISO(picked));
+    if (picked && !disabled) onChange(dateToISO(picked));
   };
 
   const switchToTyped = () => {
@@ -301,6 +310,8 @@ export function DatePills({
               mode="date"
               display={Platform.OS === 'ios' ? 'inline' : 'default'}
               onChange={onPickerChange}
+              // What was sent stays on the screen until the answer is there.
+              disabled={disabled}
               themeVariant="light"
               testID="date-picker-native"
             />
