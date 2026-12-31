@@ -9,6 +9,7 @@ import { useToday } from '../util/useToday';
 import { Field, SaveButton } from './fields';
 import { useFormGuard } from './useFormGuard';
 import { useSavePayment } from './useSavePayment';
+import { useSeenVersion } from './useSeenVersion';
 
 const A_WEEK = 7;
 
@@ -18,6 +19,7 @@ export function PostponeForm({ p }: { p: ClientPayment }) {
   const { t } = useTranslation();
   const today = useToday();
   const saver = useSavePayment();
+  const seen = useSeenVersion(p, saver);
   const back = useOneShotBack('/client-payments' as never);
   const [picked, setPicked] = useState<string | null>(null);
   const [dayReadable, setDayReadable] = useState(true);
@@ -29,7 +31,7 @@ export function PostponeForm({ p }: { p: ClientPayment }) {
 
   const submit = () => {
     setPicked(day);
-    const change = { expected_version: p.version, expected_on: day };
+    const change = { expected_version: seen, expected_on: day };
     saver.save(() => editPayment(p.client_payment_id, change), back);
   };
 

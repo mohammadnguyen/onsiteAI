@@ -59,6 +59,9 @@ class ClientPaymentReceiptIn(_ChangeIn):
     create_client_id: uuid.UUID
     amount: Amount
     received_on: date
+    # The person was asked about money of the same amount on this Job, and said
+    # that this is other money. Without it such a receipt is refused (409).
+    other_money: bool = False
 
 
 class ClientPaymentJobOut(BaseModel):

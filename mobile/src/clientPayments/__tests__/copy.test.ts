@@ -74,8 +74,14 @@ it('has its own sentence for every refusal of the server', () => {
 
 it('never says that a stage is finished, or that the contract allows a claim', () => {
   const texts = (tree: Tree) => Object.values(flat(tree)).join('\n');
-  expect(texts(EN)).not.toMatch(/finished|completed|entitled|allowed to/i);
-  expect(texts(ZH)).not.toMatch(/完工|做完|有权/);
+  expect(texts(EN)).not.toMatch(/finished|completed|entitled|allowed to|time to ask/i);
+  expect(texts(ZH)).not.toMatch(/完工|做完|有权|该要/);
+  // Nor that it was not paid: it cannot see the bank account.
+  expect(texts(EN)).not.toMatch(/not paid|unpaid|still owe/i);
+  expect(texts(ZH)).not.toMatch(/没付|欠/);
+  // Nor what follows from the contract and the list side by side.
+  expect(texts(EN)).not.toMatch(/same as the contract|does not match|short of/i);
+  expect(texts(ZH)).not.toMatch(/和合同一样|对不上/);
   // On the expected day the app asks.
   expect(flat(EN)['line.question']).toMatch(/\?$/);
   expect(flat(ZH)['line.question']).toMatch(/？$/);

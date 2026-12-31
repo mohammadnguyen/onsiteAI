@@ -135,6 +135,9 @@ export async function recordReceipt(
     create_client_id: string;
     amount: string;
     received_on: string;
+    /** They were asked about money of this amount on the Job, and said that
+     * this is other money. Without it the server refuses. */
+    other_money?: boolean;
   },
 ): Promise<ClientPayment> {
   const r = await api.post<ClientPayment>(`/client-payments/${id}/receipts`, body);

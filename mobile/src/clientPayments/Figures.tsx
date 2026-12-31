@@ -33,13 +33,7 @@ export function Figures({ plan }: { plan: JobClientPayments }) {
         {parts.map((part) => (
           <View key={part.key} style={s.figure}>
             <Text style={s.label}>{t(`clientPayments.figure.${part.key}`)}</Text>
-            <Text
-              style={s.value}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-              testID={`figure:${part.key}`}
-            >
+            <Text style={s.value} testID={`figure:${part.key}`}>
               {money(part.amount)}
             </Text>
           </View>
@@ -58,8 +52,10 @@ const base = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: tokens.barTrack,
   },
-  figures: { flexDirection: 'row', gap: 8 },
-  figure: { flex: 1, gap: 2 },
+  // A third each. An amount that needs more room takes it and moves the next
+  // figure down: a sum with its end cut off would be a wrong one.
+  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6 },
+  figure: { flexGrow: 1, minWidth: '31%', gap: 2 },
   label: { fontSize: 12, color: tokens.ink2 },
   value: {
     fontSize: 15.5,

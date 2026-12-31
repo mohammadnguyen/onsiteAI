@@ -13,9 +13,10 @@ import { useTranslation } from 'react-i18next';
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import { BackLink } from '../siteLog/BackLink';
+import { NotRefreshed } from '../siteLog/NotRefreshed';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
-import { readProblem, shownOf } from './refusals';
+import { readProblem, shownOf, wasRefused } from './refusals';
 
 /** The frame all pages about client payments share. */
 export function Page({
@@ -76,24 +77,29 @@ export function Read<T>({
 }) {
   const { t } = useTranslation();
   const data = shownOf(q);
-  if (data === undefined) {
-    return q.isError ? (
-      <Note warn testID="payments-problem">
-        {readProblem(q.error, t)}
-      </Note>
-    ) : (
-      <ActivityIndicator color={tokens.ink3} />
+  if (data !== undefined) {
+    return (
+      <>
+        {q.isError ? (
+          <NotRefreshed q={q} message="clientPayments.not_refreshed" testID="payments-older" />
+        ) : null}
+        {children(data)}
+      </>
     );
   }
-  return (
-    <>
-      {q.isError ? (
-        <Note warn testID="payments-older">
-          {t('clientPayments.not_refreshed')}
-        </Note>
-      ) : null}
-      {children(data)}
-    </>
+  if (!q.isError) return <ActivityIndicator color={tokens.ink3} />;
+  // Asking again changes nothing about a no.
+  return wasRefused(q.error) ? (
+    <Note warn testID="payments-problem">
+      {readProblem(q.error, t)}
+    </Note>
+  ) : (
+    <NotRefreshed
+      q={q}
+      message="clientPayments.load_failed"
+      action="common.retry"
+      testID="payments-problem"
+    />
   );
 }
 

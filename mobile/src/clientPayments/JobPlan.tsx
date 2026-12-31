@@ -8,7 +8,7 @@ import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { useToday } from '../util/useToday';
 import { ActionButton } from './ActionButton';
-import { centsOf, contractPrice, money, sameMoney } from './amounts';
+import { centsOf, contractPrice, money } from './amounts';
 import { Figures } from './Figures';
 import { LinkRow } from './LinkRow';
 import { Note } from './Page';
@@ -65,9 +65,7 @@ export function JobPlan({
           </Text>
           {price && some ? (
             <Text style={s.sum} testID="plan-sum">
-              {sameMoney(price.amount, plan.planned)
-                ? t('clientPayments.plan.sum_same', { sum })
-                : t('clientPayments.plan.sum', { sum })}
+              {t('clientPayments.plan.sum', { sum })}
             </Text>
           ) : null}
           {some ? (

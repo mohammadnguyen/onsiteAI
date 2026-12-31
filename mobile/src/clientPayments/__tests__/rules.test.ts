@@ -3,7 +3,7 @@
  * typed, how a payment stands on the reader's day, and whether money was
  * recorded before (DEC-CLIENT-PAY-001).
  */
-import { amountText, contractPrice, money, sameMoney, typedAmount } from '../amounts';
+import { amountText, contractPrice, money, typedAmount } from '../amounts';
 import { withSums } from '../queries';
 import { looksRecorded, stageOf, usualTerm } from '../rules';
 import { payment, receipt, takenBack } from './support';
@@ -55,11 +55,6 @@ describe('an amount on screen', () => {
     expect(job(null, 'inclusive')).toBeNull();
     expect(job('0.00', 'inclusive')).toBeNull();
     expect(contractPrice(undefined)).toBeNull();
-  });
-
-  it('a cent lost by taking GST off and putting it back on is no difference', () => {
-    expect(sameMoney(110000, '110000.01')).toBe(true);
-    expect(sameMoney(110000, '110000.02')).toBe(false);
   });
 });
 

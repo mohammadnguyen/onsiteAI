@@ -98,16 +98,16 @@ export function PaymentDetails({ p }: { p: ClientPayment }) {
   return (
     <>
       <View style={s.card}>
-        <View style={s.top}>
-          <Text
-            style={s.amount}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-            testID="payment-amount"
-          >
-            {money(p.amount)}
-          </Text>
+        <Text
+          style={s.amount}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          testID="payment-amount"
+        >
+          {money(p.amount)}
+        </Text>
+        <View style={s.badge}>
           <StageBadge p={p} today={today} />
         </View>
         {onItsJob(p, today, t).map((line) => (
@@ -120,6 +120,14 @@ export function PaymentDetails({ p }: { p: ClientPayment }) {
         <Text style={s.problem} testID="payment-problem">
           {saver.problem}
         </Text>
+      ) : null}
+      {saver.phase === 'unsure' && !settled ? (
+        <ActionButton
+          label={t('clientPayments.send_again')}
+          onPress={saver.again}
+          wide
+          testID="payment-again"
+        />
       ) : null}
       {isOpen && p.asked_on === null ? (
         <>
@@ -253,9 +261,8 @@ const base = StyleSheet.create({
     padding: 14,
     gap: 3,
   },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  badge: { alignItems: 'flex-start' },
   amount: {
-    flex: 1,
     fontSize: 28,
     fontWeight: '800',
     color: tokens.ink,

@@ -10,37 +10,44 @@ import { stageOf } from './rules';
 const partHasArrived = (p: ClientPayment) => centsOf(p.received) > 0 && centsOf(p.outstanding) > 0;
 
 /** Part of it has arrived: how much, and how much has not. */
-export function partlyReceived(p: ClientPayment, t: TFunction): string[] {
+function partlyReceived(p: ClientPayment, t: TFunction): string[] {
   if (!partHasArrived(p)) return [];
   const amounts = { received: money(p.received), open: money(p.outstanding) };
   return [t('clientPayments.line.partly', amounts)];
 }
 
-function expected(p: ClientPayment, today: string, t: TFunction): string {
-  if (p.expected_on === null) return t('clientPayments.line.no_day');
-  if (p.expected_on === today) return t('clientPayments.line.expected_today');
-  return t('clientPayments.line.expected', { day: formatDayShort(p.expected_on, today) });
+function expected(iso: string, today: string, t: TFunction): string {
+  if (iso === today) return t('clientPayments.line.expected_today');
+  return t('clientPayments.line.expected', { day: formatDayShort(iso, today) });
+}
+
+const dayOf = (iso: string | null, today: string) => (iso === null ? '' : formatDayShort(iso, today));
+
+/** Above a form about it: the days on it, if any, and how much has arrived. */
+export function standing(p: ClientPayment, today: string, t: TFunction): string[] {
+  const lines = partlyReceived(p, t);
+  if (p.asked_on !== null) {
+    const days = { asked: dayOf(p.asked_on, today), due: dayOf(p.due_on, today) };
+    return [t('clientPayments.line.asked', days), ...lines];
+  }
+  return p.expected_on === null ? lines : [expected(p.expected_on, today, t), ...lines];
 }
 
 /** In the list of its Job. */
 export function onItsJob(p: ClientPayment, today: string, t: TFunction): string[] {
-  const day = (iso: string | null) => (iso === null ? '' : formatDayShort(iso, today));
   const stage = stageOf(p, today);
   if (stage === 'received') {
     const parts = p.receipts.filter((r) => r.taken_back_at === null).length;
-    const last = day(p.last_received_on);
+    const last = dayOf(p.last_received_on, today);
     return [
       parts > 1
         ? t('clientPayments.line.received_parts', { count: parts, day: last })
         : t('clientPayments.line.received', { day: last }),
     ];
   }
-  if (p.asked_on !== null) {
-    const days = { asked: day(p.asked_on), due: day(p.due_on) };
-    return [t('clientPayments.line.asked', days), ...partlyReceived(p, t)];
-  }
-  const lines = [expected(p, today, t), ...partlyReceived(p, t)];
-  return stage === 'question' ? [...lines, t('clientPayments.line.question')] : lines;
+  const lines = standing(p, today, t);
+  if (stage === 'question') return [...lines, t('clientPayments.line.question')];
+  return stage === 'no_day' ? [t('clientPayments.line.no_day'), ...lines] : lines;
 }
 
 /** In the list over all Jobs, whose headings say how it stands. The amount
@@ -56,7 +63,7 @@ export function amongAll(p: ClientPayment, today: string, t: TFunction): string[
         : t('clientPayments.line.due', { day }),
     );
   } else if (p.expected_on !== null) {
-    lines.push(expected(p, today, t));
+    lines.push(expected(p.expected_on, today, t));
   }
   if (partHasArrived(p)) {
     const amounts = { received: money(p.received), amount: money(p.amount) };

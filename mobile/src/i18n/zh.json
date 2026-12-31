@@ -25,6 +25,7 @@
     "not_logged": "今天还没记",
     "add_record": "补录",
     "queue_error": "无法加载待审核队列。",
+    "unread": "首页有些内容读不出来。看一下网络，再试一次。",
     "items_one": "{{count}} 笔",
     "items_other": "{{count}} 笔",
     "date_line_one": "{{date}} · {{count}} 个项目进行中",
@@ -1199,6 +1200,7 @@
     "not_sure": "没等到回答，不知道记下没有。再发一次就行，不会重复记。",
     "load_failed": "读不出来。看一下网络，再试一次。",
     "not_refreshed": "没能刷新，下面是上次读到的。",
+    "job_unread": "项目本身没刷新出来：名字和合同金额可能没有，也可能是旧的。",
     "unavailable": "服务器上还没有这个功能。",
     "plan": {
       "title": "收款计划",
@@ -1207,9 +1209,8 @@
       "contract_with_gst": "合同金额（含GST）",
       "sum_label": "单子上一共",
       "sum": "单子上一共 {{sum}}",
-      "sum_same": "单子上一共 {{sum}}，和合同一样",
       "empty": "还没有。照合同把每一笔写进来：叫什么、多少钱，知道的话再写大概哪天。",
-      "prompt": "把合同里的每一笔写进来。该要款了、过期了，首页会提示。",
+      "prompt": "把合同里的每一笔写进来。到了预计的那天，首页会问你可以要款了没有；过期了，首页也会显示。",
       "add": "+ 加一笔（阶段款、加项）",
       "all_jobs": "所有项目要收的钱"
     },
@@ -1219,7 +1220,7 @@
       "not_asked": "还没要"
     },
     "group": {
-      "overdue": "过期没付",
+      "overdue": "过期了",
       "question": "可以要款了吗？",
       "waiting": "等客户付",
       "later": "以后的",
@@ -1247,7 +1248,7 @@
       "part_of": "一共 {{amount}}，付了 {{received}}"
     },
     "action": {
-      "ask": "要款了",
+      "ask": "已经要款了",
       "receive": "收到了",
       "postpone": "还没好，改日期",
       "edit": "修改",
@@ -1271,6 +1272,7 @@
     "twice": {
       "title": "是不是同一笔钱？",
       "body": "“{{name}}”已经记过：{{day}} 收到 {{amount}}。还要再记一次吗？",
+      "body_unseen": "这个项目已经记过 {{amount}}。还要再记一次吗？",
       "confirm": "是另一笔，记下"
     },
     "form": {
@@ -1279,6 +1281,7 @@
       "name_too_long": "最多 {{max}} 个字。",
       "amount": "客户要付多少",
       "amount_note": "有 GST 的项目，写含 GST 的数。",
+      "amount_asked_note": "这笔 {{day}} 已经要过款。改了金额，要款的数也跟着变。",
       "amount_unreadable": "写成 27500 或 27500.50 这样。",
       "expected_on": "预计哪天要款（可以不写）",
       "so_far": "合同 {{contract}}，单子上已经有 {{sum}}。",
@@ -1319,11 +1322,12 @@
     },
     "refused": {
       "payment_not_found": "这笔已经不在单子上了。",
-      "receipt_not_found": "找不到这条收款记录。",
+      "receipt_not_found": "这笔收款记过，后来又被撤回了。返回看一下单子。",
       "job_not_found": "找不到这个项目。",
       "payment_changed": "这笔刚才被改过了，没有保存。看一下现在的数字，再按一次。",
       "key_reused": "这张表已经存过别的数字，这次没有保存。返回看一下单子。",
       "payment_has_money": "这笔收到过钱，不能拿掉。要先撤回收到的钱。",
+      "looks_recorded": "这个项目已经记过同样的金额，这次没有保存。看一下单子；真是另一笔钱，再按一次。",
       "received_in_full": "这笔已经收齐了。",
       "below_received": "已经收到的比这个多。",
       "above_outstanding": "这笔没差这么多。",

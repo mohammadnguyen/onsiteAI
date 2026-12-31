@@ -2,16 +2,16 @@
 
 Adding a payment (and the same request twice), the sums of a Job, editing,
 asking for it and taking that back, money in one part or several, more than
-is open, two people recording the same money, a mistake taken back, taking a
-payment off the list, the list over all Jobs, a Job with payments refusing
-deletion, the history, and that nobody but the builder sees any of it.
-Made-up Jobs and amounts only.
+is open, two people recording the same money, the same amount on two lines, a
+mistake taken back, taking a payment off the list, the list over all Jobs, a
+Job with payments refusing deletion, the history and who made it, and that
+nobody but the builder sees any of it. Made-up Jobs and amounts only.
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -206,6 +206,10 @@ async def test_the_same_request_twice_adds_one_payment(
     other_values = await _add(client, admin_token, job, create_client_id=key, amount="1.00")
     assert other_values.status_code == 409
     assert other_values.json()["detail"].startswith("key_reused:")
+    other_job = await _mk_job(db_session, seeded_admin, name="Other")
+    elsewhere = await _add(client, admin_token, other_job, create_client_id=key)
+    assert elsewhere.status_code == 409
+    assert elsewhere.json()["detail"].startswith("key_reused:")
     assert await _count(db_session, ClientPayment) == 1
 
 
@@ -266,14 +270,19 @@ async def test_the_list_keeps_the_order_typed_in_and_adds_up(
     await _received(client, admin_token, deposit, "11000.00", on=-20)
     frame = await _asked(client, admin_token, frame)
     await _received(client, admin_token, frame, "5000.00")
+    # Nor does a part of one.
+    fence = await _added(client, admin_token, job, name="Fence", amount="1000.00")
+    await _received(client, admin_token, fence, "400.00")
 
     body = await _job_list(client, admin_token, job)
     assert set(body) == {"payments", "planned", "received", "waiting", "not_asked"}
-    assert [p["name"] for p in body["payments"]] == ["Deposit", "Frame", "Extra work"]
-    assert body["planned"] == "40000.00"
-    assert body["received"] == "16000.00"
+    assert [p["name"] for p in body["payments"]] == [
+        "Deposit", "Frame", "Extra work", "Fence",
+    ]
+    assert body["planned"] == "41000.00"
+    assert body["received"] == "16400.00"
     assert body["waiting"] == "22500.00"
-    assert body["not_asked"] == "1500.00"
+    assert body["not_asked"] == "2100.00"
 
 
 async def test_an_empty_list_has_zero_sums(client, db_session, seeded_admin, admin_token):
@@ -361,6 +370,29 @@ async def test_the_amount_cannot_go_below_what_was_received(
     )
     assert r.status_code == 200
     assert r.json()["outstanding"] == "0.00"
+
+
+async def test_another_amount_later_is_also_another_amount_asked_for(
+    client, db_session, seeded_admin, admin_token
+):
+    job = await _mk_job(db_session, seeded_admin)
+    p = await _asked(client, admin_token, await _added(client, admin_token, job))
+    r = await client.patch(
+        f"/client-payments/{p['client_payment_id']}",
+        json={"expected_version": p["version"], "amount": "28000.00", "name": "Frame stage"},
+        headers=_auth(admin_token),
+    )
+    assert r.status_code == 200, r.text
+    days = {"asked_on": _day(-14), "due_on": _day(-7)}
+    assert (r.json()["asked_on"], r.json()["due_on"]) == (_day(-14), _day(-7))
+    assert (await _history(db_session, p))[2:] == [
+        ("name_changed", {"from": "Frame", "to": "Frame stage"}),
+        ("amount_changed", {"from": "27500.00", "to": "28000.00"}),
+        (
+            "asked_changed",
+            {"from": {"amount": "27500.00", **days}, "to": {"amount": "28000.00", **days}},
+        ),
+    ]
 
 
 # ------------------------------------------------------- asking for it
@@ -498,6 +530,24 @@ async def test_money_cannot_arrive_in_the_future(
     assert await _count(db_session, ClientPaymentReceipt) == 0
 
 
+async def test_today_is_the_day_in_sydney(
+    client, db_session, seeded_admin, admin_token, monkeypatch
+):
+    """Not the day of the server's own clock, which is yesterday's all morning."""
+    monkeypatch.setattr(
+        "app.services.client_payments.rules.sydney_today", lambda: date(2031, 3, 1)
+    )
+    job = await _mk_job(db_session, seeded_admin)
+    p = await _added(client, admin_token, job)
+    money = {"create_client_id": str(uuid.uuid4()), "amount": "1.00"}
+    r = await _post(client, admin_token, p, "receipts", **money, received_on="2031-03-02")
+    assert r.status_code == 422 and r.json()["detail"].startswith("date_in_future:")
+    r = await _post(client, admin_token, p, "receipts", **money, received_on="2025-03-01")
+    assert r.status_code == 422 and r.json()["detail"].startswith("date_too_far:")
+    r = await _post(client, admin_token, p, "receipts", **money, received_on="2031-03-01")
+    assert r.status_code == 201, r.text
+
+
 async def test_the_same_receipt_twice_counts_once(
     client, db_session, seeded_admin, admin_token
 ):
@@ -512,8 +562,89 @@ async def test_the_same_receipt_twice_counts_once(
     assert again.json()["version"] == first["version"]
     assert await _count(db_session, ClientPaymentReceipt) == 1
 
-    other = await _receive(client, admin_token, first, "5000.01", key=key)
-    assert other.status_code == 409 and other.json()["detail"].startswith("key_reused:")
+    second = await _added(client, admin_token, job, name="Lock-up")
+    for payment, amount, on in ((first, "5000.01", 0), (first, "5000.00", -1),
+                                (second, "5000.00", 0)):
+        other = await _receive(client, admin_token, payment, amount, on=on, key=key)
+        assert other.status_code == 409
+        assert other.json()["detail"].startswith("key_reused:")
+    assert await _count(db_session, ClientPaymentReceipt) == 1
+
+
+async def test_a_receipt_taken_back_meanwhile_is_not_answered_as_recorded(
+    client, db_session, seeded_admin, admin_token
+):
+    """Its answer was lost, somebody took it back, and the phone sends it again:
+    the money does not count, so it must not hear that all is well."""
+    job = await _mk_job(db_session, seeded_admin)
+    p = await _added(client, admin_token, job)
+    key = uuid.uuid4()
+    saved = await _received(client, admin_token, p, "5000.00", key=key)
+    path = f"receipts/{saved['receipts'][0]['receipt_id']}/take-back"
+    assert (await _post(client, admin_token, saved, path)).status_code == 200
+
+    again = await _receive(client, admin_token, p, "5000.00", key=key)
+    assert again.status_code == 404
+    assert again.json()["detail"].startswith("receipt_not_found:")
+    assert (await _job_list(client, admin_token, job))["received"] == "0.00"
+
+
+async def test_the_same_amount_on_another_line_is_asked_about(
+    client, db_session, seeded_admin, admin_token
+):
+    """One transfer is easily put on two lines of a Job. The app asks from the
+    list it has; the server makes sure when that list is an old one."""
+    _, second_token = await _second_admin(db_session)
+    job = await _mk_job(db_session, seeded_admin)
+    frame = await _added(client, admin_token, job)
+    extra = await _added(client, admin_token, job, name="Extra work", amount="5000.00")
+    frame = await _received(client, admin_token, frame, "5000.00", on=-1)
+
+    r = await _receive(client, second_token, extra, "5000.00")
+    assert r.status_code == 409
+    assert r.json()["detail"].startswith("looks_recorded:")
+    assert (await _job_list(client, admin_token, job))["received"] == "5000.00"
+    # It is other money, they say. Sent again it is still recorded once.
+    key = uuid.uuid4()
+    for expected in (201, 200):
+        r = await _receive(client, second_token, extra, "5000.00", key=key, other_money=True)
+        assert r.status_code == expected, r.text
+    assert (await _job_list(client, admin_token, job))["received"] == "10000.00"
+
+
+async def test_what_does_not_look_like_the_same_money(
+    client, db_session, seeded_admin, admin_token
+):
+    job = await _mk_job(db_session, seeded_admin)
+    one = await _added(client, admin_token, job)
+    two = await _added(client, admin_token, job, name="Lock-up")
+    one = await _received(client, admin_token, one, "5000.00", on=-1)
+    # Another amount, or another Job.
+    two = await _received(client, admin_token, two, "5000.01")
+    elsewhere = await _mk_job(db_session, seeded_admin, name="Other")
+    there = await _added(client, admin_token, elsewhere)
+    await _received(client, admin_token, there, "5000.00")
+    # Days apart, but typed in a moment ago: it is asked about.
+    r = await _receive(client, admin_token, two, "5000.00", on=-9)
+    assert r.status_code == 409 and r.json()["detail"].startswith("looks_recorded:")
+
+    # Typed in last week, it is only its day that counts.
+    receipt = await db_session.get(
+        ClientPaymentReceipt, uuid.UUID(one["receipts"][0]["receipt_id"])
+    )
+    receipt.created_at = datetime.now(UTC) - timedelta(days=7)
+    await db_session.flush()
+    for on in (0, -1, -2):
+        r = await _receive(client, admin_token, two, "5000.00", on=on)
+        assert r.status_code == 409, on
+    two = await _received(client, admin_token, two, "5000.00", on=-3)
+
+    # Taken back, it is not there.
+    [_, last] = sorted(two["receipts"], key=lambda r: r["amount"], reverse=True)
+    two = (await _post(
+        client, admin_token, two, f"receipts/{last['receipt_id']}/take-back"
+    )).json()
+    await _received(client, admin_token, two, last["amount"], on=-3)
 
 
 async def test_two_people_cannot_record_the_same_money_unnoticed(
@@ -545,6 +676,20 @@ async def test_a_change_from_an_old_page_is_refused(
         json={"expected_version": old["version"], "name": "Other"}, headers=_auth(admin_token),
     )
     assert r.status_code == 409
+    [kept] = (await _job_list(client, admin_token, job))["payments"]
+    assert kept == now
+
+
+async def test_money_is_not_taken_back_from_an_old_page(
+    client, db_session, seeded_admin, admin_token
+):
+    job = await _mk_job(db_session, seeded_admin)
+    old = await _added(client, admin_token, job)
+    old = await _received(client, admin_token, old, "5000.00")
+    now = await _received(client, admin_token, old, "100.00")
+    path = f"receipts/{old['receipts'][0]['receipt_id']}/take-back"
+    r = await _post(client, admin_token, old, path)
+    assert r.status_code == 409 and r.json()["detail"].startswith("payment_changed:")
     [kept] = (await _job_list(client, admin_token, job))["payments"]
     assert kept == now
 
@@ -660,6 +805,55 @@ async def test_a_job_with_payments_cannot_be_deleted(
     assert r.json()["detail"].startswith("Job has 2 client payments and cannot")
 
 
+# ------------------------------------------------------------ who did it
+
+
+async def test_every_change_names_who_made_it(client, db_session, seeded_admin, admin_token):
+    second, second_token = await _second_admin(db_session)
+    job = await _mk_job(db_session, seeded_admin)
+    p = await _added(client, admin_token, job, expected_on=_day(1))
+    p = await _asked(client, second_token, p)
+    p = await _received(client, second_token, p, "10.00")
+    [receipt] = p["receipts"]
+    assert p["created_by"]["user_id"] == str(seeded_admin.user_id)
+    assert receipt["recorded_by"] == {
+        "user_id": str(second.user_id), "full_name": "Second Admin",
+    }
+
+    # Recorded by one, taken back by the other.
+    path = f"receipts/{receipt['receipt_id']}/take-back"
+    p = (await _post(client, admin_token, p, path)).json()
+    [receipt] = p["receipts"]
+    assert receipt["recorded_by"]["user_id"] == str(second.user_id)
+    assert receipt["taken_back_by"]["user_id"] == str(seeded_admin.user_id)
+
+    r = await client.patch(
+        f"/client-payments/{p['client_payment_id']}",
+        json={"expected_version": p["version"], "name": "Frame stage"},
+        headers=_auth(second_token),
+    )
+    p = (await _post(client, admin_token, r.json(), "ask/take-back")).json()
+    assert (await _post(client, second_token, p, "remove")).status_code == 204
+    row = await db_session.get(ClientPayment, uuid.UUID(p["client_payment_id"]))
+    assert row.removed_by_user_id == second.user_id
+
+    q = (
+        select(ClientPaymentAuditLog.action, ClientPaymentAuditLog.actor_user_id)
+        .where(ClientPaymentAuditLog.client_payment_id == row.client_payment_id)
+        .order_by(ClientPaymentAuditLog.created_at)
+    )
+    first = seeded_admin.user_id
+    assert [tuple(r) for r in await db_session.execute(q)] == [
+        ("created", first),
+        ("asked", second.user_id),
+        ("received", second.user_id),
+        ("receipt_taken_back", first),
+        ("name_changed", second.user_id),
+        ("ask_taken_back", first),
+        ("removed", second.user_id),
+    ]
+
+
 # -------------------------------------------------- the list over all Jobs
 
 
@@ -773,8 +967,9 @@ async def test_nobody_but_the_builder(
     assert kept == p
 
 
-async def test_the_database_holds_the_rules_too(db_session, seeded_admin):
-    """The checks a bug in the service could not get past."""
+async def test_the_database_refuses_impossible_rows(db_session, seeded_admin):
+    """What a bug in the service could not get past. That no more is received
+    than the amount is up to the service alone."""
     from sqlalchemy.exc import IntegrityError
 
     job = await _mk_job(db_session, seeded_admin)

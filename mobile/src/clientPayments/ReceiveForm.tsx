@@ -12,9 +12,11 @@ import { amountText, centsOf, money, typedAmount } from './amounts';
 import { AmountField, Field, SaveButton } from './fields';
 import { Note } from './Page';
 import { useJobPayments } from './queries';
+import { refusalOf } from './refusals';
 import { looksRecorded } from './rules';
 import { useFormGuard } from './useFormGuard';
 import { useSavePayment } from './useSavePayment';
+import { useSeenVersion } from './useSeenVersion';
 
 /**
  * Money that arrived for this payment, all of it or a part. The amount and
@@ -25,6 +27,7 @@ export function ReceiveForm({ p }: { p: ClientPayment }) {
   const { t } = useTranslation();
   const today = useToday();
   const saver = useSavePayment();
+  const seen = useSeenVersion(p, saver);
   const back = useOneShotBack('/client-payments' as never);
   const onJob = useJobPayments(p.job.job_id);
   // One key for this form: sent again, it records nothing twice.
@@ -32,7 +35,10 @@ export function ReceiveForm({ p }: { p: ClientPayment }) {
   const [typed, setTyped] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [dayReadable, setDayReadable] = useState(true);
-  useFormGuard(typed !== null || picked !== null, saver.phase);
+  // The amount of which the server said that the Job has it already.
+  const [known, setKnown] = useState<string | null>(null);
+  const inFull = centsOf(p.outstanding) <= 0;
+  useFormGuard(!inFull && (typed !== null || picked !== null), saver.phase);
 
   const text = typed ?? amountText(p.outstanding);
   const amount = typedAmount(text);
@@ -41,42 +47,53 @@ export function ReceiveForm({ p }: { p: ClientPayment }) {
   const tooMuch = open && amount !== null && centsOf(amount) > centsOf(p.outstanding);
   const toCome = day > today;
 
-  if (open && centsOf(p.outstanding) <= 0) {
+  if (open && inFull) {
     return <Note testID="received-in-full">{t('clientPayments.refused.received_in_full')}</Note>;
   }
 
   const submit = () => {
     if (amount === null) return;
-    const send = () => {
+    const send = (otherMoney: boolean) => {
       // What is sent stays in the fields, whatever is read in the meantime.
       setTyped(text);
       setPicked(day);
       saver.save(
         () =>
           recordReceipt(p.client_payment_id, {
-            expected_version: p.version,
+            expected_version: seen,
             create_client_id: key,
             amount,
             received_on: day,
+            ...(otherMoney ? { other_money: true } : null),
+          }).catch((error: unknown) => {
+            if (refusalOf(error) === 'looks_recorded') setKnown(amount);
+            throw error;
           }),
         back,
       );
     };
-    const before = looksRecorded(onJob.data?.payments ?? [p], amount, day);
-    if (before === null) {
-      send();
+    // Asked about at once when this phone has read it. The server looks at the
+    // whole Job, and refuses unless they said that it is other money.
+    const others = (onJob.data?.payments ?? []).filter(
+      (x) => x.client_payment_id !== p.client_payment_id,
+    );
+    const before = looksRecorded([p, ...others], amount, day);
+    if (before === null && known !== amount) {
+      send(false);
       return;
     }
     confirmDestructive({
       title: t('clientPayments.twice.title'),
-      body: t('clientPayments.twice.body', {
-        name: before.payment.name,
-        amount: money(before.receipt.amount),
-        day: formatDayShort(before.receipt.received_on, today),
-      }),
+      body: before
+        ? t('clientPayments.twice.body', {
+            name: before.payment.name,
+            amount: money(before.receipt.amount),
+            day: formatDayShort(before.receipt.received_on, today),
+          })
+        : t('clientPayments.twice.body_unseen', { amount: money(amount) }),
       confirmLabel: t('clientPayments.twice.confirm'),
       cancelLabel: t('common.cancel'),
-      onConfirm: send,
+      onConfirm: () => send(true),
     });
   };
 
@@ -115,8 +132,7 @@ export function ReceiveForm({ p }: { p: ClientPayment }) {
                 day: formatDayShort(day, today),
               })
         }
-        // The Job's list is what tells whether this money is already on it.
-        ready={amount !== null && !tooMuch && !toCome && dayReadable && !onJob.isPending}
+        ready={amount !== null && !tooMuch && !toCome && dayReadable}
         onSave={submit}
       />
     </>

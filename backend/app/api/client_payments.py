@@ -99,6 +99,7 @@ _STATUS = {
     payment_svc.ClientPaymentJobNotFound: 404,
     payment_svc.ClientPaymentChanged: 409,
     payment_svc.ClientPaymentKeyReused: 409,
+    payment_svc.ClientPaymentLooksRecorded: 409,
     payment_svc.ClientPaymentHasMoney: 409,
     payment_svc.ClientPaymentReceivedInFull: 409,
     payment_svc.ClientPaymentBelowReceived: 422,
@@ -261,6 +262,7 @@ async def record_receipt(
             expected_version=payload.expected_version,
             amount=payload.amount,
             received_on=payload.received_on,
+            other_money=payload.other_money,
         )
     except payment_svc.ClientPaymentError as exc:
         raise _map(exc) from exc

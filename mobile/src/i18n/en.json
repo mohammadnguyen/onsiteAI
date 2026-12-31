@@ -25,6 +25,7 @@
     "not_logged": "Not logged today",
     "add_record": "Add",
     "queue_error": "Couldn't load the review queue.",
+    "unread": "Some of this page could not be read. Check the connection and try again.",
     "items_one": "{{count}} item",
     "items_other": "{{count}} items",
     "date_line_one": "{{date}} · {{count}} active project",
@@ -1199,6 +1200,7 @@
     "not_sure": "No answer came back, so it may or may not be saved. Send it again: nothing is recorded twice.",
     "load_failed": "Could not be read. Check the connection and try again.",
     "not_refreshed": "Could not be refreshed. This is what was read last.",
+    "job_unread": "The job itself could not be refreshed. Its name and contract value may be missing or old.",
     "unavailable": "The server does not have this yet.",
     "plan": {
       "title": "Payment schedule",
@@ -1207,9 +1209,8 @@
       "contract_with_gst": "Contract value, including GST",
       "sum_label": "All payments on this list",
       "sum": "This list adds up to {{sum}}",
-      "sum_same": "This list adds up to {{sum}}, the same as the contract",
       "empty": "Nothing here yet. Enter each payment from the contract: its name, the amount and, if you know it, roughly when.",
-      "prompt": "Enter the payments from the contract. Home then tells you when it is time to ask for one, and when one is overdue.",
+      "prompt": "Enter the payments from the contract. On the day you expect one, Home asks whether you can ask for it yet. It also shows when one is overdue.",
       "add": "+ Add a payment (stage or extra work)",
       "all_jobs": "Client payments on all jobs"
     },
@@ -1271,6 +1272,7 @@
     "twice": {
       "title": "Is this the same money?",
       "body": "{{amount}} is already recorded for “{{name}}”, received {{day}}. Record it once more?",
+      "body_unseen": "{{amount}} is already recorded on this job. Record it once more?",
       "confirm": "Other money, record it"
     },
     "form": {
@@ -1279,6 +1281,7 @@
       "name_too_long": "At most {{max}} characters.",
       "amount": "Amount the client pays",
       "amount_note": "With GST, if the job has GST.",
+      "amount_asked_note": "You asked for this payment on {{day}}. The new amount then also counts as the amount you asked for.",
       "amount_unreadable": "Enter an amount like 27500 or 27500.50.",
       "expected_on": "When you expect to ask for it (optional)",
       "so_far": "Contract {{contract}}. On the list so far: {{sum}}.",
@@ -1319,11 +1322,12 @@
     },
     "refused": {
       "payment_not_found": "This payment is no longer on the list.",
-      "receipt_not_found": "That record could not be found.",
+      "receipt_not_found": "This money was recorded and taken back again. Go back and check the list.",
       "job_not_found": "This job could not be found.",
       "payment_changed": "This payment was changed in the meantime, so nothing was saved. Check how it stands now, then save again.",
       "key_reused": "This form was already saved with other figures. Nothing was saved now. Go back and check the list.",
       "payment_has_money": "Money was received for it, so it stays on the list. Take the money back first.",
+      "looks_recorded": "The same amount is already recorded on this job, so nothing was saved. Look at the list. If this is other money, save again.",
       "received_in_full": "This payment has been received in full.",
       "below_received": "More than that has already been received.",
       "above_outstanding": "That is more than is still open on this payment.",

@@ -15,6 +15,7 @@ export const REFUSALS = [
   'payment_changed',
   'key_reused',
   'payment_has_money',
+  'looks_recorded',
   'received_in_full',
   'below_received',
   'above_outstanding',
@@ -43,6 +44,10 @@ export function notOffered(error: unknown): boolean {
   return statusOf(error) === 404 && refusalOf(error) === null;
 }
 
+/** 401 only means that the sign-in ran out and a weak signal kept it from being
+ * renewed. When it cannot be renewed at all, the app signs out by itself. */
+const UNDECIDED = [401, 408, 429];
+
 /**
  * Did the server decide against it? Then nothing was saved. Anything else (no
  * answer, a server fault, "too busy") leaves it open whether it was, and is
@@ -50,7 +55,7 @@ export function notOffered(error: unknown): boolean {
  */
 export function wasRefused(error: unknown): boolean {
   const status = statusOf(error);
-  return status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return status !== null && status >= 400 && status < 500 && !UNDECIDED.includes(status);
 }
 
 /**

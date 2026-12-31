@@ -42,9 +42,3 @@ export function contractPrice(
   const withGst = job.gst_mode === 'inclusive';
   return { amount: contractEnteredFromExGst(stored, withGst), withGst };
 }
-
-/** Equal as far as anyone can tell: the price is kept without GST, and
- * putting it back on can be a cent off. */
-export function sameMoney(a: string | number, b: string | number): boolean {
-  return Math.abs(centsOf(a) - centsOf(b)) <= 1;
-}

@@ -126,6 +126,24 @@ describe('the line on Home', () => {
     expect(line(tree)).toBe('Client payments: 1 overdue · could not be refreshed');
   });
 
+  it('cannot be there while it is not known who is signed in, and Home says so', async () => {
+    server.on('GET /auth/me', NO_SIGNAL);
+    server.on(OPEN, open(OVERDUE));
+    const tree = await render(<HomeScreen />);
+    expect(shown(tree, 'home-payments')).toHaveLength(0);
+    expect(linesIn(tree, 'home-unread')[0]).toMatch(/^Some of this page could not be read/);
+
+    server.on('GET /auth/me', () => ADMIN);
+    await press(tree, 'home-unread-refresh');
+    expect(shown(tree, 'home-unread')).toHaveLength(0);
+    expect(line(tree)).toBe('Client payments: 1 overdue');
+    // Not read again is another matter: it is known who they are.
+    server.on('GET /auth/me', NO_SIGNAL);
+    await pullDown(tree);
+    expect(shown(tree, 'home-unread')).toHaveLength(0);
+    expect(line(tree)).toBe('Client payments: 1 overdue');
+  });
+
   it('is not there on a server that does not have them', async () => {
     const tree = await render(<HomeScreen />);
     expect(server.sentTo(OPEN)).toHaveLength(1);
@@ -184,7 +202,7 @@ it('the Jobs list leads to them for the builder', async () => {
   expect(server.sentTo(OPEN)).toEqual([]);
 });
 
-it('a worker meets none of it, and nothing about it is asked for', async () => {
+it('a worker finds no way in, and nothing about it is asked for', async () => {
   signIn(WORKER);
   server.on(OPEN, open(OVERDUE));
   server.on(LIST, () => withSums([OVERDUE]));

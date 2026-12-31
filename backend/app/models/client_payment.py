@@ -21,8 +21,8 @@ Boundary notes:
 * Nothing is erased. A receipt is taken back and a payment is removed by
   recording who and when; both rows stay.
 * ``version`` goes up by one with every change to a payment or its receipts.
-  A change names the version the person was looking at, so two people cannot
-  record the same money twice without noticing.
+  A change names the version the person was looking at; if the payment was
+  changed since, nothing is written and they look again.
 """
 
 from __future__ import annotations

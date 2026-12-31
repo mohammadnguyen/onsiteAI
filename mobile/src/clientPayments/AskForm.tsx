@@ -13,6 +13,7 @@ import { useJobPayments } from './queries';
 import { usualTerm } from './rules';
 import { useFormGuard } from './useFormGuard';
 import { useSavePayment } from './useSavePayment';
+import { useSeenVersion } from './useSeenVersion';
 
 /**
  * The builder asked the client for this payment, outside Forey: how much, on
@@ -22,6 +23,7 @@ export function AskForm({ p }: { p: ClientPayment }) {
   const { t } = useTranslation();
   const today = useToday();
   const saver = useSavePayment();
+  const seen = useSeenVersion(p, saver);
   const back = useOneShotBack('/client-payments' as never);
   const onJob = useJobPayments(p.job.job_id);
   // Null until touched. Until then a field shows what is known now.
@@ -53,7 +55,7 @@ export function AskForm({ p }: { p: ClientPayment }) {
     saver.save(
       () =>
         askForPayment(p.client_payment_id, {
-          expected_version: p.version,
+          expected_version: seen,
           amount,
           asked_on: askedOn,
           due_on: dueOn,
@@ -113,8 +115,7 @@ export function AskForm({ p }: { p: ClientPayment }) {
           !toCome &&
           !backwards &&
           askedReadable &&
-          dueReadable &&
-          !onJob.isPending
+          dueReadable
         }
         onSave={submit}
       />

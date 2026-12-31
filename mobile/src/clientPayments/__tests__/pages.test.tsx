@@ -119,9 +119,8 @@ describe('the payments of a Job', () => {
     expect(words(tree)).toContain('Smith House');
     expect(words(tree)).toContain('Contract value, including GST');
     expect(linesIn(tree, 'plan-amount')).toEqual(['$110,000']);
-    expect(linesIn(tree, 'plan-sum')).toEqual([
-      'This list adds up to $110,000, the same as the contract',
-    ]);
+    // The two figures, and no word about whether they agree.
+    expect(linesIn(tree, 'plan-sum')).toEqual(['This list adds up to $110,000']);
     expect(linesIn(tree, 'figure:')).toEqual(['$11,000', '$27,500', '$71,500']);
 
     expect(idsOf(shown(tree, 'payment:'))).toEqual(['p1', 'p2', 'p3', 'p4']);
@@ -196,7 +195,7 @@ describe('the payments of a Job', () => {
     ]);
   });
 
-  it('are not judged against the contract, which may be missing', async () => {
+  it('stand next to the contract, or alone where there is none', async () => {
     server.on(LIST, () => withSums([FRAME]));
     const tree = await render(<JobPaymentsScreen />);
     expect(linesIn(tree, 'plan-sum')).toEqual(['This list adds up to $27,500']);
@@ -208,16 +207,34 @@ describe('the payments of a Job', () => {
     expect(shown(tree, 'plan-sum')).toHaveLength(0);
   });
 
+  it('say so when the Job itself could not be read, with or without an older answer', async () => {
+    server.on(LIST, () => withSums([FRAME]));
+    server.on(JOB, NO_SIGNAL);
+    const tree = await render(<JobPaymentsScreen />);
+    expect(linesIn(tree, 'plan-amount')).toEqual(['$27,500']);
+    expect(linesIn(tree, 'payments-job-unread')[0]).toMatch(/contract value may be missing or old/);
+
+    server.on(JOB, () => ({ ...job('job-1', 'Smith House'), contract_value_ex_gst: '100000.00' }));
+    await press(tree, 'payments-job-unread-refresh');
+    expect(shown(tree, 'payments-job-unread')).toHaveLength(0);
+    expect(linesIn(tree, 'plan-amount')).toEqual(['$100,000']);
+    server.on(JOB, NO_SIGNAL);
+    await pullDown(tree);
+    expect(shown(tree, 'payments-job-unread')).toHaveLength(1);
+    expect(linesIn(tree, 'plan-amount')).toEqual(['$100,000']);
+  });
+
   it('none yet is one thing, not being able to read them another', async () => {
     server.on(LIST, NO_SIGNAL);
     const tree = await render(<JobPaymentsScreen />);
     expect(linesIn(tree, 'payments-problem')).toEqual([
       'Could not be read. Check the connection and try again.',
+      'Retry',
     ]);
     expect(shown(tree, 'plan-empty')).toHaveLength(0);
 
     server.on(LIST, () => withSums([]));
-    await pullDown(tree);
+    await press(tree, 'payments-problem-refresh');
     expect(shown(tree, 'payments-problem')).toHaveLength(0);
     expect(linesIn(tree, 'plan-empty')[0]).toMatch(/^Nothing here yet/);
     // The contract still says what the list is to add up to.
@@ -307,6 +324,15 @@ describe('the payments of all Jobs', () => {
       'Only an admin can see and change client payments.',
     ]);
     expect(words(tree)).not.toContain('Frame');
+  });
+
+  it('a sign-in that ran out on a weak signal takes nothing off the screen', async () => {
+    server.on(OPEN, open([FRAME]));
+    const tree = await render(<AllJobsScreen />);
+    server.on(OPEN, () => Promise.reject(httpError(401, 'Signature has expired')));
+    await pullDown(tree);
+    expect(shown(tree, 'payments-older')).toHaveLength(1);
+    expect(shown(tree, 'payment:p2')).toHaveLength(1);
   });
 
   it('a server without them is not a fault of the connection', async () => {
@@ -436,6 +462,23 @@ describe('one payment', () => {
     expect(idsOf(shown(list, 'payment:'))).toEqual(['p3']);
   });
 
+  it('without an answer: sends the very same again, from the button it speaks of', async () => {
+    const UNDO = 'POST /client-payments/p1/ask/take-back';
+    server.on(ONE, () => PARTLY);
+    server.on(UNDO, NO_SIGNAL);
+    const tree = await render(<PaymentScreen />);
+    expect(shown(tree, 'payment-again')).toHaveLength(0);
+    await press(tree, 'undo-ask');
+    await confirmed();
+    expect(linesIn(tree, 'payment-again')).toEqual(['Send again']);
+    server.on(UNDO, () => payment('p1', { version: 7, receipts: PARTLY.receipts }));
+    await press(tree, 'payment-again');
+    expect(server.sentTo(UNDO)).toEqual([{ expected_version: 6 }, { expected_version: 6 }]);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    expect(shown(tree, 'payment-again')).toHaveLength(0);
+    expect(shown(tree, 'payment-problem')).toHaveLength(0);
+  });
+
   it('without an answer: says that it is not sure, until the payment shows how it went', async () => {
     server.on(ONE, () => PARTLY);
     server.on('POST /client-payments/p1/ask/take-back', NO_SIGNAL);
@@ -449,7 +492,27 @@ describe('one payment', () => {
     server.on(ONE, () => payment('p1', { version: 7, receipts: PARTLY.receipts }));
     await pullDown(tree);
     expect(shown(tree, 'payment-problem')).toHaveLength(0);
+    expect(shown(tree, 'payment-again')).toHaveLength(0);
     expect(shown(tree, 'record-ask')).toHaveLength(0);
+  });
+
+  it('opened without a signal it shows what the lists say, the newest of them', async () => {
+    server.on(OPEN, () => ({ payments: [{ ...PARTLY, version: 5 }], jobs_without_payments: [] }));
+    await render(<AllJobsScreen />);
+    mockParams = { id: 'job-1' };
+    server.on(LIST, () => withSums([LOCK_UP, { ...PARTLY, name: 'Frame and roof' }]));
+    await render(<JobPaymentsScreen />);
+    mockParams = { id: 'p1' };
+    server.on(ONE, NO_SIGNAL);
+    const tree = await render(<PaymentScreen />);
+    expect(words(tree)).toContain('Frame and roof');
+    expect(linesIn(tree, 'payment-amount')).toEqual(['$27,500']);
+    expect(shown(tree, 'payments-older')).toHaveLength(1);
+
+    server.on(ONE, () => payment('p1', { version: 7, amount: '30000.00' }));
+    await press(tree, 'payments-older-refresh');
+    expect(linesIn(tree, 'payment-amount')).toEqual(['$30,000']);
+    expect(shown(tree, 'payments-older')).toHaveLength(0);
   });
 
   it('is not shown any more once it is off the list', async () => {
@@ -462,6 +525,21 @@ describe('one payment', () => {
     expect(shown(tree, 'payment-amount')).toHaveLength(0);
     expect(words(tree)).not.toContain('Frame');
   });
+});
+
+it.each([
+  ['a Job’s list', LIST, 'job-1', <JobPaymentsScreen key="job" />],
+  ['the list over all Jobs', OPEN, '', <AllJobsScreen key="all" />],
+  ['one payment', ONE, 'p1', <PaymentScreen key="one" />],
+])('somebody who is not the builder sees nothing on %s', async (_, route, id, page) => {
+  mockParams = { id };
+  server.on(route, () => Promise.reject(httpError(403, 'Admin access required')));
+  const tree = await render(page);
+  expect(linesIn(tree, 'payments-problem')).toEqual([
+    'Only an admin can see and change client payments.',
+  ]);
+  expect(shown(tree, 'payment')).toHaveLength(0);
+  expect(shown(tree, 'plan-add')).toHaveLength(0);
 });
 
 it('the lists read the same in Chinese', async () => {
@@ -477,5 +555,5 @@ it('the lists read the same in Chinese', async () => {
     '过期 9 天',
   ]);
   expect(linesIn(tree, 'payment-receive:p2')).toEqual(['收到了']);
-  expect(linesIn(tree, 'payment-ask:p3')).toEqual(['要款了']);
+  expect(linesIn(tree, 'payment-ask:p3')).toEqual(['已经要款了']);
 });

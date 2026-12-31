@@ -6,12 +6,13 @@ import { useTranslation } from 'react-i18next';
 import type { ClientPayment } from '../api/clientPayments';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
+import { useToday } from '../util/useToday';
 import { money } from './amounts';
 import { Page, Read } from './Page';
 import { usePayment } from './queries';
-import { partlyReceived } from './wording';
+import { standing } from './wording';
 
-/** The page of one change to a payment: which payment it is, then the form. */
+/** The page of one change to a payment: which one, how it stands, the form. */
 export function PaymentPage({
   title,
   children,
@@ -22,6 +23,7 @@ export function PaymentPage({
   const s = useScaledStyles(base);
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const today = useToday();
   const q = usePayment(id ?? null);
   return (
     <Page title={title} fallback={`/client-payments/${id}`}>
@@ -31,7 +33,7 @@ export function PaymentPage({
             <View>
               <Text style={s.name}>{`${p.name} · ${money(p.amount)}`}</Text>
               <Text style={s.job}>{p.job.job_name}</Text>
-              {partlyReceived(p, t).map((line) => (
+              {standing(p, today, t).map((line) => (
                 <Text key={line} style={s.job}>
                   {line}
                 </Text>

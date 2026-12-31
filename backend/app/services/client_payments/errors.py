@@ -43,6 +43,13 @@ class ClientPaymentKeyReused(ClientPaymentError):
     message = "key_reused: create_client_id reused with different values"
 
 
+class ClientPaymentLooksRecorded(ClientPaymentError):
+    """Money of this amount is on the Job already. Nothing was written: the
+    person says whether this is other money."""
+
+    message = "looks_recorded: this amount is already recorded on this Job"
+
+
 class ClientPaymentHasMoney(ClientPaymentError):
     message = "payment_has_money: take back the money recorded on it first"
 

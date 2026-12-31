@@ -88,7 +88,9 @@ const RECEIVE = 'POST /client-payments/p1/receipts';
 const EDIT = 'PATCH /client-payments/p1';
 
 const CHANGED = () => Promise.reject(httpError(409, 'payment_changed: changed in the meantime'));
+const RECORDED = () => Promise.reject(httpError(409, 'looks_recorded: already on this Job'));
 const NO_ANSWER = () => Promise.reject(noSignal());
+const EXPIRED = () => Promise.reject(httpError(401, 'Signature has expired'));
 
 let client: QueryClient;
 
@@ -132,13 +134,25 @@ async function type(tree: ReactTestRenderer, id: string, text: string): Promise<
   await flush();
 }
 
+type Calendar = { disabled: boolean; onChange: (event: { type: string }, day: Date) => void };
+const calendar = (tree: ReactTestRenderer, id: string) => shown(tree, id)[0].props as Calendar;
+
+/** Tap a day in an open calendar, whether or not it is closed to taps. */
+async function tapDay(tree: ReactTestRenderer, id: string, iso: string): Promise<void> {
+  const [y, m, d] = iso.split('-').map(Number);
+  await act(async () => calendar(tree, id).onChange({ type: 'set' }, new Date(y, m - 1, d)));
+  await flush();
+}
+
 /** Choose a day in the calendar below "due" or "expected". */
 async function pickDay(tree: ReactTestRenderer, iso: string): Promise<void> {
   await press(tree, 'due-date-pick');
-  const [y, m, d] = iso.split('-').map(Number);
-  await act(async () => {
-    shown(tree, 'due-date-picker')[0].props.onChange({ type: 'set' }, new Date(y, m - 1, d));
-  });
+  await tapDay(tree, 'due-date-picker', iso);
+}
+
+/** The phone reads by itself, as it does when the app comes to the front. */
+async function readAgain(): Promise<void> {
+  await act(async () => client.invalidateQueries());
   await flush();
 }
 
@@ -235,6 +249,41 @@ describe('asked for it', () => {
   });
 });
 
+describe('changed on another phone while the form is open', () => {
+  const NOW = {
+    version: 4,
+    name: 'Frame stage',
+    amount: '30000.00',
+    asked_on: day(-2),
+    due_on: day(12),
+  };
+  it.each([
+    ['asked for it', <AskScreen key="ask" />, ASK, 'payment-amount', '27000'],
+    ['money received', <ReceiveScreen key="receive" />, RECEIVE, null, ''],
+    ['not yet', <PostponeScreen key="postpone" />, EDIT, null, ''],
+    ['edit', <EditScreen key="edit" />, EDIT, 'payment-amount', '28000'],
+  ])('%s: nothing is saved until they have been told', async (_, page, route, typed, text) => {
+    has(payment('p1', { version: 3, expected_on: day(0) }));
+    server.on(route, (sent) => (sent.expected_version === 4 ? payment('p1') : CHANGED()));
+    const tree = await render(page);
+    if (typed) await type(tree, typed, text);
+
+    has(payment('p1', NOW));
+    await readAgain();
+    // How it stands is on the page, and it was not they who changed it.
+    expect(words(tree)).toContain('Frame stage · $30,000');
+    expect(words(tree)).toContain(`Asked ${shortDay(-2)}, due ${shortDay(12)}`);
+    await press(tree, 'payment-save');
+    expect(server.sentTo(route)[0].expected_version).toBe(3);
+    expect(problem(tree)).toMatch(/^This payment was changed in the meantime/);
+    expect(mockRouter.back).not.toHaveBeenCalled();
+
+    await press(tree, 'payment-save');
+    expect(server.sentTo(route)[1].expected_version).toBe(4);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('money received', () => {
   it('starts with what is open and today, and says both on the button', async () => {
     const p = has(
@@ -304,6 +353,17 @@ describe('money received', () => {
     await act(async () => question.onConfirm());
     await flush();
     expect(server.sentTo(RECEIVE)).toHaveLength(1);
+    expect(server.sentTo(RECEIVE)[0]).toMatchObject({ amount: '11000.00', other_money: true });
+  });
+
+  it('asks about what is on the payment itself, though the Job’s list cannot be read', async () => {
+    has(payment('p1', { receipts: [receipt('r1', '10000.00', day(0))] }));
+    server.on(LIST, NO_ANSWER);
+    const tree = await render(<ReceiveScreen />);
+    await type(tree, 'payment-amount', '10000');
+    await press(tree, 'payment-save');
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    expect(server.sentTo(RECEIVE)).toEqual([]);
   });
 
   it('does not ask about money that was taken back', async () => {
@@ -315,15 +375,45 @@ describe('money received', () => {
     expect(server.sentTo(RECEIVE)).toHaveLength(1);
   });
 
-  it('waits for the Job’s list, which tells whether the money is on it already', async () => {
-    has(payment('p1'));
+  it('does not wait for the Job’s list: the server knows what is on it', async () => {
+    const p = has(payment('p1'));
     const list = held<unknown>();
     server.on(LIST, () => list.answer);
+    server.on(RECEIVE, (sent) => (sent.other_money ? payment('p1') : RECORDED()));
     const tree = await render(<ReceiveScreen />);
-    expect(canSave(tree)).toBe(false);
-    await act(async () => list.fail(noSignal()));
+    await press(tree, 'payment-save');
+    expect(mockAsk).not.toHaveBeenCalled();
+    expect(problem(tree)).toMatch(/^The same amount is already recorded on this job, so nothing/);
+
+    // Pressed again it is the question, and "no" sends nothing.
+    await press(tree, 'payment-save');
+    expect(server.sentTo(RECEIVE)).toHaveLength(1);
+    expect(mockAsk.mock.lastCall?.[0].body).toBe(
+      '$27,500 is already recorded on this job. Record it once more?',
+    );
+    // By now the list is there, and says which one it is.
+    const twin = payment('p0', { name: 'Slab', receipts: [receipt('r0', '27500.00', day(-1))] });
+    await act(async () => list.give(withSums([p, twin])));
+    await press(tree, 'payment-save');
+    expect(mockAsk.mock.lastCall?.[0].body).toContain('already recorded for “Slab”');
+
+    await act(async () => mockAsk.mock.lastCall?.[0].onConfirm());
     await flush();
-    expect(canSave(tree)).toBe(true);
+    const [first, second] = server.sentTo(RECEIVE);
+    expect(second).toEqual({ ...first, other_money: true });
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes another amount for other money', async () => {
+    has(payment('p1'));
+    server.on(RECEIVE, (sent) => (sent.amount === '27500.00' ? RECORDED() : payment('p1')));
+    const tree = await render(<ReceiveScreen />);
+    await press(tree, 'payment-save');
+    await type(tree, 'payment-amount', '20000');
+    await press(tree, 'payment-save');
+    expect(mockAsk).not.toHaveBeenCalled();
+    expect(server.sentTo(RECEIVE)[1]).not.toHaveProperty('other_money');
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
   it('without an answer: says so, closes the fields, and sends the very same again', async () => {
@@ -340,8 +430,7 @@ describe('money received', () => {
     // It had been saved after all, and the payment on screen says so by now.
     has(payment('p1', { version: 2, receipts: [receipt('r1', '10000.00', day(0))] }));
     server.on(RECEIVE, () => payment('p1', { version: 2 }));
-    await act(async () => client.invalidateQueries());
-    await flush();
+    await readAgain();
     await press(tree, 'payment-save');
     const [first, second] = server.sentTo(RECEIVE);
     expect(second).toEqual(first);
@@ -349,11 +438,49 @@ describe('money received', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
-  it('has no form for a payment received in full', async () => {
-    has(payment('p1', { receipts: [receipt('r1', '27500.00', day(-1))] }));
+  it('without an answer: the day cannot be changed either', async () => {
+    has(payment('p1'));
+    server.on(RECEIVE, NO_ANSWER);
     const tree = await render(<ReceiveScreen />);
+    await press(tree, 'date-custom');
+    await tapDay(tree, 'date-picker-native', day(-3));
+    expect(calendar(tree, 'date-picker-native').disabled).toBe(false);
+    await press(tree, 'payment-save');
+    expect(calendar(tree, 'date-picker-native').disabled).toBe(true);
+    const pill = linesIn(tree, 'date-custom');
+    await tapDay(tree, 'date-picker-native', day(-5));
+    expect(linesIn(tree, 'date-custom')).toEqual(pill);
+    await press(tree, 'payment-save');
+    expect(server.sentTo(RECEIVE).map((sent) => sent.received_on)).toEqual([day(-3), day(-3)]);
+  });
+
+  it('keeps what was filled in when the sign-in ran out on a weak signal', async () => {
+    has(payment('p1'));
+    const tree = await render(<ReceiveScreen />);
+    await type(tree, 'payment-amount', '10000');
+    server.on('GET /client-payments/p1', EXPIRED);
+    server.on(LIST, EXPIRED);
+    await readAgain();
+    expect(field(tree, 'payment-amount').value).toBe('10000');
+    expect(shown(tree, 'payments-older')).toHaveLength(1);
+
+    // Nor does it say that nothing was saved: that is not known.
+    server.on(RECEIVE, EXPIRED);
+    await press(tree, 'payment-save');
+    expect(problem(tree)).toMatch(/^No answer came back/);
+    expect(saveLabel(tree)).toBe('Send again');
+  });
+
+  it('has no form for a payment received in full, and nothing to lose on it', async () => {
+    has(payment('p1'));
+    const tree = await render(<ReceiveScreen />);
+    await type(tree, 'payment-amount', '10000');
+    expect(mockGuard.on).toBe(true);
+    has(payment('p1', { version: 2, receipts: [receipt('r1', '27500.00', day(-1))] }));
+    await readAgain();
     expect(shown(tree, 'received-in-full')).toHaveLength(1);
     expect(shown(tree, 'payment-save')).toHaveLength(0);
+    expect(mockGuard.on).toBe(false);
   });
 });
 
@@ -362,6 +489,7 @@ describe('not yet', () => {
     has(payment('p1', { version: 3, expected_on: day(-2) }));
     server.on(EDIT, () => payment('p1'));
     const tree = await render(<PostponeScreen />);
+    expect(words(tree)).toContain(`Expected ${shortDay(-2)}`);
     expect(saveLabel(tree)).toBe(`Move it to ${shortDay(7)}`);
     await pickDay(tree, day(0));
     expect(canSave(tree)).toBe(false);
@@ -370,6 +498,18 @@ describe('not yet', () => {
     await pickDay(tree, day(21));
     await press(tree, 'payment-save');
     expect(server.sentTo(EDIT)).toEqual([{ expected_version: 3, expected_on: day(21) }]);
+  });
+
+  it('without an answer: the calendar left open is closed to taps', async () => {
+    has(payment('p1', { expected_on: day(-2) }));
+    server.on(EDIT, NO_ANSWER);
+    const tree = await render(<PostponeScreen />);
+    await press(tree, 'due-date-pick');
+    await press(tree, 'payment-save');
+    expect(calendar(tree, 'due-date-picker').disabled).toBe(true);
+    const [value] = linesIn(tree, 'due-date-value');
+    await tapDay(tree, 'due-date-picker', day(30));
+    expect(linesIn(tree, 'due-date-value')).toEqual([value]);
   });
 });
 
@@ -405,6 +545,14 @@ describe('edit', () => {
     await type(tree, 'payment-amount', '10000');
     expect(canSave(tree)).toBe(true);
   });
+});
+
+it('edit says that another amount is then also the one asked for', async () => {
+  has(payment('p1', { asked_on: day(-9), due_on: day(-2) }));
+  const tree = await render(<EditScreen />);
+  expect(words(tree)).toContain('With GST, if the job has GST.');
+  await type(tree, 'payment-amount', '30000');
+  expect(words(tree)).toContain(`You asked for this payment on ${shortDay(-9)}. The new amount`);
 });
 
 describe('add a payment', () => {
@@ -473,6 +621,38 @@ describe('add a payment', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the Job off those without a list before all is read again', async () => {
+    const others = [{ job_id: 'job-1' }, { job_id: 'job-2' }];
+    client.setQueryData(['client-payments', 'open'], { payments: [], jobs_without_payments: others });
+    const tree = await render(<NewScreen />);
+    await type(tree, 'payment-name', 'Deposit');
+    await type(tree, 'payment-amount', '11000');
+    await press(tree, 'payment-save');
+    expect(client.getQueryData(['client-payments', 'open'])).toEqual({
+      payments: [expect.objectContaining({ name: 'Deposit' })],
+      jobs_without_payments: [{ job_id: 'job-2' }],
+    });
+  });
+
+  it('says that the sum so far is older when it could not be read again', async () => {
+    const tree = await render(<NewScreen />);
+    expect(shown(tree, 'payments-older')).toHaveLength(0);
+    server.on('GET /jobs/job-1', NO_ANSWER);
+    await readAgain();
+    expect(shown(tree, 'payments-older')).toHaveLength(1);
+    expect(shown(tree, 'payment-list-so-far')).toHaveLength(1);
+    expect(field(tree, 'payment-name').editable).toBe(true);
+  });
+
+  it('has no form for somebody who may not add one', async () => {
+    server.on(LIST, () => Promise.reject(httpError(403, 'Admin access required')));
+    const tree = await render(<NewScreen />);
+    expect(linesIn(tree, 'payments-problem')).toEqual([
+      'Only an admin can see and change client payments.',
+    ]);
+    expect(shown(tree, 'payment-save')).toHaveLength(0);
+  });
+
   it('counts a name like the server does', async () => {
     const tree = await render(<NewScreen />);
     await type(tree, 'payment-amount', '11000');
@@ -530,6 +710,21 @@ it('an answer that comes when another page is in front does not close that page'
   await act(async () => answer.give(payment('p1', { version: 2 })));
   await flush();
   expect(mockRouter.back).not.toHaveBeenCalled();
+});
+
+it('"leave" does nothing any more once the save has closed the page', async () => {
+  has(payment('p1'));
+  const answer = held<ClientPayment>();
+  server.on(RECEIVE, () => answer.answer);
+  const tree = await render(<ReceiveScreen />);
+  await press(tree, 'payment-save');
+  act(() => mockGuard.onPrevented({ data: { action: 'back' } }));
+  await act(async () => answer.give(payment('p1', { version: 2 })));
+  await flush();
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+  act(() => mockAsk.mock.lastCall?.[0].onConfirm());
+  expect(mockDispatch).not.toHaveBeenCalled();
 });
 
 it('an answer that comes after signing out is kept nowhere', async () => {

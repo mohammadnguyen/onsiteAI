@@ -52,9 +52,8 @@ export function PaymentRow({
         testID={`payment:${p.client_payment_id}`}
       >
         <View style={s.main}>
-          <Text style={s.title} numberOfLines={2}>
-            {title}
-          </Text>
+          {/* Never cut: the name of the payment stands at the end. */}
+          <Text style={s.title}>{title}</Text>
           {details.map((line) => (
             <Text key={line} style={s.detail}>
               {line}

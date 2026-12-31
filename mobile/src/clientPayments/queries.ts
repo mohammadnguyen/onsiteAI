@@ -1,4 +1,4 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import {
   getPayment,
@@ -32,12 +32,25 @@ export function useOpenPayments() {
   return useQuery({ queryKey: OPEN_KEY, queryFn: listOpenPayments, enabled: !!accessToken });
 }
 
+/** The payment as the lists already on the phone have it, the newest of them. */
+function onAList(qc: QueryClient, id: string): ClientPayment | undefined {
+  return qc
+    .getQueriesData<{ payments?: ClientPayment[] }>({ queryKey: PAYMENTS_KEY })
+    .flatMap(([, list]) => list?.payments ?? [])
+    .filter((p) => p.client_payment_id === id)
+    .sort((a, b) => b.version - a.version)[0];
+}
+
 export function usePayment(id: string | null) {
   const accessToken = useAuthStore((s) => s.accessToken);
+  const qc = useQueryClient();
   return useQuery({
     queryKey: oneKey(id ?? ''),
     queryFn: () => getPayment(id ?? ''),
     enabled: !!accessToken && !!id,
+    // It is read all the same. Without a signal its page still shows what
+    // the list it was opened from says.
+    initialData: () => onAList(qc, id ?? ''),
   });
 }
 
@@ -68,11 +81,16 @@ function changeLists(
   qc.setQueryData<JobClientPayments>(jobKey(jobId), (old) =>
     old ? withSums(change(old.payments)) : old,
   );
-  qc.setQueryData<OpenClientPayments>(OPEN_KEY, (old) =>
-    old
-      ? { ...old, payments: change(old.payments).filter((p) => centsOf(p.outstanding) > 0) }
-      : old,
-  );
+  qc.setQueryData<OpenClientPayments>(OPEN_KEY, (old) => {
+    if (!old) return old;
+    const payments = change(old.payments);
+    return {
+      payments: payments.filter((p) => centsOf(p.outstanding) > 0),
+      jobs_without_payments: old.jobs_without_payments.filter(
+        (job) => !payments.some((p) => p.job.job_id === job.job_id),
+      ),
+    };
+  });
 }
 
 /**

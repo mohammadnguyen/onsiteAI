@@ -103,6 +103,17 @@ def _asked_for(amount: Decimal, asked_on: date | None, due_on: date | None) -> d
     }
 
 
+def _asked_row(
+    payment: ClientPayment, amount: Decimal, asked_on: date, due_on: date
+) -> tuple[ClientPaymentAuditAction, dict]:
+    """Asked for the first time, or something else than was recorded before."""
+    to = _asked_for(amount, asked_on, due_on)
+    if payment.asked_on is None:
+        return ClientPaymentAuditAction.asked, to
+    before = _asked_for(payment.amount, payment.asked_on, payment.due_on)
+    return ClientPaymentAuditAction.asked_changed, {"from": before, "to": to}
+
+
 async def edit_payment(
     db: AsyncSession,
     *,
@@ -111,7 +122,9 @@ async def edit_payment(
     expected_version: int,
     changes: dict[str, Any],
 ) -> PaymentView:
-    """Change the name, the amount or the expected day; only the fields sent."""
+    """Change the name, the amount or the expected day; only the fields sent.
+    The amount of a payment that was asked for is the amount asked for, so the
+    history says for both that it changed."""
     unknown = set(changes) - EDITABLE_FIELDS
     if unknown:
         raise ValueError(f"not an editable field: {sorted(unknown)}")
@@ -139,6 +152,10 @@ async def edit_payment(
         if diff["amount"] < await received_so_far(db, payment_id):
             raise ClientPaymentBelowReceived()
         rows.append(_amount_row(payment, diff["amount"]))
+        if payment.asked_on is not None:
+            rows.append(
+                _asked_row(payment, diff["amount"], payment.asked_on, payment.due_on)
+            )
     if "expected_on" in diff:
         if diff["expected_on"] is not None:
             check_day(diff["expected_on"])
@@ -185,12 +202,7 @@ async def ask(
     rows = []
     if amount != payment.amount:
         rows.append(_amount_row(payment, amount))
-    to = _asked_for(amount, asked_on, due_on)
-    if payment.asked_on is None:
-        rows.append((ClientPaymentAuditAction.asked, to))
-    else:
-        before = _asked_for(payment.amount, payment.asked_on, payment.due_on)
-        rows.append((ClientPaymentAuditAction.asked_changed, {"from": before, "to": to}))
+    rows.append(_asked_row(payment, amount, asked_on, due_on))
     payment.amount, payment.asked_on, payment.due_on = amount, asked_on, due_on
     await save(db, payment, user, rows)
     return await view_of(db, payment)
