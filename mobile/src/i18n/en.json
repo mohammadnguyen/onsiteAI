@@ -1342,5 +1342,146 @@
       "due_before_asked": "The due day is before the day you asked.",
       "not_allowed": "Only an admin can see and change client payments."
     }
+  },
+  "payDay": {
+    "title": "Pay day",
+    "one": "A payment",
+    "intro": "Choose when wages are paid. On that day this page lists who, how many days, and what their hours come to. You pay as you do now, and record here that you did.",
+    "set_up": "Set up pay day",
+    "is_off": "Pay day is switched off: no list and no reminder. What was recorded is kept.",
+    "turn_on": "Switch it on again",
+    "note": "Amounts come from recorded attendance and can be changed when you record them. No tax is taken off and super is not in them. Recording a payment here writes no expense.",
+    "counted_from": "Attendance from before {{day}} is not on the list. You can change that in the settings.",
+    "left_out": "Not on the list: {{names}}. You can put them back in the settings.",
+    "last_one": "Last pay day: {{day}}, {{count}} person, {{amount}}",
+    "last_other": "Last pay day: {{day}}, {{count}} people, {{amount}}",
+    "list": {
+      "title": "Pay day {{day}}",
+      "today": "Pay day is today, {{day}}",
+      "period": "For work from {{first}} to {{last}}",
+      "open_one": "{{count}} person to go, by their hours",
+      "open_other": "{{count}} people to go, by their hours",
+      "paid_one": "{{count}} person paid",
+      "paid_other": "{{count}} people paid",
+      "no_amount_one": "{{count}} person has attendance without an hourly rate and is not in that sum.",
+      "no_amount_other": "{{count}} people have attendance without an hourly rate and are not in that sum.",
+      "still_coming": "Attendance for these days is still being recorded. If you pay somebody now, what is recorded later goes on the next list.",
+      "done": "Everybody on this list is recorded.",
+      "none": "No attendance to pay for right now. The list appears once attendance is recorded.",
+      "paid_title": "Paid"
+    },
+    "line": {
+      "work_one": "{{count}} day, {{hours}} h",
+      "work_other": "{{count}} days, {{hours}} h",
+      "without_rate_one": "{{count}} entry without an hourly rate, so there is no amount",
+      "without_rate_other": "{{count}} entries without an hourly rate, so there is no amount",
+      "without_hours_one": "{{count}} entry without times, counted as {{hours}} h a day",
+      "without_hours_other": "{{count}} entries without times, counted as {{hours}} h a day",
+      "over_a_day": "More than one day recorded on {{days}}",
+      "earlier": "Includes earlier attendance: {{days}}",
+      "more_days": "{{days}} and {{more}} more",
+      "changed": "Attendance changed after it was recorded"
+    },
+    "badge": {
+      "no_rate": "No hourly rate",
+      "paid": "Paid {{day}}",
+      "taken_back": "Taken back"
+    },
+    "action": {
+      "paid": "Paid",
+      "enter_amount": "Enter amount",
+      "all": "All paid",
+      "leave_out": "Leave off the list from now on",
+      "put_back": "Put back",
+      "turn_off": "Switch pay day off",
+      "older": "Older ones"
+    },
+    "form": {
+      "amount": "How much you paid",
+      "by_hours": "{{cost}} by their hours. You can change it.",
+      "no_rate": "Some attendance has no hourly rate, so it cannot be worked out. Enter what you paid.",
+      "paid_on": "Which day you paid",
+      "record": "Record: paid {{name}} {{amount}} on {{day}}",
+      "days": "The attendance it covers",
+      "gone": "This worker is not on the list now: recorded already, or their attendance was changed. Go back and look at the list."
+    },
+    "all": {
+      "title": "Record several",
+      "hint": "Untick anybody you have not paid yet. If an amount needs changing, untick it too and record that worker from the list.",
+      "without": "No amount, record these one by one: {{names}}.",
+      "none": "There is nobody on the list who can be recorded together.",
+      "record_one": "Record: paid {{count}} person {{amount}} on {{day}}",
+      "record_other": "Record: paid {{count}} people {{amount}} on {{day}}"
+    },
+    "day": {
+      "no_hours_one": "{{count}} day, no times, counted as {{hours}} h",
+      "no_hours_other": "{{count}} days, no times, counted as {{hours}} h",
+      "rate": "{{rate}} an hour",
+      "no_rate": "No hourly rate",
+      "now": "Now: {{work}}",
+      "deleted": "This attendance was deleted later"
+    },
+    "payment": {
+      "by_hours": "{{cost}} by their hours at the time",
+      "no_rate": "Some attendance had no hourly rate, so there was no amount by hours",
+      "changed": "Attendance was changed after this was recorded. Below stands what it was then and what it is now. Nothing here changes by itself.",
+      "take_back_title": "Take back: paid {{name}} {{amount}}?",
+      "take_back_body": "This attendance goes back on the list. The record stays, crossed out.",
+      "taken_back": "Taken back. It does not count."
+    },
+    "past": {
+      "title": "Past pay days",
+      "none": "Nothing recorded yet."
+    },
+    "settings": {
+      "title": "Pay day settings",
+      "frequency": "How often",
+      "weekly": "Weekly",
+      "fortnightly": "Fortnightly",
+      "monthly": "Monthly",
+      "next": "Next pay day",
+      "no_day": "Not chosen yet",
+      "month_end": "In a month without this day it is the last day of that month.",
+      "up_to": "Which days it pays",
+      "before_weekly": "The full week before pay day (Monday to Sunday)",
+      "before_fortnightly": "The two full weeks before pay day (Monday to Sunday)",
+      "before_monthly": "The full month before pay day",
+      "pay_day": "Everything up to and including pay day",
+      "from": "Attendance counts from",
+      "from_note": "Attendance from before this day is not on the list.",
+      "from_first": "It starts with the first days there are to pay; attendance from before them is not on the list. Once this is saved you can choose another day here.",
+      "saved": "Saved. Next pay day: {{day}}.",
+      "turn_off_title": "Switch pay day off?",
+      "turn_off_body": "There is no list and no reminder any more. What was recorded is kept, and you can switch it on again.",
+      "left_out": "Not on the list",
+      "put_back_from": "With attendance from",
+      "put_back_from_day": "Put back, with attendance from {{day}}"
+    },
+    "leave_out": {
+      "title": "Leave {{name}} off the list from now on?",
+      "body": "For instance because they send you a bill. Attendance is recorded as before. You can put them back in the pay day settings."
+    },
+    "home": {
+      "line": "Pay day: {{parts}}",
+      "today_one": "today, {{count}} person to go",
+      "today_other": "today, {{count}} people to go",
+      "late_one": "{{count}} person still on the list of {{day}}",
+      "late_other": "{{count}} people still on the list of {{day}}"
+    },
+    "refused": {
+      "payment_not_found": "This payment could not be found.",
+      "worker_not_found": "This worker could not be found.",
+      "settings_changed": "The settings were changed in the meantime, so nothing was saved. Look at them as they are now, then save again.",
+      "list_changed": "The list was changed in the meantime, so nothing was saved, for nobody on it. Look at the hours and amounts as they are now, then save again.",
+      "key_reused": "This form was already saved with other figures. Nothing was saved now. Go back and look at the list.",
+      "pay_day_missing": "Choose the next pay day.",
+      "pay_day_in_past": "The next pay day cannot be in the past.",
+      "date_too_far": "That day is too far away.",
+      "date_in_future": "That day has not come yet.",
+      "counted_from_too_late": "Attendance has to count from the next pay day at the latest.",
+      "worker_twice": "The same worker was entered twice. Nothing was saved.",
+      "not_allowed": "Only an admin can see and change pay day."
+    },
+    "comma": ", "
   }
 }

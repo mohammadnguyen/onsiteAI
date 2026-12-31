@@ -24,6 +24,9 @@ export type Saver = {
   reset: () => void;
 };
 
+/** How a page starts a change. `done` runs once it is saved. */
+export type Saving<T> = Saver & { save: (send: () => Promise<T>, done: () => void) => void };
+
 const sessionNow = () => useAuthStore.getState().sessionNonce;
 
 /**
@@ -33,7 +36,7 @@ const sessionNow = () => useAuthStore.getState().sessionNonce;
 export function useSave<T>(
   area: Area,
   remember: (qc: QueryClient, answer: T) => void,
-): Saver & { save: (send: () => Promise<T>, done: () => void) => void } {
+): Saving<T> {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const onScreen = useScreenActive();

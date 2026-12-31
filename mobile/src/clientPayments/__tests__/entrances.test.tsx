@@ -8,7 +8,6 @@
  */
 import { act, type ReactTestRenderer } from 'react-test-renderer';
 import React from 'react';
-import { ScrollView } from 'react-native';
 
 const mockRouter = {
   push: jest.fn(),
@@ -39,11 +38,11 @@ jest.mock('../../potentialVariations/HomePvCard', () => ({ HomePvCard: () => nul
 jest.mock('../../potentialVariations/JobPvRow', () => ({ JobPvRow: () => null }));
 
 import { initI18n, setLanguage } from '../../i18n';
+import { day, pullDown } from '../../money/__tests__/support';
 import { httpError, noSignal, server } from '../../siteLog/__tests__/support/fakeServer';
 import {
   ADMIN,
   WORKER,
-  flush,
   freshCache,
   job,
   linesIn,
@@ -57,7 +56,7 @@ import HomeScreen from '../../../app/(tabs)/home';
 import JobsScreen from '../../../app/(tabs)/jobs';
 import JobScreen from '../../../app/jobs/[id]/index';
 import { withSums } from '../queries';
-import { day, payment, receipt } from './support';
+import { payment, receipt } from './support';
 
 const OPEN = 'GET /client-payments';
 const LIST = 'GET /jobs/job-1/client-payments';
@@ -77,13 +76,6 @@ beforeEach(async () => {
 });
 
 afterEach(unmountAll);
-
-async function pullDown(tree: ReactTestRenderer): Promise<void> {
-  await act(async () => {
-    tree.root.findAllByType(ScrollView)[0].props.refreshControl.props.onRefresh();
-  });
-  await flush();
-}
 
 const OVERDUE = payment('p1', { asked_on: day(-17), due_on: day(-9) });
 const QUESTION = payment('p2', { expected_on: day(0) });

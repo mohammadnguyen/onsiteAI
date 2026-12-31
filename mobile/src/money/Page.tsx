@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import type { UseQueryResult } from '@tanstack/react-query';
 
 import { BackLink } from '../siteLog/BackLink';
 import { NotRefreshed } from '../siteLog/NotRefreshed';
@@ -67,6 +66,15 @@ export function Page({
   );
 }
 
+/** One answer of the server, or a list that is read in parts. */
+type Asked<T> = {
+  data: T | undefined;
+  error: unknown;
+  isError: boolean;
+  isFetching: boolean;
+  refetch: () => unknown;
+};
+
 /** What was read, or why there is nothing to show. When it cannot be read
  * again the older answer stays, and the page says that it is older. */
 export function Read<T>({
@@ -75,7 +83,7 @@ export function Read<T>({
   children,
 }: {
   area: Area;
-  q: UseQueryResult<T>;
+  q: Asked<T>;
   children: (data: T) => ReactNode;
 }) {
   const { t } = useTranslation();

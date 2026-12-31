@@ -234,3 +234,17 @@ export function formatDayShort(iso: string, today: string): string {
   const far = Math.abs(daysBetweenISO(today, iso)) > 180;
   return far ? `${d}/${m}/${y}` : `${d}/${m}`;
 }
+
+/** The same with its weekday: "Fri 8/1", "周五 8/1". */
+export function formatNamedDay(iso: string, today: string, locale?: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const day = formatDayShort(iso, today);
+  try {
+    const weekday = new Intl.DateTimeFormat(locale?.startsWith('zh') ? 'zh-CN' : 'en-AU', {
+      weekday: 'short',
+    }).format(new Date(y, m - 1, d));
+    return `${weekday} ${day}`;
+  } catch {
+    return day;
+  }
+}

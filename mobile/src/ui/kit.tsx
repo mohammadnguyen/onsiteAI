@@ -160,24 +160,31 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  disabled,
   testID,
 }: {
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (v: T) => void;
+  disabled?: boolean;
   testID?: string;
 }) {
   const s = useScaledStyles(base);
   return (
-    <View style={s.segmented} accessibilityRole="tablist" testID={testID}>
+    <View
+      style={[s.segmented, disabled ? s.dim : null]}
+      accessibilityRole="tablist"
+      testID={testID}
+    >
       {options.map((o) => {
         const on = o.value === value;
         return (
           <Pressable
             key={o.value}
             onPress={() => onChange(o.value)}
+            disabled={disabled}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ selected: on, disabled }}
             style={[s.segment, on ? s.segmentOn : null]}
           >
             <Text style={[s.segmentText, on ? s.segmentTextOn : null]}>

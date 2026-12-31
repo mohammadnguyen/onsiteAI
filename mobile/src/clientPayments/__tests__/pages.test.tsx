@@ -7,8 +7,6 @@
  */
 import { act, type ReactTestRenderer } from 'react-test-renderer';
 import React from 'react';
-import { ScrollView } from 'react-native';
-import type { QueryClient } from '@tanstack/react-query';
 
 const mockRouter = {
   navigate: jest.fn(),
@@ -38,6 +36,7 @@ jest.mock('../../api/client', () => require('../../siteLog/__tests__/support/fak
 
 import type { ClientPayment } from '../../api/clientPayments';
 import { initI18n, setLanguage } from '../../i18n';
+import { day, pullDown, shortDay, words } from '../../money/__tests__/support';
 import { held, httpError, noSignal, server } from '../../siteLog/__tests__/support/fakeServer';
 import {
   ADMIN,
@@ -46,8 +45,8 @@ import {
   idsOf,
   job,
   linesIn,
-  linesOf,
   press,
+  readAgain,
   render,
   shown,
   signIn,
@@ -57,7 +56,7 @@ import AllJobsScreen from '../../../app/client-payments/index';
 import PaymentScreen from '../../../app/client-payments/[id]/index';
 import JobPaymentsScreen from '../../../app/jobs/[id]/payments';
 import { withSums } from '../queries';
-import { day, payment, receipt, shortDay, takenBack } from './support';
+import { payment, receipt, takenBack } from './support';
 
 const JOB = 'GET /jobs/job-1';
 const LIST = 'GET /jobs/job-1/client-payments';
@@ -67,8 +66,6 @@ const ONE = 'GET /client-payments/p1';
 const GONE = () => Promise.reject(httpError(404, 'payment_not_found: not on the list any more'));
 const NO_SIGNAL = () => Promise.reject(noSignal());
 
-let client: QueryClient;
-
 beforeAll(async () => {
   await initI18n();
 });
@@ -77,7 +74,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   mockParams = { id: 'job-1' };
   server.reset();
-  client = freshCache();
+  freshCache();
   await setLanguage('en');
   signIn(ADMIN);
   server.on(JOB, () => ({
@@ -89,17 +86,9 @@ beforeEach(async () => {
 
 afterEach(unmountAll);
 
-const words = (tree: ReactTestRenderer) => linesOf(tree.root).join('\n');
 const row = (tree: ReactTestRenderer, id: string) => linesIn(tree, `payment:${id}`);
 const buttons = (tree: ReactTestRenderer) =>
   shown(tree, 'payment-').map((n) => String(n.props.testID)).filter((id) => id.includes(':'));
-
-async function pullDown(tree: ReactTestRenderer): Promise<void> {
-  await act(async () => {
-    tree.root.findByType(ScrollView).props.refreshControl.props.onRefresh();
-  });
-  await flush();
-}
 
 const DEPOSIT = payment('p1', {
   name: 'Deposit',
@@ -519,8 +508,7 @@ describe('one payment', () => {
     server.on(ONE, () => payment('p1'));
     const tree = await render(<PaymentScreen />);
     server.on(ONE, GONE);
-    await act(async () => client.invalidateQueries());
-    await flush();
+    await readAgain();
     expect(linesIn(tree, 'payments-problem')).toEqual(['This payment is no longer on the list.']);
     expect(shown(tree, 'payment-amount')).toHaveLength(0);
     expect(words(tree)).not.toContain('Frame');

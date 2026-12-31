@@ -103,6 +103,7 @@ export function useDeleteLabourEntry() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['labour-entries'] });
       void qc.invalidateQueries({ queryKey: ['labour-summary'] });
+      void qc.invalidateQueries({ queryKey: ['pay-day'] });
     },
   });
 }
@@ -234,6 +235,7 @@ export function useSaveAttendance() {
       // L-B2's summary screen will read this root; invalidating now
       // keeps the matrix complete from day one at zero cost.
       void qc.invalidateQueries({ queryKey: ['labour-summary'] });
+      void qc.invalidateQueries({ queryKey: ['pay-day'] });
     },
   });
 }
@@ -285,6 +287,7 @@ export function useUpdateWorker() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['workers'] });
       void qc.invalidateQueries({ queryKey: ['labour-summary'] });
+      void qc.invalidateQueries({ queryKey: ['pay-day'] });
     },
   });
 }

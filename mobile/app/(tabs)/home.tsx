@@ -29,6 +29,8 @@ import { ReviewCardStack } from '../../src/components/home/ReviewCardStack';
 import { TodayAttendance } from '../../src/components/home/TodayAttendance';
 import { HomePaymentsCard } from '../../src/clientPayments/HomePaymentsCard';
 import { PAYMENTS_KEY } from '../../src/clientPayments/queries';
+import { PAY_DAY } from '../../src/payDay/area';
+import { HomePayDayCard } from '../../src/payDay/HomePayDayCard';
 import { HomePvCard } from '../../src/potentialVariations/HomePvCard';
 import { NotRefreshed } from '../../src/siteLog/NotRefreshed';
 import { Toast } from '../../src/ui/kit';
@@ -98,6 +100,7 @@ export default function HomeScreen() {
       qc.invalidateQueries({ queryKey: ['labour-entries'] }),
       qc.invalidateQueries({ queryKey: ['potential-variations'] }),
       qc.invalidateQueries({ queryKey: PAYMENTS_KEY }),
+      qc.invalidateQueries({ queryKey: PAY_DAY.key }),
     ]).finally(() => setUserRefreshing(false));
   };
 
@@ -157,6 +160,9 @@ export default function HomeScreen() {
         {/* Builder only: client payments that are overdue or might be asked
             for by now (DEC-CLIENT-PAY-001). */}
         {isAdmin ? <HomePaymentsCard /> : null}
+        {/* Builder only: from pay day on, who is still on its list
+            (DEC-PAYDAY-001). */}
+        {isAdmin ? <HomePayDayCard /> : null}
         {isAdmin ? <StatDuo dequeued={dequeued} /> : null}
         {isAdmin ? (
           <ReviewCardStack
