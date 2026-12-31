@@ -39,11 +39,17 @@ export function DueDateField({
   disabled,
   onChange,
   onValidityChange,
+  noneLabel,
+  clearable = true,
 }: {
   value: string | null;
   disabled: boolean;
   onChange: (iso: string | null) => void;
   onValidityChange?: (valid: boolean) => void;
+  /** What stands there without a day. "No due date" unless given. */
+  noneLabel?: string;
+  /** False where there must be a day. */
+  clearable?: boolean;
 }) {
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
@@ -54,7 +60,7 @@ export function DueDateField({
     <View style={s.wrap}>
       <View style={s.row}>
         <Text style={s.value} testID="due-date-value">
-          {value ? formatDateAU(value) : t('tasks.due.none')}
+          {value ? formatDateAU(value) : (noneLabel ?? t('tasks.due.none'))}
         </Text>
         {NativeDateTimePicker ? (
           <Pressable
@@ -67,7 +73,7 @@ export function DueDateField({
             <Text style={[s.link, disabled ? s.dim : null]}>{t('tasks.due.pick')}</Text>
           </Pressable>
         ) : null}
-        {value ? (
+        {value && clearable ? (
           <Pressable
             onPress={() => !disabled && onChange(null)}
             disabled={disabled}
@@ -84,12 +90,14 @@ export function DueDateField({
           value={value ? isoToDate(value) : new Date()}
           mode="date"
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
+          // What was sent stays on the screen until the answer is there.
+          disabled={disabled}
           themeVariant="light"
           onChange={(event: { type?: string } | undefined, picked?: Date) => {
             setPicking(false);
             // Android reports a dismissed dialog with the old value: not a choice.
             if (event?.type === 'dismissed') return;
-            if (picked) onChange(dateToISO(picked));
+            if (picked && !disabled) onChange(dateToISO(picked));
           }}
           testID="due-date-picker"
         />

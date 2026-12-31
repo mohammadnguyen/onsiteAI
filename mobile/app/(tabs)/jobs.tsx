@@ -16,6 +16,7 @@ import { useJobs, type JobPublic } from '../../src/api/hooks/useJobs';
 import { useRouter, type Href } from 'expo-router';
 import { useMe } from '../../src/api/hooks/useAuth';
 import type { SiteLogEventOut } from '../../src/api/siteLog';
+import { LinkRow } from '../../src/clientPayments/LinkRow';
 import { NewJobModal } from '../../src/components/NewJobModal';
 import { JobLatestLine } from '../../src/siteLog/JobLatestLine';
 import { useLatestPerJob } from '../../src/siteLog/useJobEntries';
@@ -176,6 +177,15 @@ export default function JobsScreen() {
           </TouchableOpacity>
         ))}
       </View>
+      {isAdmin ? (
+        <View style={s.payments}>
+          <LinkRow
+            label={t('clientPayments.title')}
+            href="/client-payments"
+            testID="jobs-client-payments"
+          />
+        </View>
+      ) : null}
       {isLoading ? (
         <View style={s.center}>
           <ActivityIndicator size="large" color="#1e293b" />
@@ -495,6 +505,7 @@ const base = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 10,
   },
+  payments: { paddingHorizontal: 16, paddingBottom: 10 },
   filterPill: {
     paddingHorizontal: 13,
     paddingVertical: 7,

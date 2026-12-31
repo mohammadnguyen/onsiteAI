@@ -168,7 +168,9 @@ export const linesIn = (tree: ReactTestRenderer, id: string): string[] =>
 
 /** Press it the way a finger can: only what is there and enabled. */
 export async function press(tree: ReactTestRenderer, id: string): Promise<void> {
-  const [node] = shown(tree, id);
+  const [node] = tree.root.findAll(
+    ({ props }) => props.testID === id && typeof props.onPress === 'function',
+  );
   if (!node) throw new Error(`nothing to press: ${id}`);
   if (node.props.disabled) throw new Error(`disabled: ${id}`);
   await act(async () => {

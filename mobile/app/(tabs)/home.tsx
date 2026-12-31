@@ -27,7 +27,10 @@ import { useToastStore } from '../../src/store/toast';
 import { tokens } from '../../src/ui/tokens';
 import { ReviewCardStack } from '../../src/components/home/ReviewCardStack';
 import { TodayAttendance } from '../../src/components/home/TodayAttendance';
+import { HomePaymentsCard } from '../../src/clientPayments/HomePaymentsCard';
+import { PAYMENTS_KEY } from '../../src/clientPayments/queries';
 import { HomePvCard } from '../../src/potentialVariations/HomePvCard';
+import { NotRefreshed } from '../../src/siteLog/NotRefreshed';
 import { Toast } from '../../src/ui/kit';
 
 /**
@@ -94,6 +97,7 @@ export default function HomeScreen() {
       qc.invalidateQueries({ queryKey: ['review-queue'] }),
       qc.invalidateQueries({ queryKey: ['labour-entries'] }),
       qc.invalidateQueries({ queryKey: ['potential-variations'] }),
+      qc.invalidateQueries({ queryKey: PAYMENTS_KEY }),
     ]).finally(() => setUserRefreshing(false));
   };
 
@@ -137,9 +141,22 @@ export default function HomeScreen() {
         <CaptureEntryCard />
         <SiteLogEntryCard />
         <TasksEntryCard />
+        {/* Not known who is signed in, so all that only the builder sees is
+            missing below. Without a word it would read as "nothing to do". */}
+        {me.isError && !me.data ? (
+          <NotRefreshed
+            q={me}
+            message="home.unread"
+            action="common.retry"
+            testID="home-unread"
+          />
+        ) : null}
         {/* Builder only: potential variations still To check (DEC-PV-001).
             Renders nothing when there are none or the count is unknown. */}
         {isAdmin ? <HomePvCard /> : null}
+        {/* Builder only: client payments that are overdue or might be asked
+            for by now (DEC-CLIENT-PAY-001). */}
+        {isAdmin ? <HomePaymentsCard /> : null}
         {isAdmin ? <StatDuo dequeued={dequeued} /> : null}
         {isAdmin ? (
           <ReviewCardStack

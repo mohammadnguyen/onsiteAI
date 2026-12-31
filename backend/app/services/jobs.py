@@ -27,6 +27,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.text import normalize_alias
 from app.models.category import Category
+from app.models.client_payment import ClientPayment
 from app.models.expense import Expense
 from app.models.job import Job, JobAlias, JobCategoryBudget, JobStatus
 from app.models.job_audit_log import JobAuditLog
@@ -618,8 +619,8 @@ async def delete_empty_job(
     * ``SELECT COUNT(*) FROM expense_review_queue erq
         JOIN expenses e ON erq.expense_id = e.expense_id
         WHERE e.job_id = $1`` must be 0.
-    * labour entries, tasks, potential variations and Site Log entries on
-      the job must be 0 (checks 3 to 6).
+    * labour entries, tasks, potential variations, Site Log entries and
+      client payments on the job must be 0 (checks 3 to 7).
 
     Audit row is written BEFORE the SQL DELETE so the trail survives
     via ``ON DELETE SET NULL`` on ``job_audit_log.job_id`` (v1A-1
@@ -751,6 +752,25 @@ async def delete_empty_job(
         noun = "site log entry" if entry_count == 1 else "site log entries"
         raise JobHasDependencies(
             f"Job has {entry_count} {noun} and cannot be deleted. "
+            "Archive it instead."
+        )
+
+    # Dependency check 7 (client payments, DEC-CLIENT-PAY-001): a payment
+    # belongs to its job for good. Those taken off the list count: they stay
+    # on record. The foreign key on client_payments.job_id is the backstop;
+    # this 409 is the contract (without it the delete fails as a 500).
+    payment_count = int(
+        (
+            await db.execute(
+                select(func.count()).where(ClientPayment.job_id == job_id)
+            )
+        ).scalar()
+        or 0
+    )
+    if payment_count > 0:
+        noun = "client payment" if payment_count == 1 else "client payments"
+        raise JobHasDependencies(
+            f"Job has {payment_count} {noun} and cannot be deleted. "
             "Archive it instead."
         )
 

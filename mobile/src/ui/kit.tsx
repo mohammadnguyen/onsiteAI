@@ -420,7 +420,7 @@ const base = StyleSheet.create({
     alignItems: 'center',
   },
   primaryBtnPressed: { backgroundColor: tokens.primaryDeep },
-  primaryBtnText: { color: '#ffffff', fontSize: 14.5, fontWeight: '700' },
+  primaryBtnText: { color: '#ffffff', fontSize: 14.5, fontWeight: '700', textAlign: 'center' },
 
   dim: { opacity: 0.4 },
 });

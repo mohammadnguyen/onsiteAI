@@ -28,6 +28,9 @@ import {
 } from '../../../src/api/hooks/useLabour';
 import { useMe } from '../../../src/api/hooks/useAuth';
 import { RecentCapturesList } from '../../../src/components/RecentCapturesList';
+import { JobPaymentsCard } from '../../../src/clientPayments/JobPaymentsCard';
+import { useJobPayments } from '../../../src/clientPayments/queries';
+import { notOffered } from '../../../src/clientPayments/refusals';
 import { JobPvRow } from '../../../src/potentialVariations/JobPvRow';
 import { JobSiteLogCard } from '../../../src/siteLog/JobSiteLogCard';
 import { JobSiteLogList } from '../../../src/siteLog/JobSiteLogList';
@@ -99,6 +102,7 @@ export default function JobDetailScreen() {
   // C-09: summary query admin-gated client-side (no guaranteed-403
   // request for contributors); server stays authoritative.
   const summary = useJobBudgetSummary(isAdmin ? jobId : null);
+  const payments = useJobPayments(isAdmin ? jobId : null);
   const jobExpenses = useJobExpenses(jobId, 20);
   const [labourRange, setLabourRange] = useState<'all' | 'month'>('all');
   const labourRollup = useJobLabourRollup(
@@ -189,14 +193,16 @@ export default function JobDetailScreen() {
 
   // M5: Delete only when the expense query loaded and returned zero
   // RAW rows (raw includes rejected — zero genuinely means empty), and
-  // not on a job that has Site Log entries: the server refuses those too.
+  // not on a job that has Site Log entries or client payments: the server
+  // refuses those too.
   // The server's 409 guard remains the authority.
   const emptyForDelete =
     isAdmin &&
     jobExpenses.isSuccess &&
     (jobExpenses.data?.items.length ?? 1) === 0 &&
     !siteLog.q.isLoading &&
-    siteLog.rows.length === 0;
+    siteLog.rows.length === 0 &&
+    (payments.data?.payments.length === 0 || notOffered(payments.error));
 
   const subline = data
     ? [
@@ -304,6 +310,7 @@ export default function JobDetailScreen() {
                   <FinancialOverviewCard job={data} summary={summary} />
                   <MarginCard job={data} summary={summary} />
                   <PaidCard summary={summary} />
+                  {jobId ? <JobPaymentsCard jobId={jobId} q={payments} /> : null}
                 </>
               ) : (
                 <DetailRow
