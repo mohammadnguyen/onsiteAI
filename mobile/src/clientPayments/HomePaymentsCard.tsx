@@ -1,10 +1,7 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
-import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+import { HomeLine } from '../money/HomeLine';
 import { notOffered, shownOf } from '../money/refusals';
-import { useScaledStyles } from '../ui/type';
-import { tokens } from '../ui/tokens';
 import { useToday } from '../util/useToday';
 import { CLIENT_PAYMENTS } from './area';
 import { useOpenPayments } from './queries';
@@ -19,7 +16,6 @@ import { byStage } from './rules';
  * line at all would read as "nothing is overdue".
  */
 export function HomePaymentsCard() {
-  const s = useScaledStyles(base);
   const { t } = useTranslation();
   const q = useOpenPayments();
   const { overdue, question } = byStage(shownOf(q)?.payments ?? [], useToday());
@@ -32,40 +28,14 @@ export function HomePaymentsCard() {
   if (question.length > 0) {
     parts.push(t('clientPayments.home.question', { count: question.length }));
   }
-  if (q.isError) parts.push(t('clientPayments.home.unread'));
+  if (q.isError) parts.push(t('money.unread'));
   if (parts.length === 0) return null;
-
-  const late = overdue.length > 0;
   return (
-    <Pressable
-      style={({ pressed }) => [s.card, late ? s.late : null, pressed ? s.pressed : null]}
-      onPress={() => router.navigate('/client-payments' as never)}
-      accessibilityRole="button"
+    <HomeLine
+      text={t('clientPayments.home.line', { parts: parts.join(' · ') })}
+      late={overdue.length > 0}
+      href="/client-payments"
       testID="home-payments"
-    >
-      <Text style={[s.text, late ? s.lateText : null]}>
-        {t('clientPayments.home.line', { parts: parts.join(' · ') })}
-      </Text>
-      <Text style={[s.chevron, late ? s.lateText : null]}>{'›'}</Text>
-    </Pressable>
+    />
   );
 }
-
-const base = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: tokens.surface,
-    borderWidth: 1,
-    borderColor: tokens.line,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  late: { backgroundColor: tokens.warnBg, borderColor: tokens.warnBorder },
-  pressed: { opacity: 0.8 },
-  text: { flex: 1, fontSize: 14.5, fontWeight: '600', color: tokens.ink },
-  chevron: { fontSize: 18, color: tokens.ink3 },
-  lateText: { color: tokens.warn },
-});

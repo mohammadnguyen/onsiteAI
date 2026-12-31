@@ -1193,6 +1193,11 @@
     "unavailable": "The server does not have this yet.",
     "refused": "The server did not accept this. Nothing was saved.",
     "amount_unreadable": "Enter an amount like 27500 or 27500.50.",
+    "to_come": "That day has not come yet.",
+    "take_back": "Take back",
+    "recorded_by": "Entered by {{name}}, {{when}}",
+    "taken_back_by": "Taken back by {{name}}, {{when}}",
+    "unread": "could not be refreshed",
     "leave": {
       "title": "Leave without saving?",
       "body": "What you entered will be lost.",
@@ -1264,13 +1269,10 @@
       "postpone": "Not yet, move the day",
       "edit": "Edit",
       "change": "Change",
-      "take_back": "Take back",
       "remove": "Take off the list"
     },
     "receipt": {
-      "line": "{{amount}} received {{day}}",
-      "by": "Entered by {{name}}, {{when}}",
-      "taken_back": "Taken back by {{name}}, {{when}}"
+      "line": "{{amount}} received {{day}}"
     },
     "undo": {
       "ask_title": "Take back that you asked for it?",
@@ -1304,7 +1306,6 @@
       "asked_on": "Day you asked",
       "due_on": "Due day",
       "due_first": "The due day is before the day you asked.",
-      "to_come": "That day has not come yet.",
       "record_ask": "Record: asked for {{amount}} on {{day}}",
       "received_amount": "Amount received",
       "received_note": "What reached your bank account. Forey cannot see it.",
@@ -1320,8 +1321,7 @@
       "overdue_one": "{{count}} overdue",
       "overdue_other": "{{count}} overdue",
       "question_one": "can you ask for {{count}} yet?",
-      "question_other": "can you ask for {{count}} yet?",
-      "unread": "could not be refreshed"
+      "question_other": "can you ask for {{count}} yet?"
     },
     "refused": {
       "payment_not_found": "This payment is no longer on the list.",

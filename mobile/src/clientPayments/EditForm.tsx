@@ -5,20 +5,20 @@ import { editPayment, type ClientPayment } from '../api/clientPayments';
 import { amountText, centsOf, money, typedAmount } from '../money/amounts';
 import { AmountField, Field, SaveButton } from '../money/fields';
 import { useFormGuard } from '../money/useFormGuard';
+import { useSeen } from '../money/useSeen';
 import { DueDateField } from '../tasks/DueDateField';
 import { formatDayShort } from '../util/dates';
 import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
 import { NameField, usableName } from './NameField';
 import { useSavePayment } from './useSavePayment';
-import { useSeenVersion } from './useSeenVersion';
 
 /** Its name, its amount and, until it has been asked for, its expected day. */
 export function EditForm({ p }: { p: ClientPayment }) {
   const { t } = useTranslation();
   const today = useToday();
   const saver = useSavePayment();
-  const seen = useSeenVersion(p, saver);
+  const seen = useSeen(p.version, saver);
   const back = useOneShotBack('/client-payments' as never);
   // Undefined until touched; a day can also be cleared, which is null.
   const [typedName, setName] = useState<string>();

@@ -1193,6 +1193,11 @@
     "unavailable": "服务器上还没有这个功能。",
     "refused": "服务器没有接受，没有保存。",
     "amount_unreadable": "写成 27500 或 27500.50 这样。",
+    "to_come": "这一天还没到。",
+    "take_back": "撤回",
+    "recorded_by": "{{name}} 记的，{{when}}",
+    "taken_back_by": "{{name}} 撤回的，{{when}}",
+    "unread": "没能刷新",
     "leave": {
       "title": "不保存就离开？",
       "body": "填的内容会没掉。",
@@ -1264,13 +1269,10 @@
       "postpone": "还没好，改日期",
       "edit": "修改",
       "change": "改",
-      "take_back": "撤回",
       "remove": "从单子上拿掉"
     },
     "receipt": {
-      "line": "{{day}} 收到 {{amount}}",
-      "by": "{{name}} 记的，{{when}}",
-      "taken_back": "{{name}} 撤回的，{{when}}"
+      "line": "{{day}} 收到 {{amount}}"
     },
     "undo": {
       "ask_title": "撤回这次要款？",
@@ -1304,7 +1306,6 @@
       "asked_on": "哪天要的款",
       "due_on": "哪天到期",
       "due_first": "到期日比要款那天还早。",
-      "to_come": "这一天还没到。",
       "record_ask": "记下：{{day}} 要款 {{amount}}",
       "received_amount": "收到多少",
       "received_note": "写真正到你银行账户的数。Forey 看不到你的账户。",
@@ -1320,8 +1321,7 @@
       "overdue_one": "{{count}} 笔过期",
       "overdue_other": "{{count}} 笔过期",
       "question_one": "{{count}} 笔可以要了吗？",
-      "question_other": "{{count}} 笔可以要了吗？",
-      "unread": "没能刷新"
+      "question_other": "{{count}} 笔可以要了吗？"
     },
     "refused": {
       "payment_not_found": "这笔已经不在单子上了。",

@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { editPayment, type ClientPayment } from '../api/clientPayments';
 import { Field, SaveButton } from '../money/fields';
 import { useFormGuard } from '../money/useFormGuard';
+import { useSeen } from '../money/useSeen';
 import { DueDateField } from '../tasks/DueDateField';
 import { addDaysISO, formatDayShort } from '../util/dates';
 import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
 import { useSavePayment } from './useSavePayment';
-import { useSeenVersion } from './useSeenVersion';
 
 const A_WEEK = 7;
 
@@ -19,7 +19,7 @@ export function PostponeForm({ p }: { p: ClientPayment }) {
   const { t } = useTranslation();
   const today = useToday();
   const saver = useSavePayment();
-  const seen = useSeenVersion(p, saver);
+  const seen = useSeen(p.version, saver);
   const back = useOneShotBack('/client-payments' as never);
   const [picked, setPicked] = useState<string | null>(null);
   const [dayReadable, setDayReadable] = useState(true);

@@ -8,6 +8,7 @@ import { AmountField, Field, SaveButton } from '../money/fields';
 import { Note } from '../money/Page';
 import { refusalOf } from '../money/refusals';
 import { useFormGuard } from '../money/useFormGuard';
+import { useSeen } from '../money/useSeen';
 import { confirmDestructive } from '../siteLog/dialogs';
 import { newCaptureId } from '../siteLog/ids';
 import { formatDayShort } from '../util/dates';
@@ -17,7 +18,6 @@ import { CLIENT_PAYMENTS } from './area';
 import { useJobPayments } from './queries';
 import { looksRecorded } from './rules';
 import { useSavePayment } from './useSavePayment';
-import { useSeenVersion } from './useSeenVersion';
 
 /**
  * Money that arrived for this payment, all of it or a part. The amount and
@@ -28,7 +28,7 @@ export function ReceiveForm({ p }: { p: ClientPayment }) {
   const { t } = useTranslation();
   const today = useToday();
   const saver = useSavePayment();
-  const seen = useSeenVersion(p, saver);
+  const seen = useSeen(p.version, saver);
   const back = useOneShotBack('/client-payments' as never);
   const onJob = useJobPayments(p.job.job_id);
   // One key for this form: sent again, it records nothing twice.
@@ -113,7 +113,7 @@ export function ReceiveForm({ p }: { p: ClientPayment }) {
       />
       <Field
         label={t('clientPayments.form.received_on')}
-        problem={toCome ? t('clientPayments.form.to_come') : null}
+        problem={toCome ? t('money.to_come') : null}
       >
         <DatePills
           value={day}
