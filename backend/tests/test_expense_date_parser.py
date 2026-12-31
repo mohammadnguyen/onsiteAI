@@ -16,6 +16,7 @@ from datetime import date
 
 import pytest
 
+from app.core.sydney import sydney_today
 from app.services.parser.dates import parse_loose_date
 
 # Anchored reference date: 22 May 2026.
@@ -202,12 +203,13 @@ def test_non_string_input_raises_type_error(bad: object) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Smoke: default today resolves to date.today() at runtime
+# Smoke: default today resolves to the day in Sydney at runtime
 # ---------------------------------------------------------------------------
 
 
 def test_today_default_runtime() -> None:
-    """When ``today`` is omitted, the parser uses :func:`date.today`
-    at call time."""
-    expected_year = date.today().year
+    """When ``today`` is omitted, the year is the one it is in Sydney at call
+    time. The server's own year is still the old one for the first eleven
+    hours of 1 January there."""
+    expected_year = sydney_today().year
     assert parse_loose_date("22/05").year == expected_year
