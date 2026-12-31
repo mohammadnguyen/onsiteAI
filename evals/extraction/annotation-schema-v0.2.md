@@ -1,6 +1,9 @@
 # Extraction Annotation Schema v0.2
 
 **Status:** CURRENT — new corpora are authored against this version.
+**Tools:** removed on 2026-12-31. The validator, runner, runner spec, labelling
+page and sample file that this document and v0.1 name are in commit 3ae0dc5.
+What stays in force here is what a fact, a Task and a Potential Variation are.
 **Predecessor:** `annotation-schema-v0.1.md` is the historical contract;
 its rules are unchanged (the file carries only an added historical-status
 banner), and existing v0.1 datasets remain valid v0.1 datasets, not

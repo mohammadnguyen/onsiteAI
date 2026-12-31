@@ -105,18 +105,11 @@ logs/
 # ---------- Docker ----------
 .docker/
 
-# ---------- Calibration private data (defence-in-depth) ----------
-# Real captures, gold labels, relabel worksheets, order mappings and
-# scoring reports live OUTSIDE every worktree; the calibration tools
-# refuse in-repo paths (evals/extraction/tools/path_policy.py). These
-# patterns are a narrow backstop for a hand-created file or a stray
-# copy — they reduce the blast radius, they do NOT make an accidental
-# commit impossible (a renamed or relocated file still slips past).
-# Deliberately narrow: the public fixtures (dataset.sample.jsonl and
-# calibration/synthetic.jsonl) stay committable. reference.jsonl is
-# ignored on the safe default — reference examples can be real-derived,
-# so they are private until positively established as wholly fabricated,
-# at which point they become a synthetic fixture under a public name.
+# ---------- Private notes and labels (defence-in-depth) ----------
+# Real captures, labels and any report on them live OUTSIDE every worktree.
+# The tools that worked on them were removed on 2026-12-31; these patterns
+# stay as a narrow backstop for a hand-created file or a stray copy. They do
+# NOT make an accidental commit impossible (a renamed file still slips past).
 evals/extraction/dataset.v0.jsonl
 evals/extraction/dataset.heldout.jsonl
 evals/extraction/calibration/reference.jsonl

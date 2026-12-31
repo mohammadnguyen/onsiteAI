@@ -42,9 +42,9 @@ measured with one exact prompt, answer format and model.
   that comes later is thrown away.
 - **The answer is taken as it is or not at all.** No repair of broken JSON.
   Amounts are cut from the wording of a flag; the stored item keeps them.
-- **The prompt is a copy** of `guided-v2` from the practice tool, because the
-  image does not contain `evals/`. A test in `tests/` compares the two letter
-  by letter. A change is a new version that is measured first.
+- **The prompt is `guided-v2`**, word for word as in the practice runs. The
+  practice tool was removed on 2026-12-31 (last version: commit 3ae0dc5). A
+  change is a new version.
 - **The `anthropic` package stays below version 2.** 1.x sends the API version
   that was measured.
 - **Off unless three settings are right** (`AI_SUGGESTIONS_ENABLED`,

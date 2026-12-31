@@ -15,19 +15,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Root gate (L1): lint + the whole root test suite (drift-checker fixtures
-  # AND the calibration-tooling path-policy tests) + the drift check itself.
-  # Runs at the REPOSITORY ROOT — the drift check resolves docs/product/* and
-  # its Binding Scope from there and hard-fails from any other working
-  # directory, and the path-policy tests need `git worktree list` against the
-  # real checkout. No DB required.
+  # Root gate (L1): lint + the root test suite (drift-checker fixtures) + the
+  # drift check itself. Runs at the REPOSITORY ROOT — the drift check resolves
+  # docs/product/* and its Binding Scope from there and hard-fails from any
+  # other working directory. No DB required.
   #
   # Versions are pinned so a new upstream release cannot turn this gate red
   # (or silently green) on its own: ruff matches the version locked in
   # backend/uv.lock. NOTE: there is no ruff config at the repository root, so
   # this lint runs on ruff defaults, not backend/pyproject.toml's rule set.
   governance:
-    name: root governance + calibration tooling
+    name: root governance
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,10 +37,10 @@ jobs:
       - name: Install pinned tooling
         run: pip install "pytest>=9,<10" "ruff==0.15.11"
 
-      - name: Ruff (calibration tooling + root tests)
-        run: ruff check evals/extraction/tools tests
+      - name: Ruff (root scripts + tests)
+        run: ruff check scripts tests
 
-      - name: Root test suite (drift fixtures + calibration path policy)
+      - name: Root test suite (drift fixtures)
         run: python -m pytest tests/ -q
 
       - name: Decision drift check (full coverage)

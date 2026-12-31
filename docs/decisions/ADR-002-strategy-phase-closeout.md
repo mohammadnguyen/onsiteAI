@@ -1,7 +1,16 @@
 # ADR-002 — Strategy Phase Close-out
 
-**Status:** Accepted
+**Status:** Accepted; the execution order was ended by the founder on 2026-12-31
 **Date:** August 2026
+
+## Ended: the execution order (founder, 2026-12-31)
+
+The order below kept every feature waiting until Baseline v0.1 had measured the AI extraction. Baseline v0.1 was never run, and seven exceptions were recorded instead. Meanwhile expenses and labour, the parts in daily use, got little that was new. The founder ended it after looking at what is really used.
+
+- No feature waits for Baseline v0.1 any more, and none needs an exception to this document. The seven exceptions stay as history.
+- "Backlog discipline" and "Re-entry bar for strategy discussion" ended with it. What comes next is chosen by the founder from real use and real need.
+- PRODUCT.md and its decisions are unchanged, among them what DEC-AI-SUGGEST-001 asks for before AI suggestions reach the real app. That is taken up again if the founder wants them there.
+- The practice and labelling tools were removed. Their last version is in commit 3ae0dc5. The founder's own notes and labels were never in the repository and are not touched.
 
 ## State at close
 

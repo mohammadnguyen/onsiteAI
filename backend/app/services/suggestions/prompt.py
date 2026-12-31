@@ -1,13 +1,9 @@
-"""What the model is asked, word for word from the practice tool.
+"""What the model is asked, word for word as in the practice runs.
 
-A copy, because the backend image does not contain ``evals/``: the prompt and
-answer format ``guided-v2`` of ``evals/extraction/tools/prompts.py`` and the
-message of ``baseline_runner.user_message``. The root test
-``tests/test_app_prompt_is_the_measured_one.py`` fails if any of it differs.
-What was measured says nothing about another wording, so a change here is a
-new version that is measured first (CLAUDE.md, Eval Rule).
-
-Standard library only: that test loads this file without the backend.
+Prompt and answer format are ``guided-v2``. The practice tool they come from
+was removed from the repository on 2026-12-31; its last version is in commit
+3ae0dc5, under ``evals/extraction/tools``. What was measured there says nothing
+about another wording, so a change here is a new version.
 """
 
 from __future__ import annotations
