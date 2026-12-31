@@ -16,6 +16,7 @@ from app.api import (
     jobs,
     labour,
     org_settings,
+    pay_day,
     potential_variations,
     reports,
     review_queue,
@@ -49,6 +50,8 @@ api_router.include_router(potential_variations.router)
 # Client payments span /client-payments and /jobs/{id}/client-payments —
 # same pattern. Admin only (DEC-CLIENT-PAY-001).
 api_router.include_router(client_payments.router)
+# Admin only (DEC-PAYDAY-001).
+api_router.include_router(pay_day.router, prefix="/pay-day")
 # AI suggestions span /site-log-events/{id}/suggestions and /suggestions/{id}
 # — same pattern. They answer "not available" unless the trial is switched on
 # (DEC-AI-SUGGEST-001).
