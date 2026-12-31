@@ -3,23 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import type { ClientPayment } from '../api/clientPayments';
+import { money } from '../money/amounts';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
-import { money } from './amounts';
-
-/** A card of rows, with a line between them. */
-export function RowCard({ children }: { children: ReactNode }) {
-  const s = useScaledStyles(base);
-  return (
-    <View style={s.card}>
-      {Children.toArray(children).map((row, i) => (
-        <View key={i} style={i > 0 ? s.divided : null}>
-          {row}
-        </View>
-      ))}
-    </View>
-  );
-}
 
 /**
  * One payment in a list. A tap opens it. Its buttons stand below and not
@@ -71,14 +57,6 @@ export function PaymentRow({
 }
 
 const base = StyleSheet.create({
-  card: {
-    backgroundColor: tokens.surface,
-    borderWidth: 1,
-    borderColor: tokens.line,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-  },
-  divided: { borderTopWidth: 1, borderTopColor: tokens.lineSoft },
   row: { paddingVertical: 12, gap: 8 },
   open: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
   pressed: { opacity: 0.6 },

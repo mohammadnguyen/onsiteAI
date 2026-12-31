@@ -8,7 +8,7 @@ import { join } from 'path';
 
 import en from '../../i18n/en.json';
 import zh from '../../i18n/zh.json';
-import { REFUSALS } from '../refusals';
+import { CLIENT_PAYMENTS } from '../area';
 
 type Tree = { [k: string]: string | Tree };
 const EN = en.clientPayments as Tree;
@@ -64,10 +64,10 @@ it('has its own sentence for every refusal of the server', () => {
     .flatMap((f) => [...read(f).matchAll(/"([a-z_]+): /g)].map(([, word]) => word));
   // The base class's own word is never sent.
   const words = [...new Set(said)].filter((word) => word !== 'invalid');
-  expect(words.sort()).toEqual([...REFUSALS].sort());
+  expect(words.sort()).toEqual([...CLIENT_PAYMENTS.refusals].sort());
   for (const texts of [EN, ZH]) {
     expect(Object.keys(texts.refused as Tree).sort()).toEqual(
-      [...REFUSALS, 'not_allowed', 'other'].sort(),
+      [...CLIENT_PAYMENTS.refusals, 'not_allowed'].sort(),
     );
   }
 });

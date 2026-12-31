@@ -3,18 +3,19 @@ import { useTranslation } from 'react-i18next';
 
 import { recordReceipt, type ClientPayment } from '../api/clientPayments';
 import { DatePills } from '../components/DatePills';
+import { amountText, centsOf, money, typedAmount } from '../money/amounts';
+import { AmountField, Field, SaveButton } from '../money/fields';
+import { Note } from '../money/Page';
+import { refusalOf } from '../money/refusals';
+import { useFormGuard } from '../money/useFormGuard';
 import { confirmDestructive } from '../siteLog/dialogs';
 import { newCaptureId } from '../siteLog/ids';
 import { formatDayShort } from '../util/dates';
 import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
-import { amountText, centsOf, money, typedAmount } from './amounts';
-import { AmountField, Field, SaveButton } from './fields';
-import { Note } from './Page';
+import { CLIENT_PAYMENTS } from './area';
 import { useJobPayments } from './queries';
-import { refusalOf } from './refusals';
 import { looksRecorded } from './rules';
-import { useFormGuard } from './useFormGuard';
 import { useSavePayment } from './useSavePayment';
 import { useSeenVersion } from './useSeenVersion';
 
@@ -66,7 +67,7 @@ export function ReceiveForm({ p }: { p: ClientPayment }) {
             received_on: day,
             ...(otherMoney ? { other_money: true } : null),
           }).catch((error: unknown) => {
-            if (refusalOf(error) === 'looks_recorded') setKnown(amount);
+            if (refusalOf(CLIENT_PAYMENTS, error) === 'looks_recorded') setKnown(amount);
             throw error;
           }),
         back,

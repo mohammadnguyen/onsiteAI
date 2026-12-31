@@ -1,15 +1,17 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { ClientPayment, OpenClientPayments } from '../api/clientPayments';
+import { money } from '../money/amounts';
+import { LinkRow } from '../money/LinkRow';
+import { Note } from '../money/Page';
+import { RowCard } from '../money/RowCard';
+import { Section } from '../money/Section';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { useToday } from '../util/useToday';
-import { money } from './amounts';
-import { LinkRow } from './LinkRow';
-import { Note } from './Page';
-import { PaymentRow, RowCard } from './PaymentRow';
+import { PaymentRow } from './PaymentRow';
 import { withSums } from './queries';
 import { byStage, type Stage } from './rules';
 import { StepButton } from './StepButton';
@@ -46,16 +48,6 @@ export function OpenPayments({ open }: { open: OpenClientPayments }) {
         </Section>
       ) : null}
     </>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const s = useScaledStyles(base);
-  return (
-    <View style={s.section}>
-      <Text style={s.title}>{title}</Text>
-      {children}
-    </View>
   );
 }
 
@@ -115,8 +107,6 @@ function Group({
 }
 
 const base = StyleSheet.create({
-  section: { gap: 8 },
-  title: { marginTop: 4, fontSize: 13, fontWeight: '700', color: tokens.ink2 },
   fold: {
     minHeight: 44,
     flexDirection: 'row',

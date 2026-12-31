@@ -7,41 +7,22 @@
 import axios from 'axios';
 import type { TFunction } from 'i18next';
 
-/** Every word backend/app/services/client_payments can answer with. */
-export const REFUSALS = [
-  'payment_not_found',
-  'receipt_not_found',
-  'job_not_found',
-  'payment_changed',
-  'key_reused',
-  'payment_has_money',
-  'looks_recorded',
-  'received_in_full',
-  'below_received',
-  'above_outstanding',
-  'name_missing',
-  'name_too_long',
-  'amount_missing',
-  'date_in_future',
-  'date_too_far',
-  'due_before_asked',
-] as const;
-export type Refusal = (typeof REFUSALS)[number];
+import type { Area } from './area';
 
 function statusOf(error: unknown): number | null {
   return axios.isAxiosError(error) ? (error.response?.status ?? null) : null;
 }
 
-export function refusalOf(error: unknown): Refusal | null {
+export function refusalOf(area: Area, error: unknown): string | null {
   if (!axios.isAxiosError(error)) return null;
   const detail: unknown = error.response?.data?.detail;
   const word = typeof detail === 'string' ? detail.split(':', 1)[0] : '';
-  return REFUSALS.find((r) => r === word) ?? null;
+  return area.refusals.find((r) => r === word) ?? null;
 }
 
 /** A server that does not know these routes yet. */
-export function notOffered(error: unknown): boolean {
-  return statusOf(error) === 404 && refusalOf(error) === null;
+export function notOffered(area: Area, error: unknown): boolean {
+  return statusOf(error) === 404 && refusalOf(area, error) === null;
 }
 
 /** 401 only means that the sign-in ran out and a weak signal kept it from being
@@ -60,26 +41,26 @@ export function wasRefused(error: unknown): boolean {
 
 /**
  * What may be shown of something that was read. An older answer stays while
- * the server cannot be reached, but not once it has said no: the payment is
- * gone, or the reader may not see it any more.
+ * the server cannot be reached, but not once it has said no: it is gone, or
+ * the reader may not see it any more.
  */
 export function shownOf<T>(q: { data: T | undefined; error: unknown }): T | undefined {
   return wasRefused(q.error) ? undefined : q.data;
 }
 
-function decision(error: unknown, t: TFunction): string | null {
-  const word = refusalOf(error);
-  if (word) return t(`clientPayments.refused.${word}`);
-  return statusOf(error) === 403 ? t('clientPayments.refused.not_allowed') : null;
+function decision(area: Area, error: unknown, t: TFunction): string | null {
+  const word = refusalOf(area, error);
+  if (word) return t(`${area.texts}.refused.${word}`);
+  return statusOf(error) === 403 ? t(`${area.texts}.refused.not_allowed`) : null;
 }
 
-export function saveProblem(error: unknown, t: TFunction): string {
-  if (!wasRefused(error)) return t('clientPayments.not_sure');
-  return decision(error, t) ?? t('clientPayments.refused.other');
+export function saveProblem(area: Area, error: unknown, t: TFunction): string {
+  if (!wasRefused(error)) return t('money.not_sure');
+  return decision(area, error, t) ?? t('money.refused');
 }
 
 /** Why there is nothing to show. "Could not ask" is never "there is none". */
-export function readProblem(error: unknown, t: TFunction): string {
-  if (notOffered(error)) return t('clientPayments.unavailable');
-  return decision(error, t) ?? t('clientPayments.load_failed');
+export function readProblem(area: Area, error: unknown, t: TFunction): string {
+  if (notOffered(area, error)) return t('money.unavailable');
+  return decision(area, error, t) ?? t('money.load_failed');
 }

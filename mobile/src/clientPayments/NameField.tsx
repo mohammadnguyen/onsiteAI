@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { PAYMENT_NAME_MAX } from '../api/clientPayments';
-import { TextField } from './fields';
+import { TextField } from '../money/fields';
 
 /** Counted like the server counts: a character, not half of an emoji. */
 const lengthOf = (name: string) => Array.from(name.trim()).length;

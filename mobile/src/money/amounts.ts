@@ -1,10 +1,9 @@
 /**
- * Amounts of client payments on the phone. The server does the money; here
- * they are only compared, shown and typed. Compared as whole cents: as text
- * "9.00" is more than "10.00", and as fractions 0.1 + 0.2 is not 0.3.
+ * Amounts on the phone. The server does the money; here they are only
+ * compared, shown and typed. Compared as whole cents: as text "9.00" is more
+ * than "10.00", and as fractions 0.1 + 0.2 is not 0.3.
  */
-import type { JobWithDetailPublic } from '../api/hooks/useJobs';
-import { contractEnteredFromExGst, formatMoney } from '../util/format';
+import { formatMoney } from '../util/format';
 
 export function centsOf(amount: string | number): number {
   return Math.round(Number(amount) * 100);
@@ -31,14 +30,4 @@ export function typedAmount(text: string): string | null {
 /** An amount as someone would type it, to start a field with: "27500". */
 export function amountText(amount: string): string {
   return Number(amount).toFixed(2).replace(/\.00$/, '');
-}
-
-/** The Job's contract price as the client pays it, or null when it has none. */
-export function contractPrice(
-  job: Pick<JobWithDetailPublic, 'contract_value_ex_gst' | 'gst_mode'> | undefined,
-): { amount: number; withGst: boolean } | null {
-  const stored = Number(job?.contract_value_ex_gst ?? 0);
-  if (!job || !(stored > 0)) return null;
-  const withGst = job.gst_mode === 'inclusive';
-  return { amount: contractEnteredFromExGst(stored, withGst), withGst };
 }

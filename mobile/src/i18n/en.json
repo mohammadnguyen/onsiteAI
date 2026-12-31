@@ -1184,6 +1184,23 @@
       "not_added": "Not added. Check the entry and try again."
     }
   },
+  "money": {
+    "saving": "Saving…",
+    "send_again": "Send again",
+    "not_sure": "No answer came back, so it may or may not be saved. Send it again: nothing is recorded twice.",
+    "load_failed": "Could not be read. Check the connection and try again.",
+    "not_refreshed": "Could not be refreshed. This is what was read last.",
+    "unavailable": "The server does not have this yet.",
+    "refused": "The server did not accept this. Nothing was saved.",
+    "amount_unreadable": "Enter an amount like 27500 or 27500.50.",
+    "leave": {
+      "title": "Leave without saving?",
+      "body": "What you entered will be lost.",
+      "not_sure": "It may be saved already, or not. The app will show it once it can read it.",
+      "confirm": "Leave",
+      "cancel": "Stay"
+    }
+  },
   "clientPayments": {
     "title": "Client payments",
     "one": "Payment",
@@ -1195,13 +1212,7 @@
     "later_sum_other": "{{count}} payments, {{sum}}",
     "unfold": "Show",
     "fold": "Hide",
-    "saving": "Saving…",
-    "send_again": "Send again",
-    "not_sure": "No answer came back, so it may or may not be saved. Send it again: nothing is recorded twice.",
-    "load_failed": "Could not be read. Check the connection and try again.",
-    "not_refreshed": "Could not be refreshed. This is what was read last.",
     "job_unread": "The job itself could not be refreshed. Its name and contract value may be missing or old.",
-    "unavailable": "The server does not have this yet.",
     "plan": {
       "title": "Payment schedule",
       "new_title": "Add a payment",
@@ -1282,7 +1293,6 @@
       "amount": "Amount the client pays",
       "amount_note": "With GST, if the job has GST.",
       "amount_asked_note": "You asked for this payment on {{day}}. The new amount then also counts as the amount you asked for.",
-      "amount_unreadable": "Enter an amount like 27500 or 27500.50.",
       "expected_on": "When you expect to ask for it (optional)",
       "so_far": "Contract {{contract}}. On the list so far: {{sum}}.",
       "added": "Added: {{name}}, {{amount}}.",
@@ -1304,13 +1314,6 @@
       "postpone_to": "Ask me again on",
       "after_today": "Choose a day after today.",
       "record_postpone": "Move it to {{day}}"
-    },
-    "leave": {
-      "title": "Leave without saving?",
-      "body": "What you entered will be lost.",
-      "not_sure": "It may be saved already, or not. The list will show it once it can be read.",
-      "confirm": "Leave",
-      "cancel": "Stay"
     },
     "home": {
       "line": "Client payments: {{parts}}",
@@ -1337,8 +1340,7 @@
       "date_in_future": "That day has not come yet.",
       "date_too_far": "That day is too far away.",
       "due_before_asked": "The due day is before the day you asked.",
-      "not_allowed": "Only an admin can see and change client payments.",
-      "other": "The server did not accept this. Nothing was saved."
+      "not_allowed": "Only an admin can see and change client payments."
     }
   }
 }

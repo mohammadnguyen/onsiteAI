@@ -3,10 +3,13 @@ import { useTranslation } from 'react-i18next';
 
 import { useJob } from '../../src/api/hooks/useJobs';
 import { AddForm } from '../../src/clientPayments/AddForm';
-import { contractPrice, money } from '../../src/clientPayments/amounts';
-import { JobName, Note, Page } from '../../src/clientPayments/Page';
+import { CLIENT_PAYMENTS } from '../../src/clientPayments/area';
+import { contractPrice } from '../../src/clientPayments/contractPrice';
+import { JobName } from '../../src/clientPayments/JobName';
 import { useJobPayments } from '../../src/clientPayments/queries';
-import { readProblem, shownOf, wasRefused } from '../../src/clientPayments/refusals';
+import { money } from '../../src/money/amounts';
+import { Note, Page } from '../../src/money/Page';
+import { readProblem, shownOf, wasRefused } from '../../src/money/refusals';
 import { NotRefreshed } from '../../src/siteLog/NotRefreshed';
 
 /** Add a payment to a Job's list, from the contract or for extra work. */
@@ -31,13 +34,13 @@ export default function NewClientPaymentScreen() {
       {soFar !== null && (job.isError || list.isError) ? (
         <NotRefreshed
           q={job.isError ? job : list}
-          message="clientPayments.not_refreshed"
+          message="money.not_refreshed"
           testID="payments-older"
         />
       ) : null}
       {wasRefused(list.error) ? (
         <Note warn testID="payments-problem">
-          {readProblem(list.error, t)}
+          {readProblem(CLIENT_PAYMENTS, list.error, t)}
         </Note>
       ) : jobId ? (
         <AddForm jobId={jobId} note={soFar} />

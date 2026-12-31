@@ -10,16 +10,16 @@ import {
   type ClientPayment,
   type ClientPaymentReceipt,
 } from '../api/clientPayments';
+import { ActionButton } from '../money/ActionButton';
+import { centsOf, money } from '../money/amounts';
+import { LinkRow } from '../money/LinkRow';
+import { RowCard } from '../money/RowCard';
 import { confirmDestructive } from '../siteLog/dialogs';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { formatDayShort } from '../util/dates';
 import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
-import { ActionButton } from './ActionButton';
-import { centsOf, money } from './amounts';
-import { LinkRow } from './LinkRow';
-import { RowCard } from './PaymentRow';
 import { forgetPayment } from './queries';
 import { stageOf } from './rules';
 import { StageBadge } from './StageBadge';
@@ -123,7 +123,7 @@ export function PaymentDetails({ p }: { p: ClientPayment }) {
       ) : null}
       {saver.phase === 'unsure' && !settled ? (
         <ActionButton
-          label={t('clientPayments.send_again')}
+          label={t('money.send_again')}
           onPress={saver.again}
           wide
           testID="payment-again"

@@ -6,7 +6,7 @@ import { PrimaryButton } from '../ui/kit';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { typedAmount } from './amounts';
-import type { PaymentSaver } from './useSavePayment';
+import type { Saver } from './useSave';
 
 type Below = {
   /** Worth knowing. */
@@ -69,7 +69,7 @@ export function AmountField({ problem, ...rest }: TypedProps) {
   return (
     <TextField
       {...rest}
-      problem={unreadable ? t('clientPayments.form.amount_unreadable') : problem}
+      problem={unreadable ? t('money.amount_unreadable') : problem}
       keyboard="decimal-pad"
     />
   );
@@ -85,7 +85,7 @@ export function SaveButton({
   ready,
   onSave,
 }: {
-  saver: PaymentSaver;
+  saver: Saver;
   label: string;
   /** The fields hold something that can be saved. */
   ready: boolean;
@@ -105,9 +105,9 @@ export function SaveButton({
       <PrimaryButton
         label={
           phase === 'sending'
-            ? t('clientPayments.saving')
+            ? t('money.saving')
             : unsure
-              ? t('clientPayments.send_again')
+              ? t('money.send_again')
               : label
         }
         onPress={unsure ? saver.again : onSave}

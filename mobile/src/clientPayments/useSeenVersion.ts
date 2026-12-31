@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import type { ClientPayment } from '../api/clientPayments';
-import type { PaymentSaver } from './useSavePayment';
+import type { Saver } from '../money/useSave';
 
 /**
  * What a form decides about: the payment as it was when the form was opened.
@@ -9,7 +9,7 @@ import type { PaymentSaver } from './useSavePayment';
  * be overwritten without a word. This way the server refuses, the form says
  * so, and saving once more is about the payment as it then stands.
  */
-export function useSeenVersion(p: ClientPayment, saver: PaymentSaver): number {
+export function useSeenVersion(p: ClientPayment, saver: Saver): number {
   const [opened] = useState(p.version);
   return saver.problem === null ? opened : p.version;
 }

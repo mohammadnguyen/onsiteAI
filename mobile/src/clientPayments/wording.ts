@@ -2,9 +2,9 @@
 import type { TFunction } from 'i18next';
 
 import type { ClientPayment } from '../api/clientPayments';
+import { centsOf, money } from '../money/amounts';
 import { daysBetweenISO, formatDayShort } from '../util/dates';
 import { localizeJobStatus } from '../util/jobStatus';
-import { centsOf, money } from './amounts';
 import { stageOf } from './rules';
 
 const partHasArrived = (p: ClientPayment) => centsOf(p.received) > 0 && centsOf(p.outstanding) > 0;

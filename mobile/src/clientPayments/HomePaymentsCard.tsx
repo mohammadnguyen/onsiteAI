@@ -2,11 +2,12 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+import { notOffered, shownOf } from '../money/refusals';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { useToday } from '../util/useToday';
+import { CLIENT_PAYMENTS } from './area';
 import { useOpenPayments } from './queries';
-import { notOffered, shownOf } from './refusals';
 import { byStage } from './rules';
 
 /**
@@ -22,7 +23,7 @@ export function HomePaymentsCard() {
   const { t } = useTranslation();
   const q = useOpenPayments();
   const { overdue, question } = byStage(shownOf(q)?.payments ?? [], useToday());
-  if (notOffered(q.error)) return null;
+  if (notOffered(CLIENT_PAYMENTS, q.error)) return null;
 
   const parts: string[] = [];
   if (overdue.length > 0) {

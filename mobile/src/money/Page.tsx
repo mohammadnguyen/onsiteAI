@@ -16,9 +16,10 @@ import { BackLink } from '../siteLog/BackLink';
 import { NotRefreshed } from '../siteLog/NotRefreshed';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
+import type { Area } from './area';
 import { readProblem, shownOf, wasRefused } from './refusals';
 
-/** The frame all pages about client payments share. */
+/** The frame of every page. */
 export function Page({
   title,
   fallback,
@@ -69,9 +70,11 @@ export function Page({
 /** What was read, or why there is nothing to show. When it cannot be read
  * again the older answer stays, and the page says that it is older. */
 export function Read<T>({
+  area,
   q,
   children,
 }: {
+  area: Area;
   q: UseQueryResult<T>;
   children: (data: T) => ReactNode;
 }) {
@@ -81,7 +84,7 @@ export function Read<T>({
     return (
       <>
         {q.isError ? (
-          <NotRefreshed q={q} message="clientPayments.not_refreshed" testID="payments-older" />
+          <NotRefreshed q={q} message="money.not_refreshed" testID="payments-older" />
         ) : null}
         {children(data)}
       </>
@@ -91,22 +94,16 @@ export function Read<T>({
   // Asking again changes nothing about a no.
   return wasRefused(q.error) ? (
     <Note warn testID="payments-problem">
-      {readProblem(q.error, t)}
+      {readProblem(area, q.error, t)}
     </Note>
   ) : (
     <NotRefreshed
       q={q}
-      message="clientPayments.load_failed"
+      message="money.load_failed"
       action="common.retry"
       testID="payments-problem"
     />
   );
-}
-
-/** Below the title: which Job this is about. */
-export function JobName({ children }: { children: string | undefined }) {
-  const s = useScaledStyles(base);
-  return children ? <Text style={s.job}>{children}</Text> : null;
 }
 
 export function Note({
@@ -131,7 +128,6 @@ const base = StyleSheet.create({
   flex: { flex: 1 },
   body: { padding: 16, paddingBottom: 32, gap: 12 },
   h1: { fontSize: 22, fontWeight: '700', color: tokens.ink },
-  job: { marginTop: -6, fontSize: 15, color: tokens.ink2 },
   note: { fontSize: 13, color: tokens.ink3 },
   warn: { color: tokens.warnMid },
 });

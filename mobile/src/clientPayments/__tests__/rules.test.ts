@@ -3,7 +3,8 @@
  * typed, how a payment stands on the reader's day, and whether money was
  * recorded before (DEC-CLIENT-PAY-001).
  */
-import { amountText, contractPrice, money, typedAmount } from '../amounts';
+import { amountText, money, typedAmount } from '../../money/amounts';
+import { contractPrice } from '../contractPrice';
 import { withSums } from '../queries';
 import { looksRecorded, stageOf, usualTerm } from '../rules';
 import { payment, receipt, takenBack } from './support';

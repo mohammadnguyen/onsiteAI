@@ -4,7 +4,7 @@ import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 
 /**
- * A button beside or below a payment. Tonal, unless it is `solid`: the one
+ * A button beside or below what it is about. Tonal, unless it is `solid`: the one
  * thing to do next on this screen (src/ui/kit.tsx), or `danger`: it undoes
  * something that was recorded.
  */

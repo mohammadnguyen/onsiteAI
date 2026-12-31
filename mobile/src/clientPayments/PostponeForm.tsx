@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { editPayment, type ClientPayment } from '../api/clientPayments';
+import { Field, SaveButton } from '../money/fields';
+import { useFormGuard } from '../money/useFormGuard';
 import { DueDateField } from '../tasks/DueDateField';
 import { addDaysISO, formatDayShort } from '../util/dates';
 import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
-import { Field, SaveButton } from './fields';
-import { useFormGuard } from './useFormGuard';
 import { useSavePayment } from './useSavePayment';
 import { useSeenVersion } from './useSeenVersion';
 

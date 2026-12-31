@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { editPayment, type ClientPayment } from '../api/clientPayments';
+import { amountText, centsOf, money, typedAmount } from '../money/amounts';
+import { AmountField, Field, SaveButton } from '../money/fields';
+import { useFormGuard } from '../money/useFormGuard';
 import { DueDateField } from '../tasks/DueDateField';
 import { formatDayShort } from '../util/dates';
 import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
-import { amountText, centsOf, money, typedAmount } from './amounts';
-import { AmountField, Field, SaveButton } from './fields';
 import { NameField, usableName } from './NameField';
-import { useFormGuard } from './useFormGuard';
 import { useSavePayment } from './useSavePayment';
 import { useSeenVersion } from './useSeenVersion';
 

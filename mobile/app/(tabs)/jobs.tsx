@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
+import { LinkRow } from '../../src/money/LinkRow';
 import { StatusBadge } from '../../src/ui/kit';
 import { tokens, toneFill, toneText } from '../../src/ui/tokens';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +17,6 @@ import { useJobs, type JobPublic } from '../../src/api/hooks/useJobs';
 import { useRouter, type Href } from 'expo-router';
 import { useMe } from '../../src/api/hooks/useAuth';
 import type { SiteLogEventOut } from '../../src/api/siteLog';
-import { LinkRow } from '../../src/clientPayments/LinkRow';
 import { NewJobModal } from '../../src/components/NewJobModal';
 import { JobLatestLine } from '../../src/siteLog/JobLatestLine';
 import { useLatestPerJob } from '../../src/siteLog/useJobEntries';

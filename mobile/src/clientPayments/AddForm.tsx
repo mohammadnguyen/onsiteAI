@@ -2,15 +2,15 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { createPayment } from '../api/clientPayments';
+import { ActionButton } from '../money/ActionButton';
+import { money, typedAmount } from '../money/amounts';
+import { AmountField, Field, SaveButton } from '../money/fields';
+import { Note } from '../money/Page';
+import { useFormGuard } from '../money/useFormGuard';
 import { newCaptureId } from '../siteLog/ids';
 import { DueDateField } from '../tasks/DueDateField';
 import { useOneShotBack } from '../util/navigation';
-import { ActionButton } from './ActionButton';
-import { money, typedAmount } from './amounts';
-import { AmountField, Field, SaveButton } from './fields';
 import { NameField, usableName } from './NameField';
-import { Note } from './Page';
-import { useFormGuard } from './useFormGuard';
 import { useSavePayment } from './useSavePayment';
 
 /**

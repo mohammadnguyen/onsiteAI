@@ -1184,6 +1184,23 @@
       "not_added": "没有加入。请核对这条记录后再试。"
     }
   },
+  "money": {
+    "saving": "正在保存…",
+    "send_again": "再发一次",
+    "not_sure": "没等到回答，不知道记下没有。再发一次就行，不会重复记。",
+    "load_failed": "读不出来。看一下网络，再试一次。",
+    "not_refreshed": "没能刷新，下面是上次读到的。",
+    "unavailable": "服务器上还没有这个功能。",
+    "refused": "服务器没有接受，没有保存。",
+    "amount_unreadable": "写成 27500 或 27500.50 这样。",
+    "leave": {
+      "title": "不保存就离开？",
+      "body": "填的内容会没掉。",
+      "not_sure": "可能已经记下，也可能没有。连上网以后，页面上会看到。",
+      "confirm": "离开",
+      "cancel": "留下"
+    }
+  },
   "clientPayments": {
     "title": "要收的钱",
     "one": "一笔款",
@@ -1195,13 +1212,7 @@
     "later_sum_other": "{{count}} 笔，一共 {{sum}}",
     "unfold": "展开",
     "fold": "收起",
-    "saving": "正在保存…",
-    "send_again": "再发一次",
-    "not_sure": "没等到回答，不知道记下没有。再发一次就行，不会重复记。",
-    "load_failed": "读不出来。看一下网络，再试一次。",
-    "not_refreshed": "没能刷新，下面是上次读到的。",
     "job_unread": "项目本身没刷新出来：名字和合同金额可能没有，也可能是旧的。",
-    "unavailable": "服务器上还没有这个功能。",
     "plan": {
       "title": "收款计划",
       "new_title": "加一笔款",
@@ -1282,7 +1293,6 @@
       "amount": "客户要付多少",
       "amount_note": "有 GST 的项目，写含 GST 的数。",
       "amount_asked_note": "这笔 {{day}} 已经要过款。改了金额，要款的数也跟着变。",
-      "amount_unreadable": "写成 27500 或 27500.50 这样。",
       "expected_on": "预计哪天要款（可以不写）",
       "so_far": "合同 {{contract}}，单子上已经有 {{sum}}。",
       "added": "加上了：{{name}} {{amount}}。",
@@ -1304,13 +1314,6 @@
       "postpone_to": "哪天再问我",
       "after_today": "选今天以后的一天。",
       "record_postpone": "改到 {{day}}"
-    },
-    "leave": {
-      "title": "不保存就离开？",
-      "body": "填的内容会没掉。",
-      "not_sure": "可能已经记下，也可能没有。连上网以后，单子上会看到。",
-      "confirm": "离开",
-      "cancel": "留下"
     },
     "home": {
       "line": "收款：{{parts}}",
@@ -1337,8 +1340,7 @@
       "date_in_future": "这一天还没到。",
       "date_too_far": "这一天太远了。",
       "due_before_asked": "到期日比要款那天还早。",
-      "not_allowed": "只有管理员能看和改客户的付款。",
-      "other": "服务器没有接受，没有保存。"
+      "not_allowed": "只有管理员能看和改客户的付款。"
     }
   }
 }

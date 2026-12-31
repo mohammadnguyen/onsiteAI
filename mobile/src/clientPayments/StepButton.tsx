@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import type { ClientPayment } from '../api/clientPayments';
-import { ActionButton } from './ActionButton';
+import { ActionButton } from '../money/ActionButton';
 
 /** The pages below app/client-payments/[id]. */
 export type Step = 'ask' | 'receive' | 'postpone' | 'edit';
