@@ -18,6 +18,7 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.sydney import sydney_today
 from app.models.pay_day import PayDayAuditAction, WorkerPayment, WorkerPaymentDay
 from app.models.user import User
 from app.services.site_log_access import TENANT_ID
@@ -27,6 +28,7 @@ from .errors import (
     PayDayKeyReused,
     PayDayListChanged,
     PayDayPaymentNotFound,
+    PayDayTakenBack,
     PayDayValidationError,
 )
 from .lines import Line
@@ -62,7 +64,7 @@ def _check_same(
             raise PayDayKeyReused()
     if any(p.taken_back_at is not None for p in recorded.values()):
         # They have to hear that not all of it stands any more.
-        raise PayDayPaymentNotFound()
+        raise PayDayTakenBack()
 
 
 def _rows(
@@ -77,6 +79,7 @@ def _rows(
         last_day=shown.last_day,
         amount=item.amount,
         paid_on=paid_on,
+        recorded_on=sydney_today(),
         attendance_cost=line.cost,
         default_day_hours=shown.default_day_hours,
         recorded_by_user_id=user.user_id,
@@ -122,6 +125,8 @@ async def record_payments(
     had been done before by the same request."""
     if len({i.worker_id for i in items}) != len(items):
         raise PayDayValidationError("worker_twice: a worker is in this request twice")
+    if len({i.create_client_id for i in items}) != len(items):
+        raise PayDayValidationError("key_twice: a key is in this request twice")
     await one_at_a_time(db)
     same_keys = select(WorkerPayment).where(
         WorkerPayment.tenant_id == TENANT_ID,

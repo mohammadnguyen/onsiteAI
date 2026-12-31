@@ -32,6 +32,10 @@ class Record:
     day_fraction: Decimal
     hours: Decimal | None
     rate: Decimal | None
+    # A payment covered it and was taken back.
+    freed: bool
+    # A payment covers other attendance of this worker on that date.
+    paid_before: bool
 
 
 @dataclass(frozen=True)
@@ -50,6 +54,9 @@ class Line:
     over_a_day: list[date]
     # Dates from before this pay day's own period.
     earlier: list[date]
+    # Dates that were paid before: easily a paid day that was deleted and
+    # recorded again, for the right Job or with a rate.
+    paid_before: list[date]
     # Names exactly these records, as they are now.
     seen: str
 
@@ -62,7 +69,8 @@ def hours_of(record: Record, default_day_hours: Decimal) -> Decimal:
 
 def _seen(records: Sequence[Record], default_day_hours: Decimal) -> str:
     parts = sorted(
-        f"{r.entry_id},{r.work_date},{r.day_fraction},{r.hours},{r.rate}" for r in records
+        f"{r.entry_id},{r.work_date},{r.day_fraction},{r.hours},{r.rate},{r.paid_before}"
+        for r in records
     )
     if any(r.hours is None for r in records):
         parts.append(str(default_day_hours))
@@ -95,5 +103,6 @@ def line_of(
         without_hours=sum(r.hours is None for r in records),
         over_a_day=sorted(d for d, days in on_date.items() if days > 1),
         earlier=sorted(d for d in on_date if d < first_day),
+        paid_before=sorted({r.work_date for r in records if r.paid_before}),
         seen=_seen(records, default_day_hours),
     )

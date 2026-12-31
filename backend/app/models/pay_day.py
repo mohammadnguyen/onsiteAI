@@ -94,7 +94,8 @@ class PayDaySettings(Base):
         UUID(as_uuid=True), primary_key=True, server_default=_TENANT_DEFAULT
     )
 
-    is_on: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # The day in Sydney it was switched off; empty while it is on.
+    off_since: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     frequency: Mapped[str] = mapped_column(String(16), nullable=False)
 
@@ -106,6 +107,8 @@ class PayDaySettings(Base):
 
     # Attendance before this day is never on a list.
     counted_from: Mapped[date] = mapped_column(Date, nullable=False)
+    # The builder said so themself: then it does not follow the first pay day.
+    counted_from_chosen: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default="1"
@@ -130,6 +133,10 @@ class PayDaySettings(Base):
         CheckConstraint("version >= 1", name="ck_pay_day_settings_version_ge_1"),
     )
 
+    @property
+    def is_on(self) -> bool:
+        return self.off_since is None
+
 
 class PayDayWorker(Base):
     """What is different for one worker. No row: listed like everybody."""
@@ -144,8 +151,9 @@ class PayDayWorker(Base):
         UUID(as_uuid=True), nullable=False, server_default=_TENANT_DEFAULT
     )
 
-    # Not paid through this list, for instance because they send a bill.
-    left_out: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # Not paid through this list, for instance because they send a bill: since
+    # this day in Sydney. Empty: on it again.
+    left_out_since: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     # Set when put back: attendance from while they were left out is not listed.
     counted_from: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -160,9 +168,14 @@ class PayDayWorker(Base):
         nullable=False,
     )
 
+    @property
+    def left_out(self) -> bool:
+        return self.left_out_since is not None
+
 
 class WorkerPayment(Base):
-    """The builder says that this worker was paid."""
+    """The builder says that this worker was paid. There can be several for one
+    worker and pay day: paid early, and then for the days that came after."""
 
     __tablename__ = "worker_payments"
 
@@ -187,6 +200,10 @@ class WorkerPayment(Base):
     # The day the worker got it (DEC-TIME-001); ``created_at`` below is the
     # moment it was entered.
     paid_on: Mapped[date] = mapped_column(Date, nullable=False)
+
+    # The day in Sydney it was entered. It tells a payment made while the days
+    # of its pay day were still running from one that was for all of them.
+    recorded_on: Mapped[date] = mapped_column(Date, nullable=False)
 
     # What the attendance came to then; null when a day had no rate.
     attendance_cost: Mapped[Decimal | None] = mapped_column(
@@ -229,14 +246,6 @@ class WorkerPayment(Base):
         CheckConstraint(
             "(taken_back_at IS NULL) = (taken_back_by_user_id IS NULL)",
             name="ck_worker_payment_taken_back_pair",
-        ),
-        # One payment per worker and pay day, unless it was taken back.
-        Index(
-            "uq_worker_payment_worker_pay_day",
-            "worker_id",
-            "pay_day",
-            unique=True,
-            postgresql_where=text("taken_back_at IS NULL"),
         ),
         Index("ix_worker_payment_pay_day", "pay_day"),
     )

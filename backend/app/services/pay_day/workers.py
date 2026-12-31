@@ -8,6 +8,7 @@ from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.sydney import sydney_today
 from app.models.labour import Worker
 from app.models.pay_day import PayDayAuditAction, PayDayWorker
 from app.models.user import User
@@ -36,7 +37,7 @@ async def _set(
     if row is None:
         row = PayDayWorker(worker_id=worker_id, tenant_id=TENANT_ID)
         db.add(row)
-    row.left_out = left_out
+    row.left_out_since = sydney_today() if left_out else None
     row.updated_by_user_id = user.user_id
     detail = {}
     if counted_from is not None:

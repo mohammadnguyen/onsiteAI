@@ -2,7 +2,7 @@
 
 * ``GET  /pay-day`` — the settings, the list that is up now, the pay days
   ahead, the one before, and who is not on the list.
-* ``PUT  /pay-day/settings`` — switch it on or change it.
+* ``PATCH /pay-day/settings`` — switch it on or change it.
 * ``POST /pay-day/settings/turn-off``.
 * ``POST /pay-day/payments`` — these workers were paid (201) or replay (200).
 * ``GET  /pay-day/payments`` — what was paid, by pay day, newest first.
@@ -33,6 +33,7 @@ from app.schemas.pay_day import (
     AttendanceNowOut,
     AttendanceOut,
     CoveredDayOut,
+    LeftOutWorkerOut,
     OpenLineOut,
     PaidBeforeOut,
     PayDayOut,
@@ -59,13 +60,17 @@ def _user_out(user: User | None) -> PayDayUserOut | None:
     return PayDayUserOut(user_id=user.user_id, full_name=user.full_name)
 
 
-def _worker_out(worker: Worker) -> PayDayWorkerOut:
-    return PayDayWorkerOut(
+def _worker_fields(worker: Worker) -> dict:
+    return dict(
         worker_id=worker.worker_id,
         display_name=worker.display_name,
         note=worker.note,
         is_active=worker.is_active,
     )
+
+
+def _worker_out(worker: Worker) -> PayDayWorkerOut:
+    return PayDayWorkerOut(**_worker_fields(worker))
 
 
 def _line_out(line: pay_day_svc.Line) -> OpenLineOut:
@@ -78,6 +83,7 @@ def _line_out(line: pay_day_svc.Line) -> OpenLineOut:
         without_hours=line.without_hours,
         over_a_day=line.over_a_day,
         earlier=line.earlier,
+        paid_before=line.paid_before,
         records=[
             AttendanceOut(
                 work_date=r.work_date,
@@ -157,7 +163,10 @@ async def _now(db: AsyncSession) -> PayDayOut:
         )
         if before
         else None,
-        left_out=[_worker_out(w) for w in found.left_out],
+        left_out=[
+            LeftOutWorkerOut(**_worker_fields(x.worker), back_from=x.back_from)
+            for x in found.left_out
+        ],
     )
 
 
@@ -167,6 +176,7 @@ _STATUS = {
     pay_day_svc.PayDaySettingsChanged: 409,
     pay_day_svc.PayDayListChanged: 409,
     pay_day_svc.PayDayKeyReused: 409,
+    pay_day_svc.PayDayTakenBack: 409,
     pay_day_svc.PayDayValidationError: 422,
 }
 
@@ -185,7 +195,7 @@ async def get_pay_day(
     return await _now(db)
 
 
-@router.put("/settings", response_model=PayDayOut)
+@router.patch("/settings", response_model=PayDayOut)
 async def save_settings(
     payload: PayDaySettingsIn,
     db: AsyncSession = Depends(get_db),

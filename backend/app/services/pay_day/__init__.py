@@ -7,7 +7,8 @@ other service writes here: a worker is never marked as paid by anything but a
 person.
 
 Modules, dependencies one way: ``errors`` / ``calendar`` / ``lines`` →
-``common`` → ``settings`` → ``views`` → ``payments`` / ``workers``.
+``common`` → ``settings`` / ``recorded`` → ``views`` → ``payments`` /
+``workers``.
 
 Callers use ``from app.services import pay_day as pay_day_svc``.
 """
@@ -20,25 +21,20 @@ from .errors import (
     PayDayListChanged,
     PayDayPaymentNotFound,
     PayDaySettingsChanged,
+    PayDayTakenBack,
     PayDayValidationError,
     PayDayWorkerNotFound,
 )
 from .lines import Line, Record
 from .payments import Paid, record_payments, take_back_payment
+from .recorded import CoveredDay, PaymentView, get_payment, history
 from .settings import save_settings, turn_off
-from .views import (
-    CoveredDay,
-    Overview,
-    PayList,
-    PaymentView,
-    get_payment,
-    history,
-    overview,
-)
+from .views import LeftOut, Overview, PayList, overview
 from .workers import leave_out, put_back
 
 __all__ = [
     "CoveredDay",
+    "LeftOut",
     "Line",
     "Overview",
     "Paid",
@@ -47,6 +43,7 @@ __all__ = [
     "PayDayListChanged",
     "PayDayPaymentNotFound",
     "PayDaySettingsChanged",
+    "PayDayTakenBack",
     "PayDayValidationError",
     "PayDayWorkerNotFound",
     "PayList",

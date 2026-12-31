@@ -19,6 +19,12 @@ from app.models.pay_day import PayFrequency, PayUpTo
 _STEP = {PayFrequency.weekly: 7, PayFrequency.fortnightly: 14}
 
 
+def over_from(pay_day: date, last_day: date) -> date:
+    """From this day on the days a pay day pays are over, or it is pay day
+    itself: whoever is paid then is paid for all of them."""
+    return min(pay_day, last_day + timedelta(days=1))
+
+
 def _in_month(year: int, month: int, day: int) -> date:
     """That day of the month, or its last one when the month is shorter."""
     return date(year, month, min(day, monthrange(year, month)[1]))
@@ -60,6 +66,10 @@ class Schedule:
         """The latest pay day not after ``day``; None before the first one."""
         n = self._from(day + timedelta(days=1)) - 1
         return self.pay_day(n) if n >= 0 else None
+
+    def went_by(self, since: date, today: date) -> bool:
+        """A pay day came after ``since`` and is over."""
+        return self.next_after(since) < today
 
     def last_day(self, pay_day: date) -> date:
         """The last day of attendance this pay day pays."""

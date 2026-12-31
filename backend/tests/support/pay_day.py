@@ -11,13 +11,39 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from app.models import Job, JobStatus, LabourEntry, Worker
+from sqlalchemy import select
+
+from app.models import Job, JobStatus, LabourEntry, PayDayAuditLog, Worker
+from app.services.pay_day import common, payments, settings, views, workers
 
 FRIDAY = "2027-01-08"
 
 
+def set_clock(monkeypatch):
+    """The day it is in Sydney for every part of pay day. Call what comes back
+    to move on."""
+    now = [FRIDAY]
+    for module in (common, payments, settings, views, workers):
+        monkeypatch.setattr(module, "sydney_today", lambda: date.fromisoformat(now[0]))
+
+    def to(day):
+        now[0] = day
+
+    return to
+
+
 def auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
+
+
+def refused(r) -> tuple[int, str]:
+    """The status and the word a refusal starts with."""
+    return r.status_code, r.json()["detail"].split(":")[0]
+
+
+async def history(db) -> list[tuple[str, dict]]:
+    q = select(PayDayAuditLog).order_by(PayDayAuditLog.created_at)
+    return [(r.action, r.changed_fields) for r in (await db.execute(q)).scalars()]
 
 
 class Site:
@@ -60,6 +86,14 @@ class Site:
     async def days(self, worker, *days, **values) -> list[LabourEntry]:
         return [await self.day(worker, day, **values) for day in days]
 
+    async def crew(self) -> tuple[Worker, Worker]:
+        """Ana worked two days in the week that is paid, Ben one and a half."""
+        ana, ben = await self.worker("Ana", hourly_rate=50), await self.worker("ben")
+        await self.days(ana, "2026-12-29", "2026-12-28")
+        await self.day(ben, "2026-12-28", rate="40")
+        await self.day(ben, "2026-12-30", rate="40", fraction="0.5", hours=None)
+        return ana, ben
+
 
 class Api:
     """The pay day endpoints, as one person uses them."""
@@ -84,7 +118,7 @@ class Api:
             "expected_version": version, "frequency": "weekly",
             "next_pay_day": FRIDAY, "up_to": "before", **values,
         }
-        return await self.send("PUT", "/settings", body, expect=expect)
+        return await self.send("PATCH", "/settings", body, expect=expect)
 
     async def pay(
         self, shown, *names, amounts=None, paid_on=None, keys=None, expect=201

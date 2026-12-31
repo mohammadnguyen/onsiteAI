@@ -15,23 +15,14 @@ import pytest
 from sqlalchemy import select
 
 from app.models import PayDayAuditLog, WorkerPaymentDay
-from app.services.pay_day import common, settings, views
-from tests.support.pay_day import FRIDAY, Api, Site, dates, lines
+from tests.support.pay_day import FRIDAY, Api, Site, dates, lines, refused, set_clock
 
 pytestmark = pytest.mark.asyncio
 
 
 @pytest.fixture(autouse=True)
 def clock(monkeypatch):
-    """The day it is in Sydney; call it to move on."""
-    now = [FRIDAY]
-    for module in (common, settings, views):
-        monkeypatch.setattr(module, "sydney_today", lambda: date.fromisoformat(now[0]))
-
-    def to(day):
-        now[0] = day
-
-    return to
+    return set_clock(monkeypatch)
 
 
 @pytest.fixture
@@ -42,10 +33,6 @@ def api(client, admin_token):
 @pytest.fixture
 def site(db_session, seeded_admin):
     return Site(db_session, seeded_admin)
-
-
-def _word(r) -> tuple[int, str]:
-    return r.status_code, r.json()["detail"].split(":")[0]
 
 
 async def test_on_changed_off_and_on_again(api, site, clock, db_session, seeded_admin):
@@ -62,6 +49,7 @@ async def test_on_changed_off_and_on_again(api, site, clock, db_session, seeded_
     off = await api.send("POST", "/settings/turn-off", {"expected_version": 2}, expect=200)
     assert (off["settings"]["is_on"], off["settings"]["version"]) == (False, 3)
     assert (off["list"], off["coming"]) == (None, [])
+    assert off["left_out"] == []
     # What was paid stays readable.
     assert off["before"] == {"pay_day": FRIDAY, "people": 1, "amount": "800.00"}
     assert len((await api.get("/payments"))["payments"]) == 1
@@ -70,7 +58,7 @@ async def test_on_changed_off_and_on_again(api, site, clock, db_session, seeded_
 
     clock("2027-02-04")
     r = await api.settings(version=3, next_pay_day=None, expect=None)
-    assert _word(r) == (422, "pay_day_missing")
+    assert refused(r) == (422, "pay_day_missing")
     on = await api.settings(version=3, next_pay_day="2027-02-12")
     # A new start: from the first day of the first period.
     assert (on["settings"]["is_on"], on["settings"]["counted_from"]) == (True, "2027-02-01")
@@ -84,20 +72,42 @@ async def test_on_changed_off_and_on_again(api, site, clock, db_session, seeded_
     ]
     assert {r.actor_user_id for r in rows} == {seeded_admin.user_id}
     values = {
-        "is_on": True, "frequency": "weekly", "first_pay_day": FRIDAY, "up_to": "before",
-        "counted_from": "2026-12-28",
+        "off_since": None, "frequency": "weekly", "first_pay_day": FRIDAY, "up_to": "before",
+        "counted_from": "2026-12-28", "counted_from_chosen": False,
     }
     assert rows[0].changed_fields == {"from": {}, "to": values}
     assert rows[1].changed_fields == {"from": values, "to": {**values, "up_to": "pay_day"}}
+    assert rows[3].changed_fields == {"from": {"off_since": None}, "to": {"off_since": FRIDAY}}
+
+
+@pytest.mark.parametrize(
+    ("day", "next_pay_day", "counted_from"),
+    [
+        # Until a pay day has gone by without a list, what was open stays open.
+        ("2027-01-08", "2027-01-08", "2026-12-28"),
+        ("2027-01-15", "2027-01-15", "2026-12-28"),
+        # How that one was settled, the app does not know.
+        ("2027-01-16", "2027-01-22", "2027-01-11"),
+    ],
+)
+async def test_off_and_on_again(api, site, clock, day, next_pay_day, counted_from):
+    ana = await site.worker("Ana")
+    await site.day(ana, "2026-12-28")
+    await api.settings()
+    await api.send("POST", "/settings/turn-off", {"expected_version": 1}, expect=200)
+    clock(day)
+    on = await api.settings(version=2, next_pay_day=next_pay_day)
+    assert on["settings"]["counted_from"] == counted_from
+    assert ("Ana" in lines(on)) is (counted_from == "2026-12-28")
 
 
 async def test_somebody_else_changed_them(api):
     await api.settings()
     await api.settings(version=1, frequency="fortnightly")
     r = await api.settings(version=1, up_to="pay_day", expect=None)
-    assert _word(r) == (409, "settings_changed")
+    assert refused(r) == (409, "settings_changed")
     r = await api.send("POST", "/settings/turn-off", {"expected_version": 1})
-    assert _word(r) == (409, "settings_changed")
+    assert refused(r) == (409, "settings_changed")
     now = (await api.get())["settings"]
     assert (now["version"], now["frequency"], now["up_to"]) == (2, "fortnightly", "before")
 
@@ -113,7 +123,7 @@ async def test_somebody_else_changed_them(api):
     ],
 )
 async def test_days_that_cannot_be(api, values, word):
-    assert _word(await api.settings(expect=None, **values)) == (422, word)
+    assert refused(await api.settings(expect=None, **values)) == (422, word)
     assert (await api.get())["settings"] is None
 
 
@@ -127,17 +137,21 @@ async def test_nothing_unknown_is_taken(api, values):
 async def test_monthly_on_the_31st_stays_that(api, clock):
     clock("2027-01-31")
     await api.settings(frequency="monthly", next_pay_day="2027-01-31")
-    clock("2027-02-10")
-    # Something else is changed in February, with the next pay day left out or
-    # sent as it is shown.
-    for version, values in ((1, {"next_pay_day": None}), (2, {"next_pay_day": "2027-02-28"})):
-        shown = await api.settings(
-            version=version, frequency="monthly",
-            up_to="pay_day" if version == 1 else "before", **values,
-        )
-        assert shown["coming"][:3] == ["2027-02-28", "2027-03-31", "2027-04-30"]
+    # Something else is changed, with the next pay day left out or sent as it
+    # is shown. On pay day itself that is the one after it, once it is done.
+    changes = [
+        ("2027-01-31", {"next_pay_day": "2027-02-28", "up_to": "pay_day"}),
+        ("2027-02-10", {"next_pay_day": None}),
+        ("2027-02-10", {"next_pay_day": "2027-02-28", "up_to": "pay_day"}),
+    ]
+    for version, (day, values) in enumerate(changes, start=1):
+        clock(day)
+        shown = await api.settings(version=version, frequency="monthly", **values)
+        assert shown["settings"]["version"] == version + 1
+        coming = [d for d in shown["coming"] if d > day]
+        assert coming[:3] == ["2027-02-28", "2027-03-31", "2027-04-30"]
     # Another day is another day.
-    shown = await api.settings(version=3, frequency="monthly", next_pay_day="2027-02-27")
+    shown = await api.settings(version=4, frequency="monthly", next_pay_day="2027-02-27")
     assert shown["coming"][:2] == ["2027-02-27", "2027-03-27"]
 
 
@@ -148,7 +162,7 @@ async def test_another_rhythm_starts_on_the_day_they_say(api, clock):
     clock("2027-01-27")
     values = {"version": 1, "frequency": "fortnightly"}
     r = await api.settings(**values, next_pay_day=None, expect=None)
-    assert _word(r) == (422, "pay_day_missing")
+    assert refused(r) == (422, "pay_day_missing")
     shown = await api.settings(**values, next_pay_day="2027-01-29")
     assert shown["coming"][:2] == ["2027-01-29", "2027-02-12"]
 
@@ -170,24 +184,25 @@ async def test_an_open_pay_day_survives_another_change(api, site, clock):
 
 
 @pytest.mark.parametrize(
-    ("first_choice", "second_choice", "counted_from"),
+    ("choices", "counted_from"),
     [
-        # A week too late at first, then corrected.
-        ({"next_pay_day": "2027-01-15"}, {}, "2026-12-28"),
+        # A week too late at first, then corrected; or one thing after the other.
+        ([{"next_pay_day": "2027-01-15"}, {}], "2026-12-28"),
+        ([{"next_pay_day": "2027-01-15"}, {"next_pay_day": "2027-01-15", "up_to": "pay_day"}, {}],
+         "2026-12-28"),
         # The other choice of days at first.
-        ({"up_to": "pay_day"}, {}, "2026-12-28"),
-        ({"frequency": "weekly"}, {"frequency": "monthly", "next_pay_day": "2027-01-31"},
-         "2026-12-01"),
+        ([{"up_to": "pay_day"}, {}], "2026-12-28"),
+        ([{}, {"frequency": "monthly", "next_pay_day": "2027-01-31"}], "2026-12-01"),
         # Moved to a later day: what was on the list stays on it.
-        ({}, {"next_pay_day": "2027-01-11"}, "2026-12-28"),
+        ([{}, {"next_pay_day": "2027-01-11"}], "2026-12-28"),
         # The builder's own choice stays, whatever else is changed.
-        ({"counted_from": "2027-01-03"}, {"up_to": "pay_day"}, "2027-01-03"),
-        ({}, {"counted_from": "2027-01-01"}, "2027-01-01"),
+        ([{"counted_from": "2027-01-03"}, {"up_to": "pay_day"}, {}], "2027-01-03"),
+        ([{}, {"counted_from": "2027-01-01"}], "2027-01-01"),
     ],
 )
-async def test_while_it_is_being_set_up(api, first_choice, second_choice, counted_from):
-    await api.settings(**first_choice)
-    shown = await api.settings(version=1, **second_choice)
+async def test_while_it_is_being_set_up(api, choices, counted_from):
+    for version, choice in enumerate(choices):
+        shown = await api.settings(version=version, **choice)
     assert shown["settings"]["counted_from"] == counted_from
 
 
@@ -219,7 +234,7 @@ async def test_after_more_than_a_year_the_settings_can_still_be_changed(api, clo
     )
     assert shown["settings"]["version"] == 3
     r = await api.settings(version=3, next_pay_day=None, counted_from="2026-12-29", expect=None)
-    assert _word(r) == (422, "date_too_far")
+    assert refused(r) == (422, "date_too_far")
 
 
 # --- whatever is changed, every day is paid once -------------------------------------

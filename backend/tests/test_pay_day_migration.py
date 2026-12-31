@@ -115,10 +115,8 @@ async def _assert_schema() -> None:
         "ix_worker_payment_pay_day", "ix_worker_payment_day_payment",
         "ix_pay_day_audit_created", "ix_pay_day_audit_payment",
     } <= set(indexes)
-    # One payment per worker and pay day, one payment per attendance record;
-    # what was taken back does not stand in the way.
-    one_each = indexes["uq_worker_payment_worker_pay_day"]
-    assert "UNIQUE" in one_each and one_each.endswith("WHERE (taken_back_at IS NULL)")
+    # One payment per attendance record; one that was taken back does not
+    # stand in the way.
     one_record = indexes["uq_worker_payment_day_entry"]
     assert "UNIQUE" in one_record and one_record.endswith("WHERE counts")
 

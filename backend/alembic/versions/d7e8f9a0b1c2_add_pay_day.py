@@ -8,7 +8,7 @@ modified, so the previous backend image runs unchanged against this schema.
 * ``pay_day_workers`` — only for a worker who is not paid through the list, or
   whose attendance is counted from a later day.
 * ``worker_payments`` — the builder says a worker was paid: amount, day, for
-  which pay day; a mistake is marked as taken back. One per worker and pay day.
+  which pay day; a mistake is marked as taken back.
 * ``worker_payment_days`` — the attendance one payment covered, copied. A
   record belongs to one payment at most. When it is deleted, the copy stays
   and only the link is emptied, so deleting attendance works as before.
@@ -65,11 +65,12 @@ def upgrade() -> None:
     op.create_table(
         "pay_day_settings",
         _tenant(primary_key=True),
-        sa.Column("is_on", sa.Boolean(), nullable=False),
+        sa.Column("off_since", sa.Date(), nullable=True),
         sa.Column("frequency", sa.String(16), nullable=False),
         sa.Column("first_pay_day", sa.Date(), nullable=False),
         sa.Column("up_to", sa.String(16), nullable=False),
         sa.Column("counted_from", sa.Date(), nullable=False),
+        sa.Column("counted_from_chosen", sa.Boolean(), nullable=False),
         sa.Column("version", sa.Integer(), nullable=False, server_default="1"),
         _person("updated_by_user_id"),
         _moment("updated_at", sa.func.now()),
@@ -92,7 +93,7 @@ def upgrade() -> None:
             primary_key=True,
         ),
         _tenant(),
-        sa.Column("left_out", sa.Boolean(), nullable=False),
+        sa.Column("left_out_since", sa.Date(), nullable=True),
         sa.Column("counted_from", sa.Date(), nullable=True),
         _person("updated_by_user_id"),
         _moment("updated_at", sa.func.now()),
@@ -112,6 +113,7 @@ def upgrade() -> None:
         sa.Column("last_day", sa.Date(), nullable=False),
         sa.Column("amount", sa.Numeric(12, 2), nullable=False),
         sa.Column("paid_on", sa.Date(), nullable=False),
+        sa.Column("recorded_on", sa.Date(), nullable=False),
         sa.Column("attendance_cost", sa.Numeric(12, 2), nullable=True),
         sa.Column("default_day_hours", sa.Numeric(4, 2), nullable=False),
         _person("recorded_by_user_id"),
@@ -130,13 +132,6 @@ def upgrade() -> None:
             "(taken_back_at IS NULL) = (taken_back_by_user_id IS NULL)",
             name="ck_worker_payment_taken_back_pair",
         ),
-    )
-    op.create_index(
-        "uq_worker_payment_worker_pay_day",
-        "worker_payments",
-        ["worker_id", "pay_day"],
-        unique=True,
-        postgresql_where=sa.text("taken_back_at IS NULL"),
     )
     op.create_index("ix_worker_payment_pay_day", "worker_payments", ["pay_day"])
 

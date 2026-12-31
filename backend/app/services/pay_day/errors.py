@@ -19,9 +19,14 @@ class PayDayError(Exception):
 
 
 class PayDayPaymentNotFound(PayDayError):
-    """Unknown, or taken back before a lost answer was asked for again."""
-
     message = "payment_not_found: this payment is not recorded"
+
+
+class PayDayTakenBack(PayDayError):
+    """The same request again, after an answer that got lost. By now somebody
+    has taken back what it recorded. Nothing was written: they look again."""
+
+    message = "taken_back: this was recorded and has been taken back since"
 
 
 class PayDayWorkerNotFound(PayDayError):

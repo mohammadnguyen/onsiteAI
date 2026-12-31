@@ -84,8 +84,8 @@ async def engine():
 
 
 class Scene:
-    """Two admins, and Ana, who worked yesterday and the day before. Pay day
-    is today, for everything up to today."""
+    """Two admins, and Ana, who worked yesterday, and on two Jobs the day
+    before. Pay day is today, for everything up to today."""
 
     def __init__(self, factory):
         self.factory = factory
@@ -109,18 +109,22 @@ class Scene:
             ))
             s.add_all([self.one, self.two])
             await s.flush()
-            self.job = Job(
-                job_id=uuid.uuid4(), job_name=f"Job {tag}", status=JobStatus.active,
-                created_by=self.one.user_id,
+            self.job, self.other_job = (
+                Job(
+                    job_id=uuid.uuid4(), job_name=f"Job {n} {tag}", status=JobStatus.active,
+                    created_by=self.one.user_id,
+                )
+                for n in (1, 2)
             )
             self.ana = Worker(
                 worker_id=uuid.uuid4(), display_name="Ana", hourly_rate=Decimal("50"),
                 is_active=True, created_by=self.one.user_id,
             )
-            s.add_all([self.job, self.ana])
+            s.add_all([self.job, self.other_job, self.ana])
             await s.flush()
-            for days_ago in (1, 2):
-                await self.attendance(days_ago, "8")(s)
+            await self.attendance(1, "8")(s)
+            for job in (self.job, self.other_job):
+                await self.attendance(2, "4", part="0.5", job=job)(s)
             await pay_day_svc.save_settings(
                 s, user=self.one, expected_version=0, frequency=PayFrequency.weekly,
                 next_pay_day=self.today, up_to=PayUpTo.pay_day, counted_from=None,
@@ -128,13 +132,13 @@ class Scene:
             self.line = (await pay_day_svc.overview(s)).list.open[0]
         return self
 
-    def attendance(self, days_ago, hours):
+    def attendance(self, days_ago, hours, *, part="1.0", job=None):
         async def save(db):
             await labour_svc.batch_upsert_entries(
-                db, current_user=self.one, job_id=self.job.job_id,
+                db, current_user=self.one, job_id=(job or self.job).job_id,
                 work_date=self.today - timedelta(days=days_ago),
                 items=[LabourBatchItem(
-                    worker_id=self.ana.worker_id, day_fraction="1.0", hours=hours
+                    worker_id=self.ana.worker_id, day_fraction=part, hours=hours
                 )],
             )
             await db.commit()
@@ -143,7 +147,7 @@ class Scene:
 
     async def delete_a_day(self, db):
         await labour_svc.delete_entry(
-            db, current_user=self.one, entry_id=self.line.records[0].entry_id
+            db, current_user=self.one, entry_id=self.line.records[-1].entry_id
         )
         await db.commit()
 
@@ -295,7 +299,7 @@ async def test_attendance_is_paid_and_then_changed(engine, scene, change):
     assert (view.payment.attendance_cost, view.hours, view.changed) == (
         Decimal("800.00"), Decimal("16.00"), True,
     )
-    assert await scene.count(LabourEntry) == (2 if change == "hours" else 1)
+    assert await scene.count(LabourEntry) == (3 if change == "hours" else 2)
 
 
 async def test_switched_off_while_somebody_is_marked_as_paid(engine, scene):

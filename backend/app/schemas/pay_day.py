@@ -66,6 +66,11 @@ class PayDayWorkerOut(BaseModel):
     is_active: bool
 
 
+class LeftOutWorkerOut(PayDayWorkerOut):
+    # What putting them back starts with; the builder can choose another day.
+    back_from: date
+
+
 class PayDaySettingsOut(BaseModel):
     is_on: bool
     frequency: PayFrequency
@@ -95,6 +100,8 @@ class OpenLineOut(BaseModel):
     over_a_day: list[date]
     # Dates from before this period.
     earlier: list[date]
+    # Dates on which a payment covers attendance of this worker already.
+    paid_before: list[date]
     records: list[AttendanceOut]
     seen: str
 
@@ -164,7 +171,7 @@ class PayDayOut(BaseModel):
     list: PayListOut | None
     coming: list[date]
     before: PaidBeforeOut | None
-    left_out: list[PayDayWorkerOut]
+    left_out: list[LeftOutWorkerOut]
 
 
 class WorkerPaymentsOut(BaseModel):

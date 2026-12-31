@@ -74,18 +74,22 @@ async def _start_day(
 ) -> date:
     """From which day attendance is counted when the builder does not say: from
     the first day of the first period. After that it stays, so that nothing
-    open is lost.
+    open is lost, also not by switching pay day off and on again. Only when a
+    pay day has gone by without a list does it start anew: how that one was
+    settled is not known here.
 
     Until the first pay day is over or somebody was paid for it, pay day is
     still being set up. A pay day put a week too late and then corrected, or
     the other choice of days, would leave the days in between on no list; so
-    the start moves back with it, unless the builder set it themself.
+    the start moves back with it, unless the builder chose it themself.
     """
     first_day = schedule.first_day(schedule.first)
-    if row is None or not row.is_on:
+    if row is None:
         return first_day
     was = schedule_of(row)
-    if today > was.first or row.counted_from != was.first_day(was.first):
+    if row.off_since is not None and was.went_by(row.off_since, today):
+        return first_day
+    if today > was.first or row.counted_from_chosen:
         return row.counted_from
     paid = select(WorkerPayment.worker_payment_id).where(
         WorkerPayment.tenant_id == TENANT_ID, WorkerPayment.pay_day == was.first
@@ -117,19 +121,25 @@ async def save_settings(
     today = sydney_today()
     running = schedule_of(row) if row is not None and row.is_on else None
     first = next_pay_day
-    goes_on = running is not None and running.frequency is frequency
-    if goes_on and next_pay_day in (None, next(running.coming(today))):
-        first = running.first
+    if running is not None and running.frequency is frequency:
+        # On pay day itself the page can show that one or, once it is done,
+        # the one after it.
+        as_it_is = (None, next(running.coming(today)), running.next_after(today))
+        if next_pay_day in as_it_is:
+            first = running.first
     if first is None:
         raise PayDayValidationError("pay_day_missing: the next pay day is needed")
     schedule = Schedule(frequency=frequency, first=first, up_to=up_to)
     start = counted_from or await _start_day(db, row, schedule, today)
+    is_as_it_was = row is not None and start == row.counted_from
     values = {
-        "is_on": True,
+        "off_since": None,
         "frequency": frequency.value,
         "first_pay_day": schedule.first,
         "up_to": up_to.value,
         "counted_from": start,
+        "counted_from_chosen": counted_from is not None
+        or (is_as_it_was and row.counted_from_chosen),
     }
     if row is not None and all(getattr(row, k) == v for k, v in values.items()):
         return
@@ -138,7 +148,7 @@ async def save_settings(
         raise PayDayValidationError("pay_day_in_past: the next pay day is in the past")
     coming = next(schedule.coming(today))
     check_near(coming)
-    if running is None or start != row.counted_from:
+    if not is_as_it_was:
         # The one it has been running with may be years back.
         check_near(start)
     if start > coming:
@@ -155,4 +165,6 @@ async def turn_off(db: AsyncSession, *, user: User, expected_version: int) -> No
     if row is None or not row.is_on:
         return
     _check_version(row, expected_version)
-    await _write(db, row, user, PayDayAuditAction.turned_off, {"is_on": False})
+    await _write(
+        db, row, user, PayDayAuditAction.turned_off, {"off_since": sydney_today()}
+    )
