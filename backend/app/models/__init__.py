@@ -14,6 +14,12 @@ from app.models.ai_suggestion import (
 )
 from app.models.base import Base
 from app.models.category import Category
+from app.models.client_payment import (
+    ClientPayment,
+    ClientPaymentAuditAction,
+    ClientPaymentAuditLog,
+    ClientPaymentReceipt,
+)
 from app.models.evidence import (
     Evidence,
     EvidenceAuditLog,
@@ -78,6 +84,10 @@ __all__ = [
     "CaptureEligibilityTransition",
     "CaptureStatus",
     "Category",
+    "ClientPayment",
+    "ClientPaymentAuditAction",
+    "ClientPaymentAuditLog",
+    "ClientPaymentReceipt",
     "Evidence",
     "EvidenceAuditLog",
     "EvidenceMediaType",

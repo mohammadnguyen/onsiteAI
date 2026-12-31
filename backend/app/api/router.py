@@ -10,6 +10,7 @@ from fastapi import APIRouter
 from app.api import (
     auth,
     categories,
+    client_payments,
     evidence,
     expenses,
     jobs,
@@ -45,6 +46,9 @@ api_router.include_router(tasks.router)
 # Potential Variations span /potential-variations and
 # /site-log-events/{id}/potential-variations — same pattern as tasks.
 api_router.include_router(potential_variations.router)
+# Client payments span /client-payments and /jobs/{id}/client-payments —
+# same pattern. Admin only (DEC-CLIENT-PAY-001).
+api_router.include_router(client_payments.router)
 # AI suggestions span /site-log-events/{id}/suggestions and /suggestions/{id}
 # — same pattern. They answer "not available" unless the trial is switched on
 # (DEC-AI-SUGGEST-001).
