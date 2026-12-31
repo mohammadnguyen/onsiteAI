@@ -45,6 +45,7 @@ import {
   NOW,
   PAST,
   details,
+  leftOut,
   line,
   paid,
   payDay,
@@ -148,6 +149,36 @@ describe('the list', () => {
     expect(words(tree)).not.toContain('$0');
   });
 
+  it('says that a date was paid before, and has its amount entered on the page', async () => {
+    const again = line(ANN, [record(-9)], { paid_before: [day(-9)] });
+    const free = line(CAL, [record(-9, { rate: '0.00' })]);
+    has(payDay(payList(0, [again, free])));
+    const tree = await render(<PayDayScreen />);
+    expect(row(tree, 'line:w1')).toEqual([
+      'Ann',
+      '1 day, 8 h',
+      `Already paid once for ${shortDay(-9)}: check before you pay`,
+      '$360',
+      'Maybe paid already',
+    ]);
+    // A rate of 0 comes to nothing, so there is an amount to type.
+    expect(row(tree, 'line:w3')).toEqual(['Cal', '1 day, 8 h', '$0']);
+    expect(row(tree, 'pay:w1')).toEqual(['Paid']);
+    expect(row(tree, 'pay:w3')).toEqual(['Enter amount']);
+  });
+
+  it('counts a worker once who was paid early and again for the days after that', async () => {
+    const early = paid('p1', ANN, { amount: '900.00', paid_on: day(-3) });
+    has(payDay(payList(0, [], [early, paid('p2', ANN, { amount: '450.00' }), paid('p3', BEN)])));
+    const tree = await render(<PayDayScreen />);
+    expect(row(tree, 'pay-list').slice(2)).toEqual([
+      '2 people paid',
+      '$3,150',
+      'Everybody on this list is recorded.',
+    ]);
+    expect(idsOf(shown(tree, 'paid:'))).toEqual(['p1', 'p2', 'p3']);
+  });
+
   it('offers to record several only when there are several with an amount', async () => {
     has(payDay(payList(0, [ANNS, BENS])));
     let tree = await render(<PayDayScreen />);
@@ -157,6 +188,13 @@ describe('the list', () => {
     // At a rate of 0 there is nothing to fill in either.
     const free = line(CAL, [record(-9, { rate: '0.00' })]);
     has(payDay(payList(0, [ANNS, free])));
+    freshCache();
+    tree = await render(<PayDayScreen />);
+    expect(shown(tree, 'pay-all')).toHaveLength(0);
+    unmountAll();
+
+    // One who may be paid already is looked at alone.
+    has(payDay(payList(0, [ANNS, line(CAL, [record(-9)], { paid_before: [day(-9)] })])));
     freshCache();
     tree = await render(<PayDayScreen />);
     expect(shown(tree, 'pay-all')).toHaveLength(0);
@@ -176,6 +214,38 @@ describe('the list', () => {
     has(payDay(payList(n, [ANNS])));
     const tree = await render(<PayDayScreen />);
     expect(shown(tree, 'pay-list-running')).toHaveLength(said);
+  });
+
+  it('says that a pay day is still to come, below what was recorded last', async () => {
+    const before = { pay_day: day(-3), people: 2, amount: '2700.00' };
+    const order = (tree: ReactTestRenderer) =>
+      tree.root
+        .findAll((n) => ['pay-day-past', 'pay-list'].includes(n.props.testID as string))
+        .map((n) => n.props.testID as string)
+        .filter((id, i, all) => id !== all[i - 1]);
+    has(payDay(payList(4, [ANNS]), { before }));
+    let tree = await render(<PayDayScreen />);
+    expect(order(tree)).toEqual(['pay-day-past', 'pay-list']);
+    expect(row(tree, 'pay-day-past')[0]).toBe(`Last pay day: ${named(-3)}, 2 people, $2,700`);
+    expect(row(tree, 'pay-list')).toContain(
+      'This pay day has not come yet. Recording somebody now means you paid them early.',
+    );
+    unmountAll();
+
+    // Nobody to pay early, and nothing recorded before it.
+    has(payDay(payList(4, [])));
+    freshCache();
+    tree = await render(<PayDayScreen />);
+    expect(order(tree)).toEqual(['pay-list', 'pay-day-past']);
+    expect(words(tree)).not.toContain('has not come yet');
+    unmountAll();
+
+    // Once it has come it is about this one.
+    has(payDay(payList(0, [ANNS]), { before }));
+    freshCache();
+    tree = await render(<PayDayScreen />);
+    expect(order(tree)).toEqual(['pay-list', 'pay-day-past']);
+    expect(words(tree)).not.toContain('has not come yet');
   });
 
   it('tells "all are done" from "there is nobody"', async () => {
@@ -203,7 +273,7 @@ describe('the list', () => {
   });
 
   it('says on the first list from which day attendance counts, and who is left out', async () => {
-    has(payDay(payList(0, [ANNS]), { left_out: [BEN, CAL] }));
+    has(payDay(payList(0, [ANNS]), { left_out: [leftOut(BEN, -11), leftOut(CAL, -11)] }));
     const tree = await render(<PayDayScreen />);
     expect(row(tree, 'pay-day-past')[0]).toBe('Past pay days');
     expect(row(tree, 'pay-day-from')[0]).toBe(
@@ -417,11 +487,11 @@ describe('one payment', () => {
     expect(words(tree).match(/\$[\d,.]+/g)).toEqual(['$1,750', '$45', '$45', '$45', '$45']);
   });
 
-  it('is taken back after a question, and stays on record', async () => {
-    let p = details(P1, DAYS);
-    server.on(ONE, () => p);
+  it('is taken back after a question, and the page is left', async () => {
+    server.on(ONE, () => details(P1, DAYS));
     server.on(TAKE_BACK, () => {
-      p = { ...p, taken_back_at: `${day(0)}T02:00:00Z`, taken_back_by: BUILDER };
+      // It cannot be read again, and here it would go on standing as paid.
+      server.on(ONE, NO_SIGNAL);
       return payDay(payList(-7, [ANNS]));
     });
     const tree = await render(<PaymentScreen />);
@@ -434,7 +504,13 @@ describe('one payment', () => {
     await act(async () => question.onConfirm());
     await flush();
     expect(server.sentTo(TAKE_BACK)).toHaveLength(1);
-    expect(moves.back).not.toHaveBeenCalled();
+    expect(moves.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('that was taken back stays on record, crossed out', async () => {
+    const undone = { taken_back_at: `${day(0)}T02:00:00Z`, taken_back_by: BUILDER };
+    server.on(ONE, () => details({ ...P1, ...undone }, DAYS));
+    const tree = await render(<PaymentScreen />);
     expect(row(tree, 'pay-record')).toContain('Taken back');
     expect(row(tree, 'pay-record').at(-1)).toMatch(/^Taken back by Alex Admin/);
     expect(crossedOut(tree, 'pay-record')).toEqual(['$1,750']);

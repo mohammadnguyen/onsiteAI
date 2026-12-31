@@ -21,7 +21,8 @@ jest.mock('expo-router', () => ({
   },
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
-  useFocusEffect: () => undefined,
+  useFocusEffect: (cb: () => void) =>
+    require('../../money/__tests__/moves').expoRouter.useFocusEffect(cb),
 }));
 type Question = { title: string; body: string; confirmLabel: string; onConfirm: () => void };
 const mockAsk = jest.fn<void, [Question]>();

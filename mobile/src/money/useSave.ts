@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { useScreenActive } from '../siteLog/useScreenActive';
 import { useAuthStore } from '../store/auth';
 import type { Area } from './area';
 import { saveProblem, wasRefused } from './refusals';
@@ -39,7 +39,6 @@ export function useSave<T>(
 ): Saving<T> {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const onScreen = useScreenActive();
   const [phase, setPhase] = useState<SavePhase>('idle');
   const [problem, setProblem] = useState<string | null>(null);
   const attempt = useRef<(() => Promise<void>) | null>(null);
@@ -47,10 +46,13 @@ export function useSave<T>(
   const busy = useRef(false);
 
   // Only after the render that says "saved": until then a form still asks
-  // before it lets go of what was typed. And only for a screen in front.
-  useEffect(() => {
-    if (phase === 'saved' && onScreen.current) afterwards.current?.();
-  }, [phase, onScreen]);
+  // before it lets go of what was typed. And only for a page in front: one
+  // with another page on top of it goes on once it is in front again.
+  useFocusEffect(
+    useCallback(() => {
+      if (phase === 'saved') afterwards.current?.();
+    }, [phase]),
+  );
 
   const again = () => {
     if (busy.current || attempt.current === null) return;

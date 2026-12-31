@@ -47,6 +47,7 @@ export function SettingsForm({
   const saver = useSavePayDay();
   const turning = useSavePayDay();
   const version = useSeen(settings?.version ?? 0, saver);
+  const versionToTurnOff = useSeen(settings?.version ?? 0, turning);
   const [frequencyPicked, setFrequency] = useState<PayFrequency | null>(null);
   const [dayPicked, setDay] = useState<string | null>(null);
   const [upToPicked, setUpTo] = useState<PayUpTo | null>(null);
@@ -131,7 +132,9 @@ export function SettingsForm({
           />
         </Field>
       ) : (
-        <Note>{t('payDay.settings.from_first')}</Note>
+        <Note testID="pay-from">
+          {t(settings === null ? 'payDay.settings.from_first' : 'payDay.settings.from_again')}
+        </Note>
       )}
       <SaveButton
         saver={saver}
@@ -160,7 +163,7 @@ export function SettingsForm({
             title: t('payDay.settings.turn_off_title'),
             body: t('payDay.settings.turn_off_body'),
           }}
-          send={() => turnPayDayOff(version)}
+          send={() => turnPayDayOff(versionToTurnOff)}
           done={back}
           disabled={saver.phase !== 'idle'}
           buttonTestID="turn-off"

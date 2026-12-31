@@ -5,6 +5,7 @@ export const PAY_DAY: Area = {
   // Every word backend/app/services/pay_day can answer with.
   refusals: [
     'payment_not_found',
+    'taken_back',
     'worker_not_found',
     'settings_changed',
     'list_changed',
@@ -15,6 +16,7 @@ export const PAY_DAY: Area = {
     'date_in_future',
     'counted_from_too_late',
     'worker_twice',
+    'key_twice',
   ],
   key: ['pay-day'],
 };

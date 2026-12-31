@@ -11,6 +11,7 @@ import { Section } from '../money/Section';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { formatNamedDay } from '../util/dates';
+import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
 import { PaidBadge } from './PaidRow';
 import { useSavePayDay } from './queries';
@@ -26,6 +27,7 @@ export function PaymentRecord({ p }: { p: WorkerPaymentDetail }) {
   const s = useScaledStyles(base);
   const { t, i18n } = useTranslation();
   const today = useToday();
+  const back = useOneShotBack('/pay-day' as never);
   const saver = useSavePayDay();
   const undone = p.taken_back_at !== null;
   const facts = [
@@ -75,7 +77,7 @@ export function PaymentRecord({ p }: { p: WorkerPaymentDetail }) {
             body: t('payDay.payment.take_back_body'),
           }}
           send={() => takeBackWorkerPayment(p.worker_payment_id)}
-          done={saver.reset}
+          done={back}
           buttonTestID="take-back"
         />
       )}

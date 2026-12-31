@@ -32,6 +32,8 @@ export const iphone = {
   /** Shown already, and still on the lock screen. */
   onLockScreen: [] as string[],
   status: 'undetermined' as Status,
+  /** Where it shows them, as its owner has set it. Null: it has no such place. */
+  places: { banners: true, lockScreen: true, centre: true } as Record<string, boolean | null>,
   /** What its owner says when it asks. */
   owner: 'granted' as Status,
   asked: 0,
@@ -39,6 +41,7 @@ export const iphone = {
   handler: null as Handler | null,
 
   reset(): void {
+    iphone.places = { banners: true, lockScreen: true, centre: true };
     iphone.held.clear();
     iphone.onLockScreen = [];
     iphone.status = 'undetermined';
@@ -69,7 +72,15 @@ export const iphone = {
 
 /** The bridge to the native part answers later, never at once. */
 const later = () => new Promise((resolve) => setImmediate(resolve));
-const answer = () => ({ status: iphone.status, granted: iphone.status === 'granted' });
+const answer = () => ({
+  status: iphone.status,
+  granted: iphone.status === 'granted',
+  ios: {
+    allowsAlert: iphone.places.banners,
+    allowsDisplayOnLockScreen: iphone.places.lockScreen,
+    allowsDisplayInNotificationCenter: iphone.places.centre,
+  },
+});
 
 export const notifications = {
   SchedulableTriggerInputTypes: { CALENDAR: 'calendar' },

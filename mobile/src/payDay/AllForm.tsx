@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { recordWorkersPaid, type PayList } from '../api/payDay';
 import { DatePills } from '../components/DatePills';
 import { centsOf, money } from '../money/amounts';
-import { Field, SaveButton } from '../money/fields';
+import { Field, Problem, SaveButton } from '../money/fields';
 import { Note } from '../money/Page';
 import { RowCard } from '../money/RowCard';
 import { useFormGuard } from '../money/useFormGuard';
@@ -16,20 +16,24 @@ import { useToday } from '../util/useToday';
 import { useSavePayDay } from './queries';
 import { canBePaidTogether } from './rules';
 import { TickRow } from './TickRow';
+import { WhichPayDay } from './WhichPayDay';
 import { namesOf } from './wording';
 
 /**
  * Several workers were paid on one day, each what their attendance comes to.
  * Every name and amount stands above the button. All of them are recorded or
  * none; another amount is entered on the worker's own page.
+ *
+ * As on that page, the form is about the pay day it was opened for.
  */
-export function AllForm({ list }: { list: PayList }) {
+export function AllForm({ list: now }: { list: PayList }) {
   const { t } = useTranslation();
   const today = useToday();
   const back = useOneShotBack('/pay-day' as never);
   const saver = useSavePayDay();
-  const opened = useSeen(list, saver);
-  const together = list.open.filter(canBePaidTogether);
+  const [payDay] = useState(now.pay_day);
+  const opened = useSeen(now, saver);
+  const together = now.open.filter(canBePaidTogether);
   // Whoever comes onto the list while the page is open is not ticked.
   const [ticked, setTicked] = useState(() => new Set(together.map((l) => l.worker.worker_id)));
   const [changed, setChanged] = useState(false);
@@ -38,15 +42,30 @@ export function AllForm({ list }: { list: PayList }) {
   // One key for each worker: sent again, nothing is recorded twice.
   const keys = useRef(new Map<string, string>());
   // What is on its way stays on the screen, whatever is read in the meantime.
-  const [sent, setSent] = useState<{ lines: typeof together; day: string } | null>(null);
+  const [sent, setSent] = useState<{
+    list: PayList;
+    lines: typeof together;
+    day: string;
+  } | null>(null);
   const open = saver.phase === 'idle';
-  const lines = !open && sent !== null ? sent.lines : together;
-  const day = !open && sent !== null ? sent.day : (picked ?? today);
+  const { list, lines, day } =
+    !open && sent !== null ? sent : { list: now, lines: together, day: picked ?? today };
   const paid = lines.filter((l) => ticked.has(l.worker.worker_id));
   const toCome = day > today;
-  useFormGuard(changed || picked !== null, saver.phase);
+  const isOver = list.pay_day !== payDay;
+  const isEmpty = lines.length === 0;
+  useFormGuard((changed || picked !== null) && !isOver && !isEmpty, saver.phase);
 
-  if (lines.length === 0) return <Note testID="pay-all-none">{t('payDay.all.none')}</Note>;
+  if (isOver || isEmpty) {
+    return (
+      <>
+        <Problem saver={saver} />
+        <Note testID={isOver ? 'pay-all-over' : 'pay-all-none'}>
+          {t(isOver ? 'payDay.all.over' : 'payDay.all.none')}
+        </Note>
+      </>
+    );
+  }
 
   const toggle = (id: string) => {
     setChanged(true);
@@ -69,9 +88,9 @@ export function AllForm({ list }: { list: PayList }) {
       seen: seenOf.get(id) ?? seen,
       amount: cost,
     }));
-    setSent({ lines: paid, day });
+    setSent({ list, lines: paid, day });
     saver.save(
-      () => recordWorkersPaid({ pay_day: opened.pay_day, paid_on: day, items }),
+      () => recordWorkersPaid({ pay_day: payDay, paid_on: day, items }),
       back,
     );
   };
@@ -80,6 +99,7 @@ export function AllForm({ list }: { list: PayList }) {
 
   return (
     <>
+      <WhichPayDay list={list} />
       <Note>{t('payDay.all.hint')}</Note>
       <RowCard>
         {lines.map((line) => (

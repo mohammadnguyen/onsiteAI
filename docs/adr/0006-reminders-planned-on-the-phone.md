@@ -22,8 +22,9 @@ already read by the phone.
   `mobile/plugins/withoutPush.js` takes it out of the build again. No key at
   Apple, no address of a phone on the server.
 - **One file knows the package**, `mobile/src/reminders/phone.ts`. It loads it
-  when it is first needed, and only on an iPhone. Without it the app runs and
-  there are no reminders.
+  when it is first needed, only on an iPhone, and only when its native part is in
+  the app: importing it without that part ends the app. Without it the app runs
+  and there are no reminders.
 - **Planned from what the app read last.** `Reminders`, in the root layout while
   somebody is signed in, works them out again whenever the pay day or the client
   payments were read, and whenever the switch, the time, the day or what the
@@ -31,7 +32,12 @@ already read by the phone.
   was not read changes nothing; one that the server refuses, or an account that
   is not the builder's, has none.
 - **A plan replaces the one before.** The id of a reminder is its kind, day and
-  time, and what the phone holds is read back from iOS, never remembered.
+  time, and what the phone holds is read back from iOS, never remembered. That
+  makes one of a kind a day. Only when the builder moves the time to later on a
+  day whose reminder has already come does another one come that day.
+- **Allowed means that it is seen.** When every place iOS could show it is
+  switched off in the settings of the phone, the page says that the phone does
+  not allow it.
 - **A date on the clock of the phone**, not a number of seconds from now: it
   stays right when daylight saving starts or ends.
 - **One change after the other.** Signing out takes all of them away, and no plan

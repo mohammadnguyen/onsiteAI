@@ -27,6 +27,12 @@ export type PayDayWorker = {
   is_active: boolean;
 };
 
+/** One who is not paid through the list. */
+export type LeftOutWorker = PayDayWorker & {
+  /** What putting them back starts with; the builder can choose another day. */
+  back_from: string;
+};
+
 export type PayDaySettings = {
   is_on: boolean;
   frequency: PayFrequency;
@@ -60,6 +66,8 @@ export type PayDayLine = {
   over_a_day: string[];
   /** Dates from before this pay day's own period. */
   earlier: string[];
+  /** Dates on which a payment covers attendance of this worker already. */
+  paid_before: string[];
   /** Oldest first. */
   records: PayDayRecord[];
   /** Names exactly this attendance, as it was read. */
@@ -115,14 +123,14 @@ export type PayList = {
 export type PayDay = {
   /** Null: never set up. */
   settings: PayDaySettings | null;
-  /** The latest pay day while somebody on it is open, then the next one. Null
-   * while pay day is off. */
+  /** The latest pay day while somebody on it is open and until the day it was
+   * done is over, then the next one. Null while pay day is off. */
   list: PayList | null;
   /** The next pay days, without one whose list is done. */
   coming: string[];
   /** The one before the list's. */
   before: { pay_day: string; people: number; amount: string } | null;
-  left_out: PayDayWorker[];
+  left_out: LeftOutWorker[];
 };
 
 export type WorkerPayments = {
@@ -147,7 +155,7 @@ export async function savePayDaySettings(body: {
   up_to: PayUpTo;
   counted_from?: string;
 }): Promise<PayDay> {
-  const r = await api.put<PayDay>('/pay-day/settings', body);
+  const r = await api.patch<PayDay>('/pay-day/settings', body);
   return r.data;
 }
 

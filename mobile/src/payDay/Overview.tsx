@@ -57,10 +57,14 @@ export function Overview({ now }: { now: PayDay }) {
       </>
     );
   }
+  // While its pay day is still to come, what was recorded last comes first:
+  // the same names are on this list again, and it would read as "not saved".
+  const pastFirst = before !== null && list.pay_day > today;
   return (
     <>
+      {pastFirst ? past : null}
       <List list={list} />
-      {past}
+      {pastFirst ? null : past}
       {before === null ? (
         <Note testID="pay-day-from">
           {t('payDay.counted_from', { day: formatDayShort(settings.counted_from, today) })}

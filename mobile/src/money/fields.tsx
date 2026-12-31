@@ -75,6 +75,16 @@ export function AmountField({ problem, ...rest }: TypedProps) {
   );
 }
 
+/** Why the last try did not go through. */
+export function Problem({ saver }: { saver: Saver }) {
+  const s = useScaledStyles(base);
+  return saver.problem ? (
+    <Text style={s.problem} testID="payment-problem">
+      {saver.problem}
+    </Text>
+  ) : null;
+}
+
 /**
  * The button that saves, and above it why the last try did not. When no
  * answer came back it sends the very same request again.
@@ -91,17 +101,12 @@ export function SaveButton({
   ready: boolean;
   onSave: () => void;
 }) {
-  const s = useScaledStyles(base);
   const { t } = useTranslation();
-  const { phase, problem } = saver;
+  const { phase } = saver;
   const unsure = phase === 'unsure';
   return (
     <>
-      {problem ? (
-        <Text style={s.problem} testID="payment-problem">
-          {problem}
-        </Text>
-      ) : null}
+      <Problem saver={saver} />
       <PrimaryButton
         label={
           phase === 'sending'

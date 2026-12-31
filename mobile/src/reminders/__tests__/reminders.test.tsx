@@ -263,10 +263,13 @@ describe('when the phone does not allow it', () => {
     expect(standing(tree)).toBe('Next one: Fri 12/3, 15:00.');
   });
 
-  it('any more, none is planned and it says so', async () => {
+  it.each([
+    ['any more', () => { iphone.status = 'denied'; }],
+    ['to be seen anywhere', () => { iphone.places = { banners: false, lockScreen: false, centre: false }; }],
+  ])('%s, none is planned and it says so', async (_, change) => {
     const tree = await start(PAY);
     await turn(tree, true);
-    iphone.status = 'denied';
+    change();
     await comeBack();
     expect(iphone.moments()).toEqual([]);
     expect(standing(tree)).toMatch(/does not let Forey remind you/);

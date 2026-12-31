@@ -19,20 +19,14 @@ const mockRouter = {
   canGoBack: () => true,
 };
 let mockParams: Record<string, string> = {};
-let mockLoseFocus: () => void = () => undefined;
 jest.mock('expo-router', () => ({
   get router() {
     return mockRouter;
   },
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
-  useFocusEffect: (cb: () => () => void) => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const react = require('react') as typeof import('react');
-    react.useEffect(() => {
-      mockLoseFocus = cb();
-    }, [cb]);
-  },
+  useFocusEffect: (cb: () => void) =>
+    require('../../money/__tests__/moves').expoRouter.useFocusEffect(cb),
 }));
 const mockDispatch = jest.fn();
 jest.mock('@react-navigation/native', () => ({
@@ -58,6 +52,7 @@ jest.mock('../../api/client', () => require('../../siteLog/__tests__/support/fak
 
 import type { ClientPayment } from '../../api/clientPayments';
 import { initI18n, setLanguage } from '../../i18n';
+import { moves } from '../../money/__tests__/moves';
 import {
   calendar,
   canSave,
@@ -114,6 +109,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  moves.reset();
   mockGuardWhenLeaving = [];
   mockParams = { id: 'p1' };
   server.reset();
@@ -672,10 +668,13 @@ it('an answer that comes when another page is in front does not close that page'
   server.on(RECEIVE, () => answer.answer);
   const tree = await render(<ReceiveScreen />);
   await press(tree, 'payment-save');
-  mockLoseFocus();
+  act(() => moves.loseFocus());
   await act(async () => answer.give(payment('p1', { version: 2 })));
   await flush();
   expect(mockRouter.back).not.toHaveBeenCalled();
+  // Back on this one: it is saved, so there is nothing left to do here.
+  act(() => moves.regainFocus());
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });
 
 it('"leave" does nothing any more once the save has closed the page', async () => {

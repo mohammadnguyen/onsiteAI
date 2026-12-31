@@ -11,7 +11,7 @@ import {
 import { DatePills } from '../components/DatePills';
 import { amountText, money, typedAmount } from '../money/amounts';
 import { ChangeButton } from '../money/ChangeButton';
-import { AmountField, Field, SaveButton } from '../money/fields';
+import { AmountField, Field, Problem, SaveButton } from '../money/fields';
 import { Note } from '../money/Page';
 import { RowCard } from '../money/RowCard';
 import { Section } from '../money/Section';
@@ -24,23 +24,28 @@ import { formatDayShort } from '../util/dates';
 import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
 import { useSavePayDay } from './queries';
-import { canBePaidTogether } from './rules';
-import { madeOf, whoIs } from './wording';
+import { hasAmount } from './rules';
+import { WhichPayDay } from './WhichPayDay';
+import { madeOf, paidBefore, whoIs } from './wording';
 import { WorkedDay } from './WorkedDay';
 
 /**
  * One worker was paid. The amount starts as what the attendance comes to and
  * the day as today, so the button names both: it is the builder who says what
  * was paid, not the app.
+ *
+ * The form is about the pay day it was opened for. When another one is up by
+ * then it ends, instead of turning into the form for that one.
  */
 export function WorkerForm({
   list,
   line,
   listed,
 }: {
+  /** Of the pay day the form was opened for, as it was read last. */
   list: PayList;
   line: PayDayLine;
-  /** False: it is how the line was last, and the worker is off the list. */
+  /** False: it is how the line was last, and the worker is off that list. */
   listed: boolean;
 }) {
   const s = useScaledStyles(base);
@@ -49,7 +54,7 @@ export function WorkerForm({
   const back = useOneShotBack('/pay-day' as never);
   const saver = useSavePayDay();
   const leaving = useSavePayDay();
-  const opened = useSeen({ pay_day: list.pay_day, seen: line.seen }, saver);
+  const seen = useSeen(line.seen, saver);
   // One key for this form: sent again, it records nothing twice.
   const [key] = useState(newCaptureId);
   const [typed, setTyped] = useState<string | null>(null);
@@ -64,18 +69,26 @@ export function WorkerForm({
     !open && sent !== null
       ? sent
       : {
-          text: typed ?? (canBePaidTogether(line) ? amountText(line.cost) : ''),
+          text: typed ?? (hasAmount(line) ? amountText(line.cost) : ''),
           day: picked ?? today,
         };
   const amount = typedAmount(fields.text);
   const toCome = fields.day > today;
+  const waiting = saver.phase !== 'idle' || ['sending', 'saved'].includes(leaving.phase);
+  const isGone = !listed && !waiting;
   useFormGuard(
-    (typed !== null || picked !== null) && leaving.phase !== 'saved',
+    (typed !== null || picked !== null) && leaving.phase !== 'saved' && !isGone,
     saver.phase,
   );
-
-  const waiting = saver.phase !== 'idle' || ['sending', 'saved'].includes(leaving.phase);
-  if (!listed && !waiting) return <Note testID="pay-gone">{t('payDay.form.gone')}</Note>;
+  if (isGone) {
+    return (
+      <>
+        <Problem saver={saver} />
+        <Note testID="pay-gone">{t('payDay.form.gone')}</Note>
+      </>
+    );
+  }
+  const once = paidBefore(line, today, t);
 
   const submit = () => {
     if (amount === null) return;
@@ -83,11 +96,9 @@ export function WorkerForm({
     saver.save(
       () =>
         recordWorkersPaid({
-          pay_day: opened.pay_day,
+          pay_day: list.pay_day,
           paid_on: fields.day,
-          items: [
-            { create_client_id: key, worker_id: worker.worker_id, seen: opened.seen, amount },
-          ],
+          items: [{ create_client_id: key, worker_id: worker.worker_id, seen, amount }],
         }),
       back,
     );
@@ -95,6 +106,7 @@ export function WorkerForm({
 
   return (
     <>
+      <WhichPayDay list={list} />
       <View testID="pay-worker">
         {[...whoIs(worker, t), ...madeOf(line, list.default_day_hours, today, t)].map((fact) => (
           <Text key={fact} style={s.fact}>
@@ -102,6 +114,11 @@ export function WorkerForm({
           </Text>
         ))}
       </View>
+      {once === null ? null : (
+        <Note warn testID="pay-paid-before">
+          {once}
+        </Note>
+      )}
       <AmountField
         label={t('payDay.form.amount')}
         value={fields.text}

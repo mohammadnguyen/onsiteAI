@@ -5,6 +5,7 @@
  * is ever pushed to the phone.
  */
 import { Linking, Platform } from 'react-native';
+import { requireOptionalNativeModule } from 'expo';
 
 import type { Moment, Reminder, ReminderKind } from './plan';
 
@@ -16,29 +17,25 @@ export type Permission = 'none' | 'not_asked' | 'allowed' | 'denied';
 let native: Native | null | undefined;
 
 /**
- * Loaded when it is first needed: importing it already reaches for the native
- * part. A reminder is not worth an app that does not start, so without that
- * part there simply are none.
+ * Loaded when it is first needed, and only where its native part is there: to
+ * import it without that part ends the app, and no `catch` helps against it.
+ * A reminder is not worth that, so then there simply are none.
  */
 function load(): Native | null {
   if (native !== undefined) return native;
-  native = null;
-  if (Platform.OS !== 'ios') return native;
-  try {
-    const loaded = require('expo-notifications') as Native;
-    // iOS asks what to do with one that comes while the app is open. Show it.
-    loaded.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-      }),
-    });
-    native = loaded;
-  } catch {
-    // Said above.
-  }
+  native =
+    Platform.OS === 'ios' && requireOptionalNativeModule('ExpoNotificationScheduler') !== null
+      ? (require('expo-notifications') as Native)
+      : null;
+  // iOS asks what to do with one that comes while the app is open. Show it.
+  native?.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
   return native;
 }
 
@@ -113,8 +110,22 @@ export function clear(): Promise<void> {
 
 type Answer = Awaited<ReturnType<Native['getPermissionsAsync']>>;
 
-const permissionOf = ({ granted, status }: Answer): Permission =>
-  granted ? 'allowed' : status === 'undetermined' ? 'not_asked' : 'denied';
+/** Allowed, and yet shown nowhere, when its owner has switched off every place.
+ * iOS says null for a place it does not have. */
+function isSeen({ ios }: Answer): boolean {
+  if (ios === undefined) return true;
+  const places = [
+    ios.allowsAlert,
+    ios.allowsDisplayOnLockScreen,
+    ios.allowsDisplayInNotificationCenter,
+  ];
+  return places.includes(true) || !places.includes(false);
+}
+
+function permissionOf(answer: Answer): Permission {
+  if (answer.granted) return isSeen(answer) ? 'allowed' : 'denied';
+  return answer.status === 'undetermined' ? 'not_asked' : 'denied';
+}
 
 export async function permission(): Promise<Permission> {
   const n = load();

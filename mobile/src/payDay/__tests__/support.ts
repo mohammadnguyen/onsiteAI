@@ -2,6 +2,7 @@
  * server works out follows from the attendance here as well. */
 import type {
   CoveredDay,
+  LeftOutWorker,
   PayDay,
   PayDayLine,
   PayDayRecord,
@@ -14,7 +15,7 @@ import type {
 import { BUILDER, day } from '../../money/__tests__/support';
 
 export const NOW = 'GET /pay-day';
-export const SAVE_SETTINGS = 'PUT /pay-day/settings';
+export const SAVE_SETTINGS = 'PATCH /pay-day/settings';
 export const TURN_OFF = 'POST /pay-day/settings/turn-off';
 export const PAY = 'POST /pay-day/payments';
 export const PAST = 'GET /pay-day/payments';
@@ -61,8 +62,10 @@ export function line(
     without_hours: records.filter((r) => r.hours === null).length,
     over_a_day: [],
     earlier: [],
+    paid_before: [],
     records,
-    seen: `seen-${who.worker_id}`,
+    // As the server's: it names exactly these records.
+    seen: [who.worker_id, ...records.map((r) => `${r.work_date} ${r.hours} ${r.rate}`)].join('/'),
     ...o,
   };
 }
@@ -89,6 +92,12 @@ export function paid(
     ...o,
   };
 }
+
+/** Not paid through the list; putting them back starts with this day. */
+export const leftOut = (who: PayDayWorker, n: number): LeftOutWorker => ({
+  ...who,
+  back_from: day(n),
+});
 
 export function details(
   p: WorkerPayment,

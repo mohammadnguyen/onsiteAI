@@ -25,9 +25,7 @@ export default function PayDaySettingsScreen() {
             >
               <RemindMe kind="payDay" />
             </SettingsForm>
-            {now.list !== null && now.left_out.length > 0 ? (
-              <LeftOut workers={now.left_out} firstDay={now.list.first_day} />
-            ) : null}
+            {now.left_out.length > 0 ? <LeftOut workers={now.left_out} /> : null}
           </>
         )}
       </Read>

@@ -13,6 +13,9 @@ type Question = { title: string; body: string; confirmLabel: string; onConfirm: 
 
 const goBack = jest.fn();
 const onTheWay = new Set<() => void>();
+/** What a page does while it is in front. */
+const inFront = new Set<{ start: () => void; stop: () => void }>();
+let isInFront = true;
 const router = {
   navigate: jest.fn(),
   push: jest.fn(),
@@ -41,7 +44,15 @@ export const moves = {
   /** Try to leave. */
   leave: (() => undefined) as () => void,
   /** Another page is in front now. */
-  loseFocus: (() => undefined) as () => void,
+  loseFocus(): void {
+    isInFront = false;
+    inFront.forEach((page) => page.stop());
+  },
+  /** And this one is again. */
+  regainFocus(): void {
+    isInFront = true;
+    inFront.forEach((page) => page.start());
+  },
   navigate: router.navigate,
   push: router.push,
   replace: router.replace,
@@ -53,6 +64,7 @@ export const moves = {
     moves.segments = [];
     moves.guarded = false;
     moves.guardedWhenLeaving = [];
+    isInFront = true;
     const told = [router.navigate, router.push, router.replace, goBack, moves.dispatch, moves.ask];
     for (const f of told) f.mockClear();
   },
@@ -70,9 +82,24 @@ export const expoRouter = {
       },
       () => moves.segments,
     ),
-  useFocusEffect: (cb: () => () => void) => {
+  useFocusEffect: (cb: () => void | (() => void)) => {
     useEffect(() => {
-      moves.loseFocus = cb();
+      let after: void | (() => void);
+      const page = {
+        start: () => {
+          after = cb();
+        },
+        stop: () => {
+          if (typeof after === 'function') after();
+          after = undefined;
+        },
+      };
+      inFront.add(page);
+      if (isInFront) page.start();
+      return () => {
+        inFront.delete(page);
+        page.stop();
+      };
     }, [cb]);
   },
 };

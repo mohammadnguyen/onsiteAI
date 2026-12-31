@@ -66,6 +66,15 @@ export function madeOf(
   return lines;
 }
 
+/** Dates they were paid for once. It may be the same day again or more work on
+ * it: only the builder can tell. */
+export function paidBefore(line: PayDayLine, today: string, t: TFunction): string | null {
+  const days = line.paid_before;
+  return days.length === 0
+    ? null
+    : t('payDay.line.paid_before', { days: few(days, today, t) });
+}
+
 /** "Worker A, Worker B" */
 export const namesOf = (workers: PayDayWorker[], t: TFunction) =>
   workers.map((worker) => worker.display_name).join(t('payDay.comma'));

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { putWorkerBack, type PayDayWorker } from '../api/payDay';
+import { putWorkerBack, type LeftOutWorker } from '../api/payDay';
 import { ActionButton } from '../money/ActionButton';
 import { ChangeButton } from '../money/ChangeButton';
 import { Field } from '../money/fields';
@@ -18,14 +18,7 @@ import { whoIs } from './wording';
 
 /** The workers who are not paid through the list, and the way back onto it:
  * from which day their attendance is on it is for the builder to say. */
-export function LeftOut({
-  workers,
-  firstDay,
-}: {
-  workers: PayDayWorker[];
-  /** Of the list that is up: what the day starts with. */
-  firstDay: string;
-}) {
+export function LeftOut({ workers }: { workers: LeftOutWorker[] }) {
   const s = useScaledStyles(base);
   const { t } = useTranslation();
   const today = useToday();
@@ -33,7 +26,6 @@ export function LeftOut({
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [readable, setReadable] = useState(true);
-  const day = picked ?? firstDay;
   const open = saver.phase === 'idle';
   const choose = (id: string | null) => {
     setChosen(id);
@@ -44,48 +36,54 @@ export function LeftOut({
   return (
     <Section title={t('payDay.settings.left_out')}>
       <RowCard>
-        {workers.map((worker) => (
-          <View key={worker.worker_id} style={s.row} testID={`left-out:${worker.worker_id}`}>
-            <View style={s.who}>
-              <Text style={s.name}>{worker.display_name}</Text>
-              {whoIs(worker, t).map((line) => (
-                <Text key={line} style={s.detail}>
-                  {line}
-                </Text>
-              ))}
-            </View>
-            {chosen === worker.worker_id ? (
-              <>
-                <Field label={t('payDay.settings.put_back_from')}>
-                  <DueDateField
-                    value={day}
-                    onChange={setPicked}
-                    onValidityChange={setReadable}
-                    disabled={!open}
-                    clearable={false}
+        {workers.map((worker) => {
+          const day = picked ?? worker.back_from;
+          return (
+            <View key={worker.worker_id} style={s.row} testID={`left-out:${worker.worker_id}`}>
+              <View style={s.who}>
+                <Text style={s.name}>{worker.display_name}</Text>
+                {whoIs(worker, t).map((line) => (
+                  <Text key={line} style={s.detail}>
+                    {line}
+                  </Text>
+                ))}
+              </View>
+              {chosen === worker.worker_id ? (
+                <>
+                  <Field
+                    label={t('payDay.settings.put_back_from')}
+                    note={t('payDay.settings.from_note')}
+                  >
+                    <DueDateField
+                      value={day}
+                      onChange={setPicked}
+                      onValidityChange={setReadable}
+                      disabled={!open}
+                      clearable={false}
+                    />
+                  </Field>
+                  <ChangeButton
+                    saver={saver}
+                    label={t('payDay.settings.put_back_from_day', {
+                      day: formatDayShort(day, today),
+                    })}
+                    send={() => putWorkerBack(worker.worker_id, day)}
+                    done={() => choose(null)}
+                    disabled={!readable}
+                    buttonTestID="put-back"
                   />
-                </Field>
-                <ChangeButton
-                  saver={saver}
-                  label={t('payDay.settings.put_back_from_day', {
-                    day: formatDayShort(day, today),
-                  })}
-                  send={() => putWorkerBack(worker.worker_id, day)}
-                  done={() => choose(null)}
-                  disabled={!readable}
-                  buttonTestID="put-back"
+                </>
+              ) : (
+                <ActionButton
+                  label={t('payDay.action.put_back')}
+                  onPress={() => choose(worker.worker_id)}
+                  disabled={!open}
+                  testID={`put-back:${worker.worker_id}`}
                 />
-              </>
-            ) : (
-              <ActionButton
-                label={t('payDay.action.put_back')}
-                onPress={() => choose(worker.worker_id)}
-                disabled={!open}
-                testID={`put-back:${worker.worker_id}`}
-              />
-            )}
-          </View>
-        ))}
+              )}
+            </View>
+          );
+        })}
       </RowCard>
     </Section>
   );

@@ -65,6 +65,7 @@ import {
   SAVE_SETTINGS,
   SETTINGS,
   TURN_OFF,
+  leftOut,
   line,
   paid,
   payDay,
@@ -102,6 +103,8 @@ const answerYes = async () => {
 };
 
 const ANNS = line(ANN, [-11, -10, -9, -8, -7].map((n) => record(n)));
+/** One more day was recorded for them since. */
+const MORE = line(ANN, [...ANNS.records, record(-6)]);
 const BENS = line(BEN, [record(-11), record(-10)]);
 const CALS = line(CAL, [record(-11), record(-10, { rate: null })]);
 const AFTER = payDay(payList(0, [BENS], [paid('p1', ANN)]));
@@ -111,6 +114,10 @@ describe('one worker was paid', () => {
     has(payDay(payList(0, [ANNS, BENS])));
     server.on(PAY, () => has(AFTER));
     const tree = await render(<WorkerScreen />);
+    expect(linesIn(tree, 'pay-which')).toEqual([
+      `Pay day is today, ${formatTodayLine(day(0), 'en')}`,
+      `For work from ${shortDay(-11)} to ${shortDay(-5)}`,
+    ]);
     expect(linesIn(tree, 'pay-worker')).toEqual(['5 days, 40 h']);
     expect(field(tree, 'payment-amount').value).toBe('1800');
     expect(words(tree)).toContain('$1,800 by their hours. You can change it.');
@@ -127,7 +134,7 @@ describe('one worker was paid', () => {
           {
             create_client_id: expect.any(String),
             worker_id: 'w1',
-            seen: 'seen-w1',
+            seen: ANNS.seen,
             amount: '1800.00',
           },
         ],
@@ -176,40 +183,85 @@ describe('one worker was paid', () => {
   });
 
   it('attendance added meanwhile: nothing is saved, then the new amount is there', async () => {
-    const more = { ...line(ANN, [...ANNS.records, record(-6)]), seen: 'seen-later' };
     has(payDay(payList(0, [ANNS])));
     server.on(PAY, ({ items }) =>
-      (items as { seen: string }[])[0].seen === 'seen-later' ? AFTER : CHANGED(),
+      (items as { seen: string }[])[0].seen === MORE.seen ? AFTER : CHANGED(),
     );
     const tree = await render(<WorkerScreen />);
-    // The others were recorded as well, so it is the list of the next pay day.
-    has(payDay(payList(7, [more])));
+    has(payDay(payList(0, [MORE])));
     await readAgain();
     await press(tree, 'payment-save');
-    // Not what they had in front of them when they opened it.
-    expect(server.sentTo(PAY)[0]).toMatchObject({
-      pay_day: day(0),
-      items: [{ seen: 'seen-w1' }],
-    });
+    // It names what they had in front of them when they opened it.
+    expect(server.sentTo(PAY)[0]).toMatchObject({ items: [{ seen: ANNS.seen }] });
     expect(problem(tree)).toMatch(/^The list was changed in the meantime, so nothing was saved/);
     expect(moves.back).not.toHaveBeenCalled();
     expect(field(tree, 'payment-amount').value).toBe('2160');
     expect(saveLabel(tree)).toBe(`Record: paid Ann $2,160 on ${shortDay(0)}`);
 
     await press(tree, 'payment-save');
-    expect(server.sentTo(PAY)[1]).toMatchObject({ pay_day: day(7) });
     const [first, second] = server.sentTo(PAY).map((sent) => (sent.items as object[])[0]);
-    expect(second).toMatchObject({ seen: 'seen-later', amount: '2160.00' });
+    expect(second).toMatchObject({ seen: MORE.seen, amount: '2160.00' });
     expect(second).toMatchObject({
       create_client_id: (first as { create_client_id: string }).create_client_id,
     });
     expect(moves.back).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['while nothing was sent yet', false],
+    ['after a refusal', true],
+  ])('does not turn into the form for the next pay day %s', async (_, isSent) => {
+    // The same worker, and again a full week.
+    const next = () => has(payDay(payList(7, [MORE])));
+    has(payDay(payList(0, [ANNS])));
+    server.on(PAY, () => {
+      next();
+      return CHANGED();
+    });
+    const tree = await render(<WorkerScreen />);
+    await type(tree, 'payment-amount', '1500');
+    if (isSent) {
+      await press(tree, 'payment-save');
+    } else {
+      next();
+      await readAgain();
+    }
+    expect(linesIn(tree, 'pay-gone')[0]).toMatch(/Go back and look at the list as it is now\.$/);
+    expect(shown(tree, 'payment-save')).toHaveLength(0);
+    // Why nothing was saved still stands there.
+    expect(shown(tree, 'payment-problem')).toHaveLength(isSent ? 1 : 0);
+    // What was typed has no use any more: not asked about.
+    expect(moves.guarded).toBe(false);
+  });
+
+  it('says so when a payment covers one of the dates already', async () => {
+    const again = line(ANN, [record(-9)], { paid_before: [day(-9)] });
+    has(payDay(payList(0, [again])));
+    const tree = await render(<WorkerScreen />);
+    expect(linesIn(tree, 'pay-paid-before')).toEqual([
+      `Already paid once for ${shortDay(-9)}: check before you pay`,
+    ]);
+    expect(saveLabel(tree)).toBe(`Record: paid Ann $360 on ${shortDay(0)}`);
+    unmountAll();
+    freshCache();
+    has(payDay(payList(0, [ANNS])));
+    expect(shown(await render(<WorkerScreen />), 'pay-paid-before')).toHaveLength(0);
+  });
+
+  it('says that it is early while the pay day is still to come', async () => {
+    has(payDay(payList(3, [ANNS])));
+    const tree = await render(<WorkerScreen />);
+    expect(linesIn(tree, 'pay-which')).toEqual([
+      `Pay day ${formatTodayLine(day(3), 'en')}`,
+      `For work from ${shortDay(-8)} to ${shortDay(-2)}`,
+      'This pay day has not come yet. Recording somebody now means you paid them early.',
+    ]);
+  });
+
   it('an amount they typed stays theirs after a refusal', async () => {
     has(payDay(payList(0, [ANNS])));
     server.on(PAY, () => {
-      has(payDay(payList(0, [{ ...ANNS, cost: '2160.00' }])));
+      has(payDay(payList(0, [MORE])));
       return CHANGED();
     });
     const tree = await render(<WorkerScreen />);
@@ -225,7 +277,7 @@ describe('one worker was paid', () => {
     await type(tree, 'payment-amount', '1500');
     has(AFTER);
     await readAgain();
-    expect(linesIn(tree, 'pay-gone')[0]).toMatch(/^This worker is not on the list now/);
+    expect(linesIn(tree, 'pay-gone')[0]).toMatch(/^This worker is not on this list now/);
     expect(shown(tree, 'payment-save')).toHaveLength(0);
     // Whose page it was is still said.
     expect(words(tree)).toContain('Ann');
@@ -252,7 +304,7 @@ describe('one worker was paid', () => {
     expect(moves.guarded).toBe(true);
     expect(field(tree, 'payment-amount').editable).toBe(false);
 
-    has(payDay(payList(0, [{ ...ANNS, cost: '2160.00', seen: 'seen-later' }, BENS])));
+    has(payDay(payList(0, [MORE, BENS])));
     await readAgain();
     expect(field(tree, 'payment-amount').value).toBe('1800');
 
@@ -265,6 +317,35 @@ describe('one worker was paid', () => {
     await press(tree, 'payment-save');
     const [first, second] = server.sentTo(PAY);
     expect(second).toEqual(first);
+    expect(moves.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('no answer: the same can still be sent when the next list is up by then', async () => {
+    has(payDay(payList(0, [ANNS])));
+    server.on(PAY, NO_ANSWER);
+    const tree = await render(<WorkerScreen />);
+    await press(tree, 'payment-save');
+    has(payDay(payList(7, [MORE])));
+    await readAgain();
+    expect(shown(tree, 'pay-gone')).toHaveLength(0);
+    server.on(PAY, () => AFTER);
+    await press(tree, 'payment-save');
+    const [first, second] = server.sentTo(PAY);
+    expect(second).toEqual(first);
+    expect(first).toMatchObject({ pay_day: day(0), items: [{ seen: ANNS.seen }] });
+  });
+
+  it('an answer that comes under another page closes the form once it is back in front', async () => {
+    has(payDay(payList(0, [ANNS])));
+    const answer = held<PayDay>();
+    server.on(PAY, () => answer.answer);
+    const tree = await render(<WorkerScreen />);
+    await press(tree, 'payment-save');
+    act(() => moves.loseFocus());
+    await act(async () => answer.give(has(AFTER)));
+    await flush();
+    expect(moves.back).not.toHaveBeenCalled();
+    act(() => moves.regainFocus());
     expect(moves.back).toHaveBeenCalledTimes(1);
   });
 
@@ -284,7 +365,7 @@ describe('a worker who is not paid through the list', () => {
 
   it('is taken off it after a question', async () => {
     has(payDay(payList(0, [ANNS, BENS])));
-    server.on(LEAVE, () => has(payDay(payList(0, [BENS]), { left_out: [ANN] })));
+    server.on(LEAVE, () => has(payDay(payList(0, [BENS]), { left_out: [leftOut(ANN, -11)] })));
     const tree = await render(<WorkerScreen />);
     await type(tree, 'payment-amount', '1500');
     await press(tree, 'leave-out');
@@ -325,7 +406,12 @@ describe('several were paid', () => {
     expect(linesIn(tree, 'tick:w1')).toEqual(['✓', 'Ann', '5 days, 40 h', '$1,800']);
     expect(linesIn(tree, 'tick:w2')).toEqual(['✓', 'Ben', '2 days, 16 h', '$720']);
     expect(idsOf(shown(tree, 'tick:'))).toEqual(['w1', 'w2']);
-    expect(linesIn(tree, 'pay-all-without')).toEqual(['No amount, record these one by one: Cal.']);
+    expect(linesIn(tree, 'pay-all-without')).toEqual([
+      'Record these one by one, because there is no amount or a day may be paid already: Cal.',
+    ]);
+    expect(linesIn(tree, 'pay-which')[0]).toBe(
+      `Pay day is today, ${formatTodayLine(day(0), 'en')}`,
+    );
     expect(saveLabel(tree)).toBe(`Record: paid 2 people $2,520 on ${shortDay(0)}`);
 
     await saveTwiceAtOnce(tree);
@@ -334,8 +420,8 @@ describe('several were paid', () => {
         pay_day: day(0),
         paid_on: day(0),
         items: [
-          { create_client_id: expect.any(String), worker_id: 'w1', seen: 'seen-w1', amount: '1800.00' },
-          { create_client_id: expect.any(String), worker_id: 'w2', seen: 'seen-w2', amount: '720.00' },
+          { create_client_id: expect.any(String), worker_id: 'w1', seen: ANNS.seen, amount: '1800.00' },
+          { create_client_id: expect.any(String), worker_id: 'w2', seen: BENS.seen, amount: '720.00' },
         ],
       },
     ]);
@@ -375,23 +461,55 @@ describe('several were paid', () => {
   });
 
   it('records the list they opened, and no other without telling them', async () => {
-    const more = { ...line(ANN, [...ANNS.records, record(-6)]), seen: 'seen-later' };
     has(payDay(payList(0, [ANNS, BENS])));
     server.on(PAY, CHANGED);
     const tree = await render(<AllScreen />);
-    has(payDay(payList(7, [more, BENS])));
+    has(payDay(payList(0, [MORE, BENS])));
     await readAgain();
     await press(tree, 'payment-save');
     expect(server.sentTo(PAY)[0]).toMatchObject({
-      pay_day: day(0),
-      items: [{ seen: 'seen-w1' }, { seen: 'seen-w2' }],
+      items: [{ seen: ANNS.seen }, { seen: BENS.seen }],
     });
     // They have been told, so now it is about what stands there.
     await press(tree, 'payment-save');
     expect(server.sentTo(PAY)[1]).toMatchObject({
-      pay_day: day(7),
-      items: [{ seen: 'seen-later' }, { seen: 'seen-w2' }],
+      items: [{ seen: MORE.seen }, { seen: BENS.seen }],
     });
+  });
+
+  it.each([
+    ['while nothing was sent yet', false],
+    ['after a refusal', true],
+  ])('does not turn into the form for the next pay day %s', async (_, isSent) => {
+    const next = () => has(payDay(payList(7, [MORE, BENS])));
+    has(payDay(payList(0, [ANNS, BENS])));
+    server.on(PAY, () => {
+      next();
+      return CHANGED();
+    });
+    const tree = await render(<AllScreen />);
+    await press(tree, 'date-yesterday');
+    if (isSent) {
+      await press(tree, 'payment-save');
+    } else {
+      next();
+      await readAgain();
+    }
+    expect(linesIn(tree, 'pay-all-over')).toEqual([
+      'The list is for another pay day now. Go back and look at it.',
+    ]);
+    expect(shown(tree, 'payment-save')).toHaveLength(0);
+    expect(shown(tree, 'payment-problem')).toHaveLength(isSent ? 1 : 0);
+    expect(moves.guarded).toBe(false);
+  });
+
+  it('leaves a worker with a date that was paid before to be looked at alone', async () => {
+    const again = line(BEN, [record(-9)], { paid_before: [day(-9)] });
+    has(payDay(payList(0, [ANNS, again, CALS])));
+    const tree = await render(<AllScreen />);
+    expect(idsOf(shown(tree, 'tick:'))).toEqual(['w1']);
+    expect(linesIn(tree, 'pay-all-without')[0]).toMatch(/: Ben, Cal\.$/);
+    expect(saveLabel(tree)).toBe(`Record: paid 1 person $1,800 on ${shortDay(0)}`);
   });
 
   it('does not tick somebody who comes onto the list while the page is open', async () => {
@@ -405,15 +523,14 @@ describe('several were paid', () => {
     await press(tree, 'tick:w2');
     await press(tree, 'payment-save');
     expect(server.sentTo(PAY)[0]).toMatchObject({
-      items: [{ seen: 'seen-w1' }, { seen: 'seen-w2' }],
+      items: [{ seen: ANNS.seen }, { seen: BENS.seen }],
     });
   });
 
   it('changed meanwhile: nobody is recorded, and the new amounts are there to look at', async () => {
-    const more = { ...line(ANN, [...ANNS.records, record(-6)]), seen: 'seen-later' };
     has(payDay(payList(0, [ANNS, BENS])));
     server.on(PAY, () => {
-      has(payDay(payList(0, [more, BENS])));
+      has(payDay(payList(0, [MORE, BENS])));
       return CHANGED();
     });
     const tree = await render(<AllScreen />);
@@ -424,7 +541,7 @@ describe('several were paid', () => {
     server.on(PAY, () => AFTER);
     await press(tree, 'payment-save');
     const [first, second] = server.sentTo(PAY).map((sent) => sent.items as object[]);
-    expect(second[0]).toMatchObject({ seen: 'seen-later', amount: '2160.00' });
+    expect(second[0]).toMatchObject({ seen: MORE.seen, amount: '2160.00' });
     expect(second.map((i) => (i as { create_client_id: string }).create_client_id)).toEqual(
       first.map((i) => (i as { create_client_id: string }).create_client_id),
     );
@@ -436,9 +553,14 @@ describe('several were paid', () => {
     const tree = await render(<AllScreen />);
     await press(tree, 'tick:w2');
     await press(tree, 'payment-save');
-    has(AFTER);
+    // It did arrive, and by now the list is the one for the next pay day.
+    has(payDay(payList(7, [BENS, CALS])));
     await readAgain();
-    // Ann is off the list. What was sent is what stands here, and only that.
+    // What was sent is what stands here, and only that.
+    expect(linesIn(tree, 'pay-which')[0]).toBe(
+      `Pay day is today, ${formatTodayLine(day(0), 'en')}`,
+    );
+    expect(shown(tree, 'pay-all-without')).toHaveLength(0);
     expect(linesIn(tree, 'tick:')).toEqual(['✓', 'Ann', '5 days, 40 h', '$1,800']);
     expect(shown(tree, 'tick:w1')[0].props.disabled).toBe(true);
     server.on(PAY, () => AFTER);
@@ -451,6 +573,19 @@ describe('several were paid', () => {
   it('says so when nobody can be recorded this way', async () => {
     has(payDay(payList(0, [CALS])));
     expect(shown(await render(<AllScreen />), 'pay-all-none')).toHaveLength(1);
+  });
+
+  it('recorded on another phone meanwhile: says that nothing was saved from here', async () => {
+    has(payDay(payList(0, [ANNS, BENS])));
+    server.on(PAY, () => {
+      has(payDay(payList(0, [], [paid('p1', ANN), paid('p2', BEN)])));
+      return CHANGED();
+    });
+    const tree = await render(<AllScreen />);
+    await press(tree, 'payment-save');
+    expect(shown(tree, 'pay-all-none')).toHaveLength(1);
+    expect(problem(tree)).toMatch(/so nothing was saved, for nobody on it/);
+    expect(moves.guarded).toBe(false);
   });
 });
 
@@ -478,7 +613,7 @@ describe('the settings', () => {
     const tree = await render(<SettingsScreen />);
     expect(linesIn(tree, 'due-date-value')).toEqual(['Not chosen yet']);
     expect(canSave(tree)).toBe(false);
-    expect(words(tree)).toContain('It starts with the first days there are to pay');
+    expect(linesIn(tree, 'pay-from')[0]).toMatch(/^It starts with the first days there are to pay/);
     expect(shown(tree, 'turn-off')).toHaveLength(0);
 
     await pick(tree, 0, day(6));
@@ -602,15 +737,41 @@ describe('the settings', () => {
     expect(moves.back).toHaveBeenCalledTimes(1);
   });
 
+  it('switching off, changed on another phone: it is about the new settings the next time', async () => {
+    has(running);
+    server.on(TURN_OFF, () => {
+      has(payDay(payList(0, [ANNS]), { settings: { ...SETTINGS, version: 4 } }));
+      return Promise.reject(httpError(409, 'settings_changed: changed in the meantime'));
+    });
+    const tree = await render(<SettingsScreen />);
+    await press(tree, 'turn-off');
+    await answerYes();
+    expect(linesIn(tree, 'turn-off-problem')[0]).toMatch(/^The settings were changed/);
+    await press(tree, 'turn-off');
+    await answerYes();
+    expect(server.sentTo(TURN_OFF)).toEqual([{ expected_version: 3 }, { expected_version: 4 }]);
+  });
+
+  it('say while it is off that the day it counts from comes with saving', async () => {
+    has(payDay(null));
+    const tree = await render(<SettingsScreen />);
+    expect(linesIn(tree, 'pay-from')).toEqual([
+      'Once this is saved, this says from which day attendance counts, and you can change it.',
+    ]);
+  });
+
   it('put a worker back, from a day they choose', async () => {
     const BACK = 'POST /pay-day/workers/w2/put-back';
-    has(payDay(payList(0, [ANNS]), { left_out: [BEN, CAL] }));
-    server.on(BACK, () => has(payDay(payList(0, [ANNS, BENS]), { left_out: [CAL] })));
+    has(payDay(payList(0, [ANNS]), { left_out: [leftOut(BEN, -18), leftOut(CAL, -11)] }));
+    server.on(BACK, () => has(payDay(payList(0, [ANNS, BENS]), { left_out: [leftOut(CAL, -11)] })));
     const tree = await render(<SettingsScreen />);
     expect(idsOf(shown(tree, 'left-out:'))).toEqual(['w2', 'w3']);
     await press(tree, 'put-back:w2');
-    // One at a time; it starts with the first day of the list that is up.
-    expect(linesIn(tree, 'put-back')).toEqual([`Put back, with attendance from ${shortDay(-11)}`]);
+    // One at a time, starting with the day the server says for each of them.
+    expect(linesIn(tree, 'put-back')).toEqual([`Put back, with attendance from ${shortDay(-18)}`]);
+    expect(linesIn(tree, 'left-out:w2')).toContain(
+      'Attendance from before this day is not on the list.',
+    );
     await pick(tree, 2, day(-20));
     await press(tree, 'put-back');
     expect(server.sentTo(BACK)).toEqual([{ counted_from: day(-20) }]);

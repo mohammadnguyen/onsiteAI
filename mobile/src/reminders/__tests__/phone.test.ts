@@ -82,6 +82,17 @@ it('says whether the phone allows it, and lets iOS ask', async () => {
   expect(iphone.asked).toBe(1);
 });
 
+it.each([
+  ['nowhere', [false, false, false], 'denied'],
+  ['nowhere, on a phone without one of the places', [false, null, false], 'denied'],
+  ['only on the lock screen', [false, true, false], 'allowed'],
+  ['only in the list one pulls down', [false, false, true], 'allowed'],
+  ['wherever that is: it does not say', [null, null, null], 'allowed'],
+])('allowed and shown %s', async (_, [banners, lockScreen, centre], said) => {
+  iphone.places = { banners, lockScreen, centre };
+  expect(await phone.permission()).toBe(said);
+});
+
 it('is shown while the app is open as well, without a number on its icon', async () => {
   await phone.planned();
   await expect(iphone.handler?.handleNotification()).resolves.toEqual({
@@ -152,10 +163,13 @@ describe('without the part that reminds', () => {
     expect(looked).toHaveBeenCalledTimes(1);
   });
 
-  it('is no reason for the app not to start', async () => {
-    const missing = () => {
-      throw new Error('Cannot find native module');
-    };
-    await expectNone(onAnotherPhone('ios', missing));
+  it('is not loaded into an app that was built without it: that would end the app', async () => {
+    const loaded = jest.fn(() => require('./iphone').notifications);
+    const nativePart = jest.fn(() => null);
+    jest.doMock('expo', () => ({ requireOptionalNativeModule: nativePart }));
+    await expectNone(onAnotherPhone('ios', loaded));
+    jest.dontMock('expo');
+    expect(nativePart).toHaveBeenCalled();
+    expect(loaded).not.toHaveBeenCalled();
   });
 });

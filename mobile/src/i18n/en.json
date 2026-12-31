@@ -1359,13 +1359,14 @@
       "title": "Pay day {{day}}",
       "today": "Pay day is today, {{day}}",
       "period": "For work from {{first}} to {{last}}",
+      "early": "This pay day has not come yet. Recording somebody now means you paid them early.",
       "open_one": "{{count}} person to go, by their hours",
       "open_other": "{{count}} people to go, by their hours",
       "paid_one": "{{count}} person paid",
       "paid_other": "{{count}} people paid",
       "no_amount_one": "{{count}} person has attendance without an hourly rate and is not in that sum.",
       "no_amount_other": "{{count}} people have attendance without an hourly rate and are not in that sum.",
-      "still_coming": "Attendance for these days is still being recorded. If you pay somebody now, what is recorded later goes on the next list.",
+      "still_coming": "Attendance for these days is still being recorded. You can pay somebody now; what is recorded later is listed again.",
       "done": "Everybody on this list is recorded.",
       "none": "No attendance to pay for right now. The list appears once attendance is recorded.",
       "paid_title": "Paid"
@@ -1379,11 +1380,13 @@
       "without_hours_other": "{{count}} entries without times, counted as {{hours}} h a day",
       "over_a_day": "More than one day recorded on {{days}}",
       "earlier": "Includes earlier attendance: {{days}}",
+      "paid_before": "Already paid once for {{days}}: check before you pay",
       "more_days": "{{days}} and {{more}} more",
       "changed": "Attendance changed after it was recorded"
     },
     "badge": {
       "no_rate": "No hourly rate",
+      "paid_before": "Maybe paid already",
       "paid": "Paid {{day}}",
       "taken_back": "Taken back"
     },
@@ -1399,17 +1402,18 @@
     "form": {
       "amount": "How much you paid",
       "by_hours": "{{cost}} by their hours. You can change it.",
-      "no_rate": "Some attendance has no hourly rate, so it cannot be worked out. Enter what you paid.",
+      "no_rate": "Some attendance has no hourly rate, so it cannot be worked out. Enter what you paid. A rate you add now only counts for attendance recorded after that.",
       "paid_on": "Which day you paid",
       "record": "Record: paid {{name}} {{amount}} on {{day}}",
       "days": "The attendance it covers",
-      "gone": "This worker is not on the list now: recorded already, or their attendance was changed. Go back and look at the list."
+      "gone": "This worker is not on this list now: recorded already, or their attendance was changed. Go back and look at the list as it is now."
     },
     "all": {
       "title": "Record several",
       "hint": "Untick anybody you have not paid yet. If an amount needs changing, untick it too and record that worker from the list.",
-      "without": "No amount, record these one by one: {{names}}.",
+      "without": "Record these one by one, because there is no amount or a day may be paid already: {{names}}.",
       "none": "There is nobody on the list who can be recorded together.",
+      "over": "The list is for another pay day now. Go back and look at it.",
       "record_one": "Record: paid {{count}} person {{amount}} on {{day}}",
       "record_other": "Record: paid {{count}} people {{amount}} on {{day}}"
     },
@@ -1450,6 +1454,7 @@
       "from": "Attendance counts from",
       "from_note": "Attendance from before this day is not on the list.",
       "from_first": "It starts with the first days there are to pay; attendance from before them is not on the list. Once this is saved you can choose another day here.",
+      "from_again": "Once this is saved, this says from which day attendance counts, and you can change it.",
       "saved": "Saved. Next pay day: {{day}}.",
       "turn_off_title": "Switch pay day off?",
       "turn_off_body": "There is no list and no reminder any more. What was recorded is kept, and you can switch it on again.",
@@ -1470,9 +1475,10 @@
     },
     "refused": {
       "payment_not_found": "This payment could not be found.",
+      "taken_back": "This was recorded and has been taken back since. Nothing was saved now. Go back and look at the list.",
       "worker_not_found": "This worker could not be found.",
       "settings_changed": "The settings were changed in the meantime, so nothing was saved. Look at them as they are now, then save again.",
-      "list_changed": "The list was changed in the meantime, so nothing was saved, for nobody on it. Look at the hours and amounts as they are now, then save again.",
+      "list_changed": "The list was changed in the meantime, so nothing was saved, for nobody on it. Look at the hours and amounts as they are now, and record again if they are right.",
       "key_reused": "This form was already saved with other figures. Nothing was saved now. Go back and look at the list.",
       "pay_day_missing": "Choose the next pay day.",
       "pay_day_in_past": "The next pay day cannot be in the past.",
@@ -1480,6 +1486,7 @@
       "date_in_future": "That day has not come yet.",
       "counted_from_too_late": "Attendance has to count from the next pay day at the latest.",
       "worker_twice": "The same worker was entered twice. Nothing was saved.",
+      "key_twice": "The same payment was sent twice. Nothing was saved.",
       "not_allowed": "Only an admin can see and change pay day."
     },
     "comma": ", "
@@ -1495,9 +1502,9 @@
     "none": "There is no day to remind you of right now.",
     "not_asked": "This phone has not allowed Forey to remind you yet.",
     "allow": "Allow",
-    "denied": "This phone does not let Forey remind you. In its settings, tap Notifications, then switch on Allow Notifications.",
+    "denied": "This phone does not let Forey remind you. In its settings, tap Notifications, switch on Allow Notifications, and pick at least one place to show them.",
     "phone_settings": "Open the phone settings",
-    "failed": "The phone did not take the reminder. Switch it off and on again.",
+    "failed": "The phone did not take the reminder. Switch the reminder off above, then on again.",
     "only_iphone": "Only an iPhone can remind you.",
     "notice": {
       "payDay": {

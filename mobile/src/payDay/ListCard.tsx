@@ -5,8 +5,7 @@ import type { PayList } from '../api/payDay';
 import { money } from '../money/amounts';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
-import { formatDayShort, formatTodayLine } from '../util/dates';
-import { useToday } from '../util/useToday';
+import { WhichPayDay } from './WhichPayDay';
 
 /**
  * Which pay day this is, and how far it is. Two sums and never one: what is
@@ -15,23 +14,14 @@ import { useToday } from '../util/useToday';
  */
 export function ListCard({ list }: { list: PayList }) {
   const s = useScaledStyles(base);
-  const { t, i18n } = useTranslation();
-  const today = useToday();
+  const { t } = useTranslation();
   const { open, paid } = list;
   const withoutAmount = open.filter((line) => line.cost === null).length;
+  // Somebody who was paid early can have a second one, for the days after it.
+  const people = new Set(paid.map((p) => p.worker.worker_id)).size;
   return (
     <View style={s.card} testID="pay-list">
-      <Text style={s.title}>
-        {t(list.pay_day === today ? 'payDay.list.today' : 'payDay.list.title', {
-          day: formatTodayLine(list.pay_day, i18n.language),
-        })}
-      </Text>
-      <Text style={s.period}>
-        {t('payDay.list.period', {
-          first: formatDayShort(list.first_day, today),
-          last: formatDayShort(list.last_day, today),
-        })}
-      </Text>
+      <WhichPayDay list={list} />
       {open.length > 0 ? (
         <Sum
           label={t('payDay.list.open', { count: open.length })}
@@ -43,7 +33,7 @@ export function ListCard({ list }: { list: PayList }) {
       ) : null}
       {paid.length > 0 ? (
         <Sum
-          label={t('payDay.list.paid', { count: paid.length })}
+          label={t('payDay.list.paid', { count: people })}
           amount={money(list.paid_amount)}
         />
       ) : null}
@@ -75,8 +65,6 @@ const base = StyleSheet.create({
     padding: 14,
     gap: 6,
   },
-  title: { fontSize: 16.5, fontWeight: '700', color: tokens.ink },
-  period: { fontSize: 13, color: tokens.ink3, fontVariant: ['tabular-nums'] },
   // An amount that needs more room goes below its label instead of being cut.
   sum: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8 },
   label: { flexGrow: 1, fontSize: 14, color: tokens.ink2 },
