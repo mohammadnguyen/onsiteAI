@@ -19,7 +19,7 @@ jest.mock('../../api/client', () => require('../../siteLog/__tests__/support/fak
 import type { PayDay } from '../../api/payDay';
 import { initI18n, setLanguage } from '../../i18n';
 import { moves } from '../../money/__tests__/moves';
-import { BUILDER, day, pullDown, shortDay, words } from '../../money/__tests__/support';
+import { BUILDER, crossedOut, day, pullDown, shortDay, words } from '../../money/__tests__/support';
 import { held, httpError, noSignal, server } from '../../siteLog/__tests__/support/fakeServer';
 import {
   ADMIN,
@@ -282,8 +282,20 @@ describe('when it cannot be read', () => {
     [403, 'Admin access required', 'Only an admin can see and change pay day.'],
     [404, 'Not Found', 'The server does not have this yet.'],
   ])('a %s says why, and shows nothing', async (status, detail, said) => {
-    server.on(NOW, () => Promise.reject(httpError(status, detail)));
-    const tree = await render(<PayDayScreen />);
+    const no = () => Promise.reject(httpError(status, detail));
+    server.on(NOW, no);
+    let tree = await render(<PayDayScreen />);
+    expect(linesIn(tree, 'payments-problem')).toEqual([said]);
+    unmountAll();
+
+    // Nor what was read while the server still allowed it.
+    freshCache();
+    has(payDay(payList(0, [ANNS])));
+    tree = await render(<PayDayScreen />);
+    expect(shown(tree, 'line:w1')).toHaveLength(1);
+    server.on(NOW, no);
+    await pullDown(tree);
+    expect(shown(tree, 'line:w1')).toHaveLength(0);
     expect(linesIn(tree, 'payments-problem')).toEqual([said]);
   });
 });
@@ -313,6 +325,7 @@ describe('past pay days', () => {
     expect(idsOf(shown(tree, 'paid:'))).toEqual(['p1', 'p2', 'p3', 'p4']);
     expect(row(tree, 'paid:p2')).toContain('Attendance changed after it was recorded');
     expect(row(tree, 'paid:p3')).toEqual(['Ann', '5 days, 40 h', '$1,700', 'Taken back']);
+    expect(crossedOut(tree, 'paid:')).toEqual(['$1,700']);
     expect(row(tree, 'paid:p4')).toEqual(['Ann', '5 days, 40 h', '$1,800', `Paid ${shortDay(-5)}`]);
     expect(shown(tree, 'past-more')).toHaveLength(0);
   });
@@ -424,6 +437,7 @@ describe('one payment', () => {
     expect(moves.back).not.toHaveBeenCalled();
     expect(row(tree, 'pay-record')).toContain('Taken back');
     expect(row(tree, 'pay-record').at(-1)).toMatch(/^Taken back by Alex Admin/);
+    expect(crossedOut(tree, 'pay-record')).toEqual(['$1,750']);
     expect(row(tree, 'pay-taken-back')).toEqual(['Taken back. It does not count.']);
     expect(shown(tree, 'take-back')).toHaveLength(0);
   });

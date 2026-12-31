@@ -182,17 +182,22 @@ describe('one worker was paid', () => {
       (items as { seen: string }[])[0].seen === 'seen-later' ? AFTER : CHANGED(),
     );
     const tree = await render(<WorkerScreen />);
-    has(payDay(payList(0, [more])));
+    // The others were recorded as well, so it is the list of the next pay day.
+    has(payDay(payList(7, [more])));
     await readAgain();
     await press(tree, 'payment-save');
     // Not what they had in front of them when they opened it.
-    expect(server.sentTo(PAY)[0]).toMatchObject({ items: [{ seen: 'seen-w1' }] });
+    expect(server.sentTo(PAY)[0]).toMatchObject({
+      pay_day: day(0),
+      items: [{ seen: 'seen-w1' }],
+    });
     expect(problem(tree)).toMatch(/^The list was changed in the meantime, so nothing was saved/);
     expect(moves.back).not.toHaveBeenCalled();
     expect(field(tree, 'payment-amount').value).toBe('2160');
     expect(saveLabel(tree)).toBe(`Record: paid Ann $2,160 on ${shortDay(0)}`);
 
     await press(tree, 'payment-save');
+    expect(server.sentTo(PAY)[1]).toMatchObject({ pay_day: day(7) });
     const [first, second] = server.sentTo(PAY).map((sent) => (sent.items as object[])[0]);
     expect(second).toMatchObject({ seen: 'seen-later', amount: '2160.00' });
     expect(second).toMatchObject({
@@ -246,6 +251,10 @@ describe('one worker was paid', () => {
     expect(saveLabel(tree)).toBe('Send again');
     expect(moves.guarded).toBe(true);
     expect(field(tree, 'payment-amount').editable).toBe(false);
+
+    has(payDay(payList(0, [{ ...ANNS, cost: '2160.00', seen: 'seen-later' }, BENS])));
+    await readAgain();
+    expect(field(tree, 'payment-amount').value).toBe('1800');
 
     // It was recorded, and only the answer was lost: Ann is off the list.
     has(AFTER);
@@ -354,6 +363,35 @@ describe('several were paid', () => {
     expect(server.sentTo(PAY)).toEqual([
       { pay_day: day(0), paid_on: day(-1), items: [expect.objectContaining({ worker_id: 'w2' })] },
     ]);
+  });
+
+  it('takes no day that is still to come', async () => {
+    has(payDay(payList(0, [ANNS, BENS])));
+    const tree = await render(<AllScreen />);
+    await press(tree, 'date-custom');
+    await tapDay(tree, 'date-picker-native', day(1));
+    expect(canSave(tree)).toBe(false);
+    expect(words(tree)).toContain('That day has not come yet.');
+  });
+
+  it('records the list they opened, and no other without telling them', async () => {
+    const more = { ...line(ANN, [...ANNS.records, record(-6)]), seen: 'seen-later' };
+    has(payDay(payList(0, [ANNS, BENS])));
+    server.on(PAY, CHANGED);
+    const tree = await render(<AllScreen />);
+    has(payDay(payList(7, [more, BENS])));
+    await readAgain();
+    await press(tree, 'payment-save');
+    expect(server.sentTo(PAY)[0]).toMatchObject({
+      pay_day: day(0),
+      items: [{ seen: 'seen-w1' }, { seen: 'seen-w2' }],
+    });
+    // They have been told, so now it is about what stands there.
+    await press(tree, 'payment-save');
+    expect(server.sentTo(PAY)[1]).toMatchObject({
+      pay_day: day(7),
+      items: [{ seen: 'seen-later' }, { seen: 'seen-w2' }],
+    });
   });
 
   it('does not tick somebody who comes onto the list while the page is open', async () => {

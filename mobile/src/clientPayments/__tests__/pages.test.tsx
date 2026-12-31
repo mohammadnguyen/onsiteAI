@@ -36,7 +36,7 @@ jest.mock('../../api/client', () => require('../../siteLog/__tests__/support/fak
 
 import type { ClientPayment } from '../../api/clientPayments';
 import { initI18n, setLanguage } from '../../i18n';
-import { day, pullDown, shortDay, words } from '../../money/__tests__/support';
+import { crossedOut, day, pullDown, shortDay, words } from '../../money/__tests__/support';
 import { held, httpError, noSignal, server } from '../../siteLog/__tests__/support/fakeServer';
 import {
   ADMIN,
@@ -367,6 +367,7 @@ describe('one payment', () => {
       expect.stringMatching(/^Entered by Alex Admin, /),
       expect.stringMatching(/^Taken back by Alex Admin, /),
     ]);
+    expect(crossedOut(tree, 'receipt:')).toEqual([`$1,000 received ${shortDay(-5)}`]);
     // Money is on it: it cannot be taken off the list.
     expect(shown(tree, 'payment-remove')).toHaveLength(0);
     expect(buttons(tree)).toEqual(['payment-receive:p1', 'payment-ask:p1', 'payment-edit:p1']);

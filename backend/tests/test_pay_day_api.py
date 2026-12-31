@@ -333,11 +333,14 @@ async def test_a_lost_answer_asked_for_again(api, crew, db_session):
     assert await api.pay(shown, keys=keys, expect=200) == first
     assert await _count(db_session, WorkerPayment) == 2
 
-    # The same keys for something else.
-    for change in (
-        {"amounts": {"Ana": "1.00"}}, {"paid_on": "2027-01-07"},
-    ):
-        r = await api.pay(shown, keys=keys, expect=None, **change)
+    # The same keys for something else: another amount, day or worker.
+    cost = {name: line["cost"] for name, line in lines(shown).items()}
+    crossed = {
+        "keys": {"Ana": keys["ben"], "ben": keys["Ana"]},
+        "amounts": {"Ana": cost["ben"], "ben": cost["Ana"]},
+    }
+    for change in ({"amounts": {"Ana": "1.00"}}, {"paid_on": "2027-01-07"}, crossed):
+        r = await api.pay(shown, expect=None, **{"keys": keys, **change})
         assert (r.status_code, r.json()["detail"].split(":")[0]) == (409, "key_reused")
     # One of the two was taken back since: they have to hear that.
     payment = next(p for p in (await api.get("/payments"))["payments"])
@@ -355,13 +358,23 @@ async def test_somebody_else_was_faster(client, api, crew, db_session, seeded_ad
     await db_session.flush()
     other = Api(client, create_access_token({"sub": str(uid)}))
     shown = await api.settings()
-    await other.pay(shown, "Ana")
+    # Even with the same key: a key is one person's.
+    keys = {"Ana": uuid.uuid4()}
+    await other.pay(shown, "Ana", keys=keys)
 
-    r = await api.pay(shown, "Ana", expect=None)
+    r = await api.pay(shown, "Ana", keys=keys, expect=None)
     assert (r.status_code, r.json()["detail"].split(":")[0]) == (409, "list_changed")
     # Looking again says who it was.
-    assert paid(await api.get())["Ana"]["recorded_by"]["full_name"] == "Second Admin"
+    payment = paid(await api.get())["Ana"]
+    assert payment["recorded_by"]["full_name"] == "Second Admin"
     assert await _count(db_session, WorkerPayment) == 1
+    # And who took it back, when that was not the same person.
+    path = f"/payments/{payment['worker_payment_id']}"
+    await api.send("POST", f"{path}/take-back", expect=200)
+    kept = await api.get(path)
+    assert (kept["recorded_by"]["full_name"], kept["taken_back_by"]["user_id"]) == (
+        "Second Admin", str(seeded_admin.user_id),
+    )
 
 
 @pytest.mark.parametrize(
@@ -529,6 +542,9 @@ async def test_attendance_changed_after_the_payment(client, admin_token, api, cr
     shown = await api.get()
     assert paid(shown)["Ana"]["changed"] is True
     assert "Ana" not in lines(shown)
+    # Taken back it covers nothing, so there is nothing to look at any more.
+    await api.send("POST", f"{path}/take-back", expect=200)
+    assert (await api.get(path))["changed"] is False
 
 
 async def test_a_job_can_be_deleted_once_its_attendance_is(

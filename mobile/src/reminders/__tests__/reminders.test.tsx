@@ -168,12 +168,20 @@ describe('switching it on', () => {
   it('is off at first, and nothing is asked of the phone', async () => {
     const tree = await start(PAY);
     expect(toggle(tree).value).toBe(false);
-    expect(shown(tree, 'remind-time')).toEqual([]);
+    expect(shown(tree, 'remind-time')).toHaveLength(0);
     expect(standing(tree)).toBe('');
     expect(iphone.asked).toBe(0);
     expect(iphone.moments()).toEqual([]);
     // What the switch is for stands there all the same.
     expect(words(tree)).toMatch(/reminds you on pay day/);
+  });
+
+  it('stands on from the tap, before the phone has kept it', async () => {
+    const tree = await start(PAY);
+    act(() => toggle(tree).onValueChange(true));
+    expect(toggle(tree).value).toBe(true);
+    await settle();
+    expect(toggle(tree).value).toBe(true);
   });
 
   it('lets iOS ask once, and plans every pay day ahead at three', async () => {
@@ -314,7 +322,7 @@ describe('it is taken away', () => {
     await readAgain();
     await settle();
     expect(iphone.moments()).toEqual([]);
-    expect(shown(tree, 'remind-switch')).toEqual([]);
+    expect(shown(tree, 'remind-switch')).toHaveLength(0);
   });
 
   it('when the server says no', async () => {
@@ -366,7 +374,7 @@ it('leaves the phone alone while its own storage cannot be read', async () => {
   await turn(await start(PAY), true);
   jest.spyOn(AsyncStorage, 'getItem').mockRejectedValue(new Error('no storage'));
   const tree = await restart(PAY);
-  expect(shown(tree, 'remind-switch')).toEqual([]);
+  expect(shown(tree, 'remind-switch')).toHaveLength(0);
   expect(iphone.moments()).toEqual(['2027-03-12 15:00', '2027-03-19 15:00']);
 });
 
@@ -408,6 +416,7 @@ describe('for client payments', () => {
     const tree = await restart(CLIENTS);
     await turn(tree, true);
     expect(iphone.moments('clientPayments')).toEqual(['2027-03-20 09:00']);
+    expect(standing(tree)).toBe('Next one: Sat 20/3, 09:00.');
     // Pay day was not read since the app started, so its reminders stay.
     expect(iphone.moments('payDay')).toEqual(['2027-03-12 15:00', '2027-03-19 15:00']);
     await turn(tree, false);

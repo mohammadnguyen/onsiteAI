@@ -1,5 +1,5 @@
 /** What a test does with a page about money, the way a finger would. */
-import { ScrollView } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { act, type ReactTestRenderer } from 'react-test-renderer';
 
 import {
@@ -24,6 +24,12 @@ export function shortDay(n: number): string {
 }
 
 export const words = (tree: ReactTestRenderer) => linesOf(tree.root).join('\n');
+/** The texts in it that are crossed out. */
+export const crossedOut = (tree: ReactTestRenderer, id: string): string[] =>
+  shown(tree, id)
+    .flatMap((n) => n.findAll((x) => x.type === ('Text' as unknown)))
+    .filter((x) => StyleSheet.flatten(x.props.style)?.textDecorationLine === 'line-through')
+    .flatMap(linesOf);
 export const saveLabel = (tree: ReactTestRenderer) => linesIn(tree, 'payment-save').join('');
 export const canSave = (tree: ReactTestRenderer) => !shown(tree, 'payment-save')[0].props.disabled;
 export const problem = (tree: ReactTestRenderer) => linesIn(tree, 'payment-problem').join('');

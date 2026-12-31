@@ -141,6 +141,18 @@ async def test_monthly_on_the_31st_stays_that(api, clock):
     assert shown["coming"][:2] == ["2027-02-27", "2027-03-27"]
 
 
+async def test_another_rhythm_starts_on_the_day_they_say(api, clock):
+    """Weekly for three weeks, then a fortnight from the next pay day on, and
+    not from the first pay day there ever was."""
+    await api.settings()
+    clock("2027-01-27")
+    values = {"version": 1, "frequency": "fortnightly"}
+    r = await api.settings(**values, next_pay_day=None, expect=None)
+    assert _word(r) == (422, "pay_day_missing")
+    shown = await api.settings(**values, next_pay_day="2027-01-29")
+    assert shown["coming"][:2] == ["2027-01-29", "2027-02-12"]
+
+
 async def test_an_open_pay_day_survives_another_change(api, site, clock):
     ana = await site.worker("Ana")
     await site.day(ana, "2026-12-28")
@@ -169,7 +181,7 @@ async def test_an_open_pay_day_survives_another_change(api, site, clock):
         # Moved to a later day: what was on the list stays on it.
         ({}, {"next_pay_day": "2027-01-11"}, "2026-12-28"),
         # The builder's own choice stays, whatever else is changed.
-        ({"counted_from": "2027-01-02"}, {"up_to": "pay_day"}, "2027-01-02"),
+        ({"counted_from": "2027-01-03"}, {"up_to": "pay_day"}, "2027-01-03"),
         ({}, {"counted_from": "2027-01-01"}, "2027-01-01"),
     ],
 )
