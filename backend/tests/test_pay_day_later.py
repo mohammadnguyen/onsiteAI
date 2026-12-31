@@ -199,6 +199,18 @@ async def test_paid_up_to_the_pay_day_itself(api, site, clock):
     assert (shown["list"]["pay_day"], dates(lines(shown)["Ana"])) == ("2027-01-15", [FRIDAY])
 
 
+async def test_a_pay_day_that_pays_more_days_than_before(api, site):
+    """Ana was paid for the week before. Then the same pay day is to pay up to
+    the day itself: what that adds was in no payment, so it is on this list. A
+    day of the week she was paid for waits for the next one."""
+    ana = await site.worker("Ana")
+    await site.days(ana, "2026-12-28", "2027-01-05")
+    await api.pay(await api.settings())
+    await site.day(ana, "2026-12-30")
+    shown = await api.settings(version=1, up_to="pay_day")
+    assert (shown["list"]["pay_day"], dates(lines(shown)["Ana"])) == (FRIDAY, ["2027-01-05"])
+
+
 # --- a mistake ----------------------------------------------------------------------
 
 
