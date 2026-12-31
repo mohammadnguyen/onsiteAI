@@ -209,3 +209,28 @@ export function formatTodayLine(iso: string, locale?: string): string {
     return formatDateAU(iso);
   }
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** An ISO day in UTC, where every day is 24 hours long. */
+function utcOf(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+/** Whole days from one ISO day to another; negative when it lies before. */
+export function daysBetweenISO(from: string, to: string): number {
+  return Math.round((utcOf(to) - utcOf(from)) / DAY_MS);
+}
+
+/** The ISO day this many days later. */
+export function addDaysISO(iso: string, days: number): string {
+  return new Date(utcOf(iso) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** A day as ``D/M`` ("22/12"), with its year once that could be in doubt. */
+export function formatDayShort(iso: string, today: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const far = Math.abs(daysBetweenISO(today, iso)) > 180;
+  return far ? `${d}/${m}/${y}` : `${d}/${m}`;
+}

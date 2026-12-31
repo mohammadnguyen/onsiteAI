@@ -111,7 +111,7 @@
     "reopen_confirm_message": "项目将恢复为进行中，新的记账可以再次匹配它。",
     "delete_cta": "删除空项目",
     "delete_confirm_title": "删除该项目？",
-    "delete_confirm_message": "此操作将永久删除该项目。仅当项目没有任何支出和现场记录时才可执行。",
+    "delete_confirm_message": "此操作将永久删除该项目。仅当项目没有任何支出、现场记录和收款时才可执行。",
     "lifecycle_error": "无法更新项目。",
     "details_title": "项目详情",
     "tab_overview": "总览",
@@ -1181,6 +1181,160 @@
       "unconfirmed": "没能确认是否已保存，请再试一次。",
       "job_changed": "这条记录的项目刚有改动。请核对项目后再加入。",
       "not_added": "没有加入。请核对这条记录后再试。"
+    }
+  },
+  "clientPayments": {
+    "title": "要收的钱",
+    "one": "一笔款",
+    "records": "记过什么",
+    "on_job": "收款计划：{{job}}",
+    "none_open": "现在没有要收的款。到项目页的“收款计划”里加。",
+    "check_bank": "先看一眼银行账户再去催：Forey 看不到你的账户。",
+    "later_sum_one": "{{count}} 笔，一共 {{sum}}",
+    "later_sum_other": "{{count}} 笔，一共 {{sum}}",
+    "unfold": "展开",
+    "fold": "收起",
+    "saving": "正在保存…",
+    "send_again": "再发一次",
+    "not_sure": "没等到回答，不知道记下没有。再发一次就行，不会重复记。",
+    "load_failed": "读不出来。看一下网络，再试一次。",
+    "not_refreshed": "没能刷新，下面是上次读到的。",
+    "unavailable": "服务器上还没有这个功能。",
+    "plan": {
+      "title": "收款计划",
+      "new_title": "加一笔款",
+      "contract": "合同金额",
+      "contract_with_gst": "合同金额（含GST）",
+      "sum_label": "单子上一共",
+      "sum": "单子上一共 {{sum}}",
+      "sum_same": "单子上一共 {{sum}}，和合同一样",
+      "empty": "还没有。照合同把每一笔写进来：叫什么、多少钱，知道的话再写大概哪天。",
+      "prompt": "把合同里的每一笔写进来。该要款了、过期了，首页会提示。",
+      "add": "+ 加一笔（阶段款、加项）",
+      "all_jobs": "所有项目要收的钱"
+    },
+    "figure": {
+      "received": "已收",
+      "waiting": "等客户付",
+      "not_asked": "还没要"
+    },
+    "group": {
+      "overdue": "过期没付",
+      "question": "可以要款了吗？",
+      "waiting": "等客户付",
+      "later": "以后的",
+      "no_day": "没写日期",
+      "no_plan": "有合同金额，还没有收款计划"
+    },
+    "badge": {
+      "received": "已收",
+      "overdue_one": "过期 {{count}} 天",
+      "overdue_other": "过期 {{count}} 天"
+    },
+    "line": {
+      "expected": "预计 {{day}}",
+      "expected_today": "预计今天",
+      "no_day": "没写日期",
+      "question": "可以要款了吗？",
+      "asked": "{{asked}} 要款，{{due}} 到期",
+      "due": "{{day}} 到期",
+      "overdue_one": "{{day}} 到期，过了 {{count}} 天",
+      "overdue_other": "{{day}} 到期，过了 {{count}} 天",
+      "received": "{{day}} 收到",
+      "received_parts_one": "分 {{count}} 次收到，最后一次 {{day}}",
+      "received_parts_other": "分 {{count}} 次收到，最后一次 {{day}}",
+      "partly": "付了 {{received}}，还差 {{open}}",
+      "part_of": "一共 {{amount}}，付了 {{received}}"
+    },
+    "action": {
+      "ask": "要款了",
+      "receive": "收到了",
+      "postpone": "还没好，改日期",
+      "edit": "修改",
+      "change": "改",
+      "take_back": "撤回",
+      "remove": "从单子上拿掉"
+    },
+    "receipt": {
+      "line": "{{day}} 收到 {{amount}}",
+      "by": "{{name}} 记的，{{when}}",
+      "taken_back": "{{name}} 撤回的，{{when}}"
+    },
+    "undo": {
+      "ask_title": "撤回这次要款？",
+      "ask_body": "这笔会变回“还没要”。原来的记录会留着。",
+      "receipt_title": "撤回 {{day}} 收到的 {{amount}}？",
+      "receipt_body": "不再算收到。它会留在下面，划掉。",
+      "remove_title": "把“{{name}}”从单子上拿掉？",
+      "remove_body": "App 里不再显示。原来的记录会留着。"
+    },
+    "twice": {
+      "title": "是不是同一笔钱？",
+      "body": "“{{name}}”已经记过：{{day}} 收到 {{amount}}。还要再记一次吗？",
+      "confirm": "是另一笔，记下"
+    },
+    "form": {
+      "name": "名称（照合同写）",
+      "name_example": "定金、框架、Lock-up",
+      "name_too_long": "最多 {{max}} 个字。",
+      "amount": "客户要付多少",
+      "amount_note": "有 GST 的项目，写含 GST 的数。",
+      "amount_unreadable": "写成 27500 或 27500.50 这样。",
+      "expected_on": "预计哪天要款（可以不写）",
+      "so_far": "合同 {{contract}}，单子上已经有 {{sum}}。",
+      "added": "加上了：{{name}} {{amount}}。",
+      "save_and_next": "保存，再加一笔",
+      "asked_amount": "要了多少",
+      "whole_amount": "写整笔的数，已经收到的 {{received}} 也算在里面。",
+      "not_above_received": "要比已经收到的 {{received}} 多。",
+      "below_received": "不能比已经收到的 {{received}} 少。",
+      "asked_on": "哪天要的款",
+      "due_on": "哪天到期",
+      "due_first": "到期日比要款那天还早。",
+      "to_come": "这一天还没到。",
+      "record_ask": "记下：{{day}} 要款 {{amount}}",
+      "received_amount": "收到多少",
+      "received_note": "写真正到你银行账户的数。Forey 看不到你的账户。",
+      "received_on": "哪天到账",
+      "too_much": "这笔只差 {{open}}。客户多付了的话，先把这笔的金额改大，或者把多的记到下一笔。",
+      "record_receipt": "记下：{{day}} 收到 {{amount}}",
+      "postpone_to": "哪天再问我",
+      "after_today": "选今天以后的一天。",
+      "record_postpone": "改到 {{day}}"
+    },
+    "leave": {
+      "title": "不保存就离开？",
+      "body": "填的内容会没掉。",
+      "not_sure": "可能已经记下，也可能没有。连上网以后，单子上会看到。",
+      "confirm": "离开",
+      "cancel": "留下"
+    },
+    "home": {
+      "line": "收款：{{parts}}",
+      "overdue_one": "{{count}} 笔过期",
+      "overdue_other": "{{count}} 笔过期",
+      "question_one": "{{count}} 笔可以要了吗？",
+      "question_other": "{{count}} 笔可以要了吗？",
+      "unread": "没能刷新"
+    },
+    "refused": {
+      "payment_not_found": "这笔已经不在单子上了。",
+      "receipt_not_found": "找不到这条收款记录。",
+      "job_not_found": "找不到这个项目。",
+      "payment_changed": "这笔刚才被改过了，没有保存。看一下现在的数字，再按一次。",
+      "key_reused": "这张表已经存过别的数字，这次没有保存。返回看一下单子。",
+      "payment_has_money": "这笔收到过钱，不能拿掉。要先撤回收到的钱。",
+      "received_in_full": "这笔已经收齐了。",
+      "below_received": "已经收到的比这个多。",
+      "above_outstanding": "这笔没差这么多。",
+      "name_missing": "写一个名称。",
+      "name_too_long": "名称太长了。",
+      "amount_missing": "写一个金额。",
+      "date_in_future": "这一天还没到。",
+      "date_too_far": "这一天太远了。",
+      "due_before_asked": "到期日比要款那天还早。",
+      "not_allowed": "只有管理员能看和改客户的付款。",
+      "other": "服务器没有接受，没有保存。"
     }
   }
 }

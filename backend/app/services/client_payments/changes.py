@@ -195,6 +195,7 @@ async def ask(
     await save(db, payment, user, rows)
     return await view_of(db, payment)
 
+
 async def take_back_ask(
     db: AsyncSession, *, user: User, payment_id: uuid.UUID, expected_version: int
 ) -> PaymentView:

@@ -1,0 +1,68 @@
+/** What a list says about a payment, below its name. */
+import type { TFunction } from 'i18next';
+
+import type { ClientPayment } from '../api/clientPayments';
+import { daysBetweenISO, formatDayShort } from '../util/dates';
+import { localizeJobStatus } from '../util/jobStatus';
+import { centsOf, money } from './amounts';
+import { stageOf } from './rules';
+
+const partHasArrived = (p: ClientPayment) => centsOf(p.received) > 0 && centsOf(p.outstanding) > 0;
+
+/** Part of it has arrived: how much, and how much has not. */
+export function partlyReceived(p: ClientPayment, t: TFunction): string[] {
+  if (!partHasArrived(p)) return [];
+  const amounts = { received: money(p.received), open: money(p.outstanding) };
+  return [t('clientPayments.line.partly', amounts)];
+}
+
+function expected(p: ClientPayment, today: string, t: TFunction): string {
+  if (p.expected_on === null) return t('clientPayments.line.no_day');
+  if (p.expected_on === today) return t('clientPayments.line.expected_today');
+  return t('clientPayments.line.expected', { day: formatDayShort(p.expected_on, today) });
+}
+
+/** In the list of its Job. */
+export function onItsJob(p: ClientPayment, today: string, t: TFunction): string[] {
+  const day = (iso: string | null) => (iso === null ? '' : formatDayShort(iso, today));
+  const stage = stageOf(p, today);
+  if (stage === 'received') {
+    const parts = p.receipts.filter((r) => r.taken_back_at === null).length;
+    const last = day(p.last_received_on);
+    return [
+      parts > 1
+        ? t('clientPayments.line.received_parts', { count: parts, day: last })
+        : t('clientPayments.line.received', { day: last }),
+    ];
+  }
+  if (p.asked_on !== null) {
+    const days = { asked: day(p.asked_on), due: day(p.due_on) };
+    return [t('clientPayments.line.asked', days), ...partlyReceived(p, t)];
+  }
+  const lines = [expected(p, today, t), ...partlyReceived(p, t)];
+  return stage === 'question' ? [...lines, t('clientPayments.line.question')] : lines;
+}
+
+/** In the list over all Jobs, whose headings say how it stands. The amount
+ * beside it is what is still open. */
+export function amongAll(p: ClientPayment, today: string, t: TFunction): string[] {
+  const lines: string[] = [];
+  if (p.due_on !== null) {
+    const day = formatDayShort(p.due_on, today);
+    const late = daysBetweenISO(p.due_on, today);
+    lines.push(
+      late > 0
+        ? t('clientPayments.line.overdue', { day, count: late })
+        : t('clientPayments.line.due', { day }),
+    );
+  } else if (p.expected_on !== null) {
+    lines.push(expected(p, today, t));
+  }
+  if (partHasArrived(p)) {
+    const amounts = { received: money(p.received), amount: money(p.amount) };
+    lines.push(t('clientPayments.line.part_of', amounts));
+  }
+  // The money is owed whether or not the Job is finished.
+  if (p.job.status !== 'active') lines.push(localizeJobStatus(p.job.status, t));
+  return lines;
+}

@@ -84,6 +84,8 @@ export type DatePillsProps = {
   onValidityChange?: (valid: boolean) => void;
   /** When true the pills + input are visually muted and not pressable. */
   disabled?: boolean;
+  /** Without the heading above the pills, where the form has its own. */
+  bare?: boolean;
 };
 
 export function DatePills({
@@ -91,8 +93,9 @@ export function DatePills({
   onChange,
   onValidityChange,
   disabled = false,
+  bare = false,
 }: DatePillsProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const today = todayISO();
   const yesterday = yesterdayISO();
@@ -250,7 +253,7 @@ export function DatePills({
 
   return (
     <View style={s.wrap}>
-      <Text style={s.label}>{t('capture.date_label')}</Text>
+      {bare ? null : <Text style={s.label}>{t('capture.date_label')}</Text>}
       <View style={s.row}>
         <Pill
           label={t('capture.date_today')}
@@ -269,7 +272,7 @@ export function DatePills({
         <Pill
           label={
             mode === 'custom'
-              ? customPillLabel(value, t('capture.date_custom'))
+              ? customPillLabel(value, t('capture.date_custom'), i18n?.language)
               : t('capture.date_custom')
           }
           active={mode === 'custom'}
@@ -359,14 +362,16 @@ export function DatePills({
 
 
 /** Spec 4.4: after picking, the pill itself echoes the date
- * (12/07 周日). Falls back to the plain label pre-pick. */
-function customPillLabel(iso: string, fallback: string): string {
+ * (12/07 周日, or 12/07 Sun in English). Falls back to the plain label
+ * pre-pick. */
+function customPillLabel(iso: string, fallback: string, language?: string): string {
   const parts = iso.split('-').map(Number);
   const y = parts[0], m = parts[1], d = parts[2];
   if (!y || !m || !d) return fallback;
   try {
     const date = new Date(y, m - 1, d);
-    const wk = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date);
+    const locale = language === 'zh' ? 'zh-CN' : 'en-AU';
+    const wk = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date);
     const dd = String(d).padStart(2, '0');
     const mm = String(m).padStart(2, '0');
     return dd + '/' + mm + ' ' + wk;

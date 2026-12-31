@@ -111,7 +111,7 @@
     "reopen_confirm_message": "The job becomes active again and new captures can match it.",
     "delete_cta": "Delete empty job",
     "delete_confirm_title": "Delete this job?",
-    "delete_confirm_message": "This permanently deletes the job. Only possible while it has no expenses and no site log entries.",
+    "delete_confirm_message": "This permanently deletes the job. Only possible while it has no expenses, no site log entries and no client payments.",
     "lifecycle_error": "Couldn't update job.",
     "details_title": "Job details",
     "tab_overview": "Overview",
@@ -1181,6 +1181,160 @@
       "unconfirmed": "We could not confirm that this was saved. Try again.",
       "job_changed": "The entry's job has just changed. Check the job, then add it.",
       "not_added": "Not added. Check the entry and try again."
+    }
+  },
+  "clientPayments": {
+    "title": "Client payments",
+    "one": "Payment",
+    "records": "What was recorded",
+    "on_job": "Payment schedule: {{job}}",
+    "none_open": "Nothing is open. Add payments on a job's page, under Payment schedule.",
+    "check_bank": "Look at your bank account before you chase it: Forey cannot see it.",
+    "later_sum_one": "{{count}} payment, {{sum}}",
+    "later_sum_other": "{{count}} payments, {{sum}}",
+    "unfold": "Show",
+    "fold": "Hide",
+    "saving": "Saving…",
+    "send_again": "Send again",
+    "not_sure": "No answer came back, so it may or may not be saved. Send it again: nothing is recorded twice.",
+    "load_failed": "Could not be read. Check the connection and try again.",
+    "not_refreshed": "Could not be refreshed. This is what was read last.",
+    "unavailable": "The server does not have this yet.",
+    "plan": {
+      "title": "Payment schedule",
+      "new_title": "Add a payment",
+      "contract": "Contract value",
+      "contract_with_gst": "Contract value, including GST",
+      "sum_label": "All payments on this list",
+      "sum": "This list adds up to {{sum}}",
+      "sum_same": "This list adds up to {{sum}}, the same as the contract",
+      "empty": "Nothing here yet. Enter each payment from the contract: its name, the amount and, if you know it, roughly when.",
+      "prompt": "Enter the payments from the contract. Home then tells you when it is time to ask for one, and when one is overdue.",
+      "add": "+ Add a payment (stage or extra work)",
+      "all_jobs": "Client payments on all jobs"
+    },
+    "figure": {
+      "received": "Received",
+      "waiting": "Waiting",
+      "not_asked": "Not asked yet"
+    },
+    "group": {
+      "overdue": "Overdue",
+      "question": "Can you ask for these yet?",
+      "waiting": "Waiting for the client",
+      "later": "Later",
+      "no_day": "No day set",
+      "no_plan": "Contract, but no payment schedule"
+    },
+    "badge": {
+      "received": "Received",
+      "overdue_one": "{{count}} day overdue",
+      "overdue_other": "{{count}} days overdue"
+    },
+    "line": {
+      "expected": "Expected {{day}}",
+      "expected_today": "Expected today",
+      "no_day": "No day set",
+      "question": "Can you ask for it yet?",
+      "asked": "Asked {{asked}}, due {{due}}",
+      "due": "Due {{day}}",
+      "overdue_one": "Due {{day}}, {{count}} day ago",
+      "overdue_other": "Due {{day}}, {{count}} days ago",
+      "received": "Received {{day}}",
+      "received_parts_one": "Received in {{count}} part, on {{day}}",
+      "received_parts_other": "Received in {{count}} parts, the last on {{day}}",
+      "partly": "{{received}} received, {{open}} to come",
+      "part_of": "{{received}} of {{amount}} received"
+    },
+    "action": {
+      "ask": "I've asked for it",
+      "receive": "Money received",
+      "postpone": "Not yet, move the day",
+      "edit": "Edit",
+      "change": "Change",
+      "take_back": "Take back",
+      "remove": "Take off the list"
+    },
+    "receipt": {
+      "line": "{{amount}} received {{day}}",
+      "by": "Entered by {{name}}, {{when}}",
+      "taken_back": "Taken back by {{name}}, {{when}}"
+    },
+    "undo": {
+      "ask_title": "Take back that you asked for it?",
+      "ask_body": "The payment goes back to not asked yet. The record of it is kept.",
+      "receipt_title": "Take back {{amount}}, received {{day}}?",
+      "receipt_body": "It no longer counts as received. It stays below, crossed out.",
+      "remove_title": "Take “{{name}}” off the list?",
+      "remove_body": "It is no longer shown in the app. The record of it is kept."
+    },
+    "twice": {
+      "title": "Is this the same money?",
+      "body": "{{amount}} is already recorded for “{{name}}”, received {{day}}. Record it once more?",
+      "confirm": "Other money, record it"
+    },
+    "form": {
+      "name": "Name, as in the contract",
+      "name_example": "Deposit, Frame, Lock-up",
+      "name_too_long": "At most {{max}} characters.",
+      "amount": "Amount the client pays",
+      "amount_note": "With GST, if the job has GST.",
+      "amount_unreadable": "Enter an amount like 27500 or 27500.50.",
+      "expected_on": "When you expect to ask for it (optional)",
+      "so_far": "Contract {{contract}}. On the list so far: {{sum}}.",
+      "added": "Added: {{name}}, {{amount}}.",
+      "save_and_next": "Save and add another",
+      "asked_amount": "Amount you asked for",
+      "whole_amount": "The whole payment, including the {{received}} already received.",
+      "not_above_received": "It has to be more than the {{received}} already received.",
+      "below_received": "It cannot be less than the {{received}} already received.",
+      "asked_on": "Day you asked",
+      "due_on": "Due day",
+      "due_first": "The due day is before the day you asked.",
+      "to_come": "That day has not come yet.",
+      "record_ask": "Record: asked for {{amount}} on {{day}}",
+      "received_amount": "Amount received",
+      "received_note": "What reached your bank account. Forey cannot see it.",
+      "received_on": "Day it arrived",
+      "too_much": "Only {{open}} is still open here. If the client paid more, raise this payment's amount first, or record the rest on the next payment.",
+      "record_receipt": "Record: {{amount}} received on {{day}}",
+      "postpone_to": "Ask me again on",
+      "after_today": "Choose a day after today.",
+      "record_postpone": "Move it to {{day}}"
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "body": "What you entered will be lost.",
+      "not_sure": "It may be saved already, or not. The list will show it once it can be read.",
+      "confirm": "Leave",
+      "cancel": "Stay"
+    },
+    "home": {
+      "line": "Client payments: {{parts}}",
+      "overdue_one": "{{count}} overdue",
+      "overdue_other": "{{count}} overdue",
+      "question_one": "can you ask for {{count}} yet?",
+      "question_other": "can you ask for {{count}} yet?",
+      "unread": "could not be refreshed"
+    },
+    "refused": {
+      "payment_not_found": "This payment is no longer on the list.",
+      "receipt_not_found": "That record could not be found.",
+      "job_not_found": "This job could not be found.",
+      "payment_changed": "This payment was changed in the meantime, so nothing was saved. Check how it stands now, then save again.",
+      "key_reused": "This form was already saved with other figures. Nothing was saved now. Go back and check the list.",
+      "payment_has_money": "Money was received for it, so it stays on the list. Take the money back first.",
+      "received_in_full": "This payment has been received in full.",
+      "below_received": "More than that has already been received.",
+      "above_outstanding": "That is more than is still open on this payment.",
+      "name_missing": "Enter a name.",
+      "name_too_long": "The name is too long.",
+      "amount_missing": "Enter an amount.",
+      "date_in_future": "That day has not come yet.",
+      "date_too_far": "That day is too far away.",
+      "due_before_asked": "The due day is before the day you asked.",
+      "not_allowed": "Only an admin can see and change client payments.",
+      "other": "The server did not accept this. Nothing was saved."
     }
   }
 }

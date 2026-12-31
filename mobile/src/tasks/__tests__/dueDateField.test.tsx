@@ -67,3 +67,20 @@ it('emptying the text makes it valid again', () => {
   act(() => typed(tree).props.onChangeText(''));
   expect(onValidityChange).toHaveBeenLastCalledWith(true);
 });
+
+it('a form can name the empty day itself, and one that needs a day offers no way to clear it', () => {
+  const draw = (field: React.ReactElement) => {
+    let tree: ReactTestRenderer | undefined;
+    act(() => {
+      tree = create(field);
+    });
+    const root = (tree as ReactTestRenderer).root;
+    return (id: string) => root.findAll((n) => n.props.testID === id && typeof n.type === 'string');
+  };
+  const field = { disabled: false, onChange: jest.fn() };
+  const empty = draw(<DueDateField {...field} value={null} noneLabel="No day set" />);
+  expect(empty('due-date-value')[0].props.children).toBe('No day set');
+  expect(draw(<DueDateField {...field} value="2026-10-17" />)('due-date-clear')).toHaveLength(1);
+  const needed = draw(<DueDateField {...field} value="2026-10-17" clearable={false} />);
+  expect(needed('due-date-clear')).toHaveLength(0);
+});
