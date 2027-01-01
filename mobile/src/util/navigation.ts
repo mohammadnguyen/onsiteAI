@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import { useRouter, type Href } from 'expo-router';
+import { useCallback, useRef } from 'react';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 
 /**
  * One-shot guarded back for pushed screens' custom back chevrons.
@@ -18,14 +18,35 @@ import { useRouter, type Href } from 'expo-router';
  *
  * The fallback replace covers deep-link / cold-launch entry where
  * there is no history to pop.
+ *
+ * While a screen is saving, another page can come on top of it: a tapped
+ * reminder opens one. GO_BACK closes whatever is on top, so it would take
+ * that page away and leave this screen without a way out. The screen goes
+ * back once it is in front again.
  */
 export function useOneShotBack(fallbackHref: Href): () => void {
   const router = useRouter();
   const firedRef = useRef(false);
+  const inFrontRef = useRef(true);
+  const waitingRef = useRef<(() => void) | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      inFrontRef.current = true;
+      waitingRef.current?.();
+      waitingRef.current = null;
+      return () => {
+        inFrontRef.current = false;
+      };
+    }, []),
+  );
   return () => {
     if (firedRef.current) return;
     firedRef.current = true;
-    if (router.canGoBack()) router.back();
-    else router.replace(fallbackHref);
+    const leave = () => {
+      if (router.canGoBack()) router.back();
+      else router.replace(fallbackHref);
+    };
+    if (inFrontRef.current) leave();
+    else waitingRef.current = leave;
   };
 }

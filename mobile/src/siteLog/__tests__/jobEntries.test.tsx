@@ -23,6 +23,7 @@ jest.mock('expo-router', () => ({
   },
   useRouter: () => mockRouter,
   useLocalSearchParams: () => ({ id: 'job-1' }),
+  useFocusEffect: () => undefined,
 }));
 jest.mock('react-native-safe-area-context', () => {
   const actual = jest.requireActual('react-native-safe-area-context');

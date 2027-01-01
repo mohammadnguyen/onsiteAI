@@ -14,7 +14,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 
@@ -43,6 +43,7 @@ import {
 } from '../../../src/util/format';
 import { resolveApiErrorMessage } from '../../../src/api/errors';
 import { localizeCategoryName } from '../../../src/util/category';
+import { useOneShotBack } from '../../../src/util/navigation';
 import { tokens } from '../../../src/ui/tokens';
 
 /**
@@ -159,7 +160,6 @@ function isPercentValid(current: string): boolean {
 
 export default function JobEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
   const { t } = useTranslation();
   // O2-B polish #8: errors route through the shared classifier —
   // timeout/offline render localized copy and the server's `detail`
@@ -358,16 +358,9 @@ export default function JobEditScreen() {
   // tap; a second GO_BACK after this screen popped is handled by the
   // tab navigator (backBehavior firstRoute) and would jump the user
   // to the Expenses tab. First call wins.
-  const backFiredRef = useRef(false);
-  const onBack = () => {
-    if (backFiredRef.current) return;
-    backFiredRef.current = true;
-    // back() pops to the job-details page (B4-1) — the screen that
-    // pushed us — which re-renders with refetched data. The replace
-    // fallback covers deep-link entry with no history.
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)/jobs');
-  };
+  // It pops to the job-details page (B4-1) — the screen that pushed
+  // us — which re-renders with refetched data.
+  const onBack = useOneShotBack('/(tabs)/jobs');
 
   const onSave = async () => {
     if (update.isPending) return;

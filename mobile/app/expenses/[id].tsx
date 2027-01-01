@@ -29,6 +29,7 @@ import { ReviewCorrectionsSheet } from '../../src/components/ReviewCorrectionsSh
 import { formatMoney } from '../../src/util/format';
 import { formatDateAU } from '../../src/util/dates';
 import { localizeCategoryName } from '../../src/util/category';
+import { useOneShotBack } from '../../src/util/navigation';
 import { useScaledStyles } from '../../src/ui/type';
 import { StatusBadge } from '../../src/ui/kit';
 import { tokens } from '../../src/ui/tokens';
@@ -107,17 +108,11 @@ export default function ExpenseDetailScreen() {
   // the Expenses tab. Two real double-fire windows: confirmThenBack's
   // 900ms timer racing a manual back-chevron tap, and a slow-network
   // delete resolving after the user backed out. First call wins.
-  const backFiredRef = useRef(false);
-  const onBack = () => {
-    if (backFiredRef.current) return;
-    backFiredRef.current = true;
-    // B4-1: job details is a pushed PAGE, so back() from here lands
-    // on whatever pushed us (job page, review queue, list, Home) with
-    // no special-casing — the old from=job/selectedJob return path is
-    // retired. Fallback covers deep-link entry.
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)/home' as unknown as Href);
-  };
+  // B4-1: job details is a pushed PAGE, so back() from here lands
+  // on whatever pushed us (job page, review queue, list, Home) with
+  // no special-casing — the old from=job/selectedJob return path is
+  // retired.
+  const onBack = useOneShotBack('/(tabs)/home' as unknown as Href);
 
   // O2-B polish #10: brief visible confirmation after Approve / Reject
   // before navigating back — on slow field networks the instant
