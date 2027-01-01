@@ -92,7 +92,7 @@ wc -l "$OUT/iphone-log.txt"
 xcrun simctl listapps "$phone" >/dev/null 2>&1 || true
 find "$HOME/Library/Logs/DiagnosticReports" -name 'Forey*' -exec cp {} "$OUT/" \; 2>/dev/null || true
 # Broken off: the pictures Xcode took by itself say why.
-if [ "$(grep -c 'RESULT of' "$OUT/report.txt" 2>/dev/null || true)" != "${#only[@]}" ]; then
+if [ "$(grep -c 'RESULT of' "$OUT/report.txt" 2>/dev/null || true)" -lt "${#only[@]}" ]; then
   xcrun xcresulttool export attachments --path "$work/trial.xcresult" --output-path "$OUT/attachments" >/dev/null 2>&1 || true
 fi
 kill "$server" || true
