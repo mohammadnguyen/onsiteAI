@@ -228,10 +228,16 @@ class Person: XCTestCase {
       faults.append("\(title): did not come")
       return
     }
-    say("  CAME \(String(format: "%.1f", -at.timeIntervalSinceNow)) s after the chosen minute began: \(it.label)")
+    let place = it.frame
+    say("  CAME \(String(format: "%.1f", -at.timeIntervalSinceNow)) s after the chosen minute began")
     picture("it came")
     guard let page else { return }
-    tap(it)
+    Patience.without {
+      phone.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+    }
+    say("  tapped at \(place)")
+    rest(3)
+    picture("just after the tap")
     let opened = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier == %@ OR label == %@", page, page))
       .firstMatch.waitForExistence(timeout: 20)

@@ -9,7 +9,7 @@ final class TodayTrial: Person {
     say("=== \(trial), iOS \(UIDevice.current.systemVersion)")
     signIn()
     notNow()
-    guard go("home-payments"), tapFirst("payment:"), go("payment-job"), go("plan-add") else { return finish() }
+    guard openForm() else { return finish() }
     let value = find("due-date-value")
     say("before: \(value.label)")
     guard go("due-date-pick") else { return finish() }
@@ -45,7 +45,44 @@ final class TodayTrial: Person {
       say("after a tap on tomorrow: \(value.label)")
       picture("after a tap on tomorrow")
     }
+
+    // Twice, with a heavy thumb: the second tap changes nothing any more.
+    guard value.label != empty, go("due-date-pick") else { return finish() }
+    picture("open with a day")
+    twice("due-date-clear")
+    say("Clear, tapped twice: \(value.label)")
+    picture("cleared with two taps")
+    if value.label != empty { faults.append("two taps on Clear leave \(value.label)") }
+    if app.datePickers.firstMatch.exists { say("the calendar is still open") } else { _ = go("due-date-pick") }
+    twice("due-date-today")
+    say("Today, tapped twice: \(value.label)")
+    picture("today with two taps")
+    if value.label == empty { faults.append("two taps on Today leave the field empty") }
+
+    // The largest text there is.
+    app.terminate()
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    app.launch()
+    notNow()
+    guard openForm(), go("due-date-pick") else { return finish() }
+    reach(find("due-date-pick"))
+    picture("largest text")
+    let button = find("due-date-today"), page = app.frame
+    say("largest text: value \(find("due-date-value").frame), pick \(find("due-date-pick").frame), today \(button.frame), page \(page.width) wide")
+    if !button.exists || button.frame.maxX > page.width { faults.append("largest text: Today is not wholly on the page") }
     finish()
+  }
+
+  private func openForm() -> Bool {
+    go("home-payments") && tapFirst("payment:") && go("payment-job") && go("plan-add")
+  }
+
+  private func twice(_ id: String) {
+    let button = find(id)
+    guard button.waitForExistence(timeout: 5) else { faults.append("no \(id)"); return }
+    say("\(id) stands at \(button.frame)")
+    button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+    rest(2)
   }
 
   /// The day in the calendar, by the words a screen reader says.
