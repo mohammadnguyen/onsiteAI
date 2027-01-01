@@ -2,13 +2,14 @@
 # One trial on one simulated iPhone: the app, the real server code over a
 # database of its own on the same machine, and somebody who taps.
 #
-#   trial.sh <folder with Forey.app> <iOS version, 26.2> <kind of iPhone>
+#   trial.sh <folder with Forey.app> <iOS version, 26.2> <kind of iPhone> <trial>
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$1/Forey.app"
 ios="$2"
 kind="$3"
+trial="$4"
 work="${RUNNER_TEMP:-/tmp}/trial"
 export OUT="/tmp/iphone-check-out"
 rm -rf "$work" "$OUT"
@@ -49,7 +50,7 @@ cd "$here/../backend"
 uv sync --frozen --quiet
 uv run --frozen alembic upgrade head >"$OUT/alembic.txt" 2>&1
 uv run --frozen python "$here/seed.py"
-uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port 8000 >"$OUT/server.txt" 2>&1 &
+uv run --frozen python "$here/serve.py" >"$OUT/server.txt" 2>&1 &
 server=$!
 for _ in $(seq 40); do curl -fs http://localhost:8000/healthz >/dev/null && break; sleep 1; done
 curl -fsS http://localhost:8000/healthz; echo
@@ -75,7 +76,7 @@ result=0
 TEST_RUNNER_OUT="$OUT" TEST_RUNNER_DEMO_WORD="$DEMO_WORD" \
   xcodebuild test-without-building -project "$work/Trial.xcodeproj" -scheme Trial \
   -destination "platform=iOS Simulator,id=$phone" -derivedDataPath "$work/dd" \
-  -parallel-testing-enabled NO -resultBundlePath "$work/trial.xcresult" >"$OUT/xcodebuild.txt" 2>&1 || result=$?
+  -only-testing:"Trial/$trial" -parallel-testing-enabled NO -resultBundlePath "$work/trial.xcresult" >"$OUT/xcodebuild.txt" 2>&1 || result=$?
 
 step "what it saw"
 cat "$OUT/report.txt" || true

@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: iphone-check
+  group: iphone-check-2
   cancel-in-progress: true
 
 defaults:
@@ -30,7 +30,7 @@ jobs:
           - name: before
             commit: 21485826037999ebda73870e520e1f57ea871f92
           - name: after
-            commit: 8203206461957dbe5e44b569bd1f572b0b1d78bd
+            commit: 4c96a72470a8214f450195b9953018d0129f6602
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       EXPO_PUBLIC_API_URL: http://localhost:8000
@@ -75,7 +75,7 @@ jobs:
           # It talks to this machine and to nothing else.
           grep -o '"apiUrl":"[^"]*"' Forey.app/EXConstants.bundle/app.config
           grep -q '"apiUrl":"http://localhost:8000"' Forey.app/EXConstants.bundle/app.config
-          ! grep -q 'fly.dev' Forey.app/main.jsbundle Forey.app/EXConstants.bundle/app.config
+          if grep -l 'fly\.dev' Forey.app/main.jsbundle Forey.app/EXConstants.bundle/app.config; then exit 1; fi
           tar -cf "$GITHUB_WORKSPACE/app.tar" Forey.app
 
       - uses: actions/upload-artifact@v7
@@ -86,19 +86,22 @@ jobs:
           if-no-files-found: error
 
   trial:
-    name: ${{ matrix.app }} on iOS ${{ matrix.phone.ios }}
+    name: ${{ matrix.trial }} ${{ matrix.app }} on iOS ${{ matrix.ios }}
     needs: app
-    runs-on: ${{ matrix.phone.machine }}
+    runs-on: ${{ matrix.ios == '26.2' && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        app: [before, after]
-        phone:
-          - { ios: "26.2", machine: macos-26, xcode: Xcode_26.2.app }
-          - { ios: "27.2", machine: xcode-27, xcode: Xcode_27.2.app }
+        include:
+          - { trial: JamTrial, app: before, ios: "26.2" }
+          - { trial: JamTrial, app: after, ios: "26.2" }
+          - { trial: WalkTrial, app: after, ios: "26.2" }
+          - { trial: ReminderTrial, app: after, ios: "26.2" }
+          - { trial: ReminderTrial, app: after, ios: "27.2" }
+          - { trial: WalkTrial, app: after, ios: "27.2" }
     env:
-      DEVELOPER_DIR: /Applications/${{ matrix.phone.xcode }}/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios }}.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
         with:
@@ -110,10 +113,10 @@ jobs:
       - name: Trial
         run: |
           tar -xf app/app.tar -C app
-          bash iphone-check/trial.sh "$PWD/app" "${{ matrix.phone.ios }}" "iPhone 17"
+          bash iphone-check/trial.sh "$PWD/app" "${{ matrix.ios }}" "iPhone 17" "${{ matrix.trial }}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: seen-${{ matrix.app }}-${{ matrix.phone.ios }}
+          name: seen-${{ matrix.trial }}-${{ matrix.app }}-${{ matrix.ios }}
           path: /tmp/iphone-check-out
           retention-days: 7
