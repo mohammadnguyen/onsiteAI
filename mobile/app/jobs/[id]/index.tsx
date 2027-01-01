@@ -28,9 +28,10 @@ import {
 } from '../../../src/api/hooks/useLabour';
 import { useMe } from '../../../src/api/hooks/useAuth';
 import { RecentCapturesList } from '../../../src/components/RecentCapturesList';
+import { CLIENT_PAYMENTS } from '../../../src/clientPayments/area';
 import { JobPaymentsCard } from '../../../src/clientPayments/JobPaymentsCard';
 import { useJobPayments } from '../../../src/clientPayments/queries';
-import { notOffered } from '../../../src/clientPayments/refusals';
+import { notOffered } from '../../../src/money/refusals';
 import { JobPvRow } from '../../../src/potentialVariations/JobPvRow';
 import { JobSiteLogCard } from '../../../src/siteLog/JobSiteLogCard';
 import { JobSiteLogList } from '../../../src/siteLog/JobSiteLogList';
@@ -202,7 +203,7 @@ export default function JobDetailScreen() {
     (jobExpenses.data?.items.length ?? 1) === 0 &&
     !siteLog.q.isLoading &&
     siteLog.rows.length === 0 &&
-    (payments.data?.payments.length === 0 || notOffered(payments.error));
+    (payments.data?.payments.length === 0 || notOffered(CLIENT_PAYMENTS, payments.error));
 
   const subline = data
     ? [

@@ -5,7 +5,7 @@
  * The real pages, request functions, query cache and words; only the server
  * is the test's. Lives under src/ because a file under app/ is a route.
  */
-import { act, type ReactTestRenderer } from 'react-test-renderer';
+import { act } from 'react-test-renderer';
 import React from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 
@@ -19,20 +19,14 @@ const mockRouter = {
   canGoBack: () => true,
 };
 let mockParams: Record<string, string> = {};
-let mockLoseFocus: () => void = () => undefined;
 jest.mock('expo-router', () => ({
   get router() {
     return mockRouter;
   },
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
-  useFocusEffect: (cb: () => () => void) => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const react = require('react') as typeof import('react');
-    react.useEffect(() => {
-      mockLoseFocus = cb();
-    }, [cb]);
-  },
+  useFocusEffect: (cb: () => void) =>
+    require('../../money/__tests__/moves').expoRouter.useFocusEffect(cb),
 }));
 const mockDispatch = jest.fn();
 jest.mock('@react-navigation/native', () => ({
@@ -58,6 +52,21 @@ jest.mock('../../api/client', () => require('../../siteLog/__tests__/support/fak
 
 import type { ClientPayment } from '../../api/clientPayments';
 import { initI18n, setLanguage } from '../../i18n';
+import { moves } from '../../money/__tests__/moves';
+import {
+  calendar,
+  canSave,
+  day,
+  field,
+  pickDay,
+  problem,
+  saveLabel,
+  saveTwiceAtOnce,
+  shortDay,
+  tapDay,
+  type,
+  words,
+} from '../../money/__tests__/support';
 import { held, httpError, noSignal, server } from '../../siteLog/__tests__/support/fakeServer';
 import {
   ADMIN,
@@ -65,8 +74,8 @@ import {
   freshCache,
   job,
   linesIn,
-  linesOf,
   press,
+  readAgain,
   render,
   shown,
   signIn,
@@ -79,7 +88,7 @@ import PostponeScreen from '../../../app/client-payments/[id]/postpone';
 import ReceiveScreen from '../../../app/client-payments/[id]/receive';
 import NewScreen from '../../../app/client-payments/new';
 import { withSums } from '../queries';
-import { day, payment, receipt, shortDay, takenBack } from './support';
+import { payment, receipt, takenBack } from './support';
 
 const LIST = 'GET /jobs/job-1/client-payments';
 const ADD = 'POST /jobs/job-1/client-payments';
@@ -100,6 +109,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  moves.reset();
   mockGuardWhenLeaving = [];
   mockParams = { id: 'p1' };
   server.reset();
@@ -115,54 +125,6 @@ function has(...payments: ClientPayment[]): ClientPayment {
   server.on('GET /client-payments/p1', () => payments[0]);
   server.on(LIST, () => withSums(payments));
   return payments[0];
-}
-
-const saveLabel = (tree: ReactTestRenderer) => linesIn(tree, 'payment-save').join('');
-const canSave = (tree: ReactTestRenderer) => !shown(tree, 'payment-save')[0].props.disabled;
-const problem = (tree: ReactTestRenderer) => linesIn(tree, 'payment-problem').join('');
-const words = (tree: ReactTestRenderer) => linesOf(tree.root).join('\n');
-
-function field(tree: ReactTestRenderer, id: string) {
-  const input = shown(tree, id).find((n) => typeof n.props.onChangeText === 'function');
-  if (!input) throw new Error(`no field ${id}`);
-  return input.props as { value: string; editable: boolean; onChangeText: (t: string) => void };
-}
-
-async function type(tree: ReactTestRenderer, id: string, text: string): Promise<void> {
-  if (!field(tree, id).editable) throw new Error(`closed: ${id}`);
-  await act(async () => field(tree, id).onChangeText(text));
-  await flush();
-}
-
-type Calendar = { disabled: boolean; onChange: (event: { type: string }, day: Date) => void };
-const calendar = (tree: ReactTestRenderer, id: string) => shown(tree, id)[0].props as Calendar;
-
-/** Tap a day in an open calendar, whether or not it is closed to taps. */
-async function tapDay(tree: ReactTestRenderer, id: string, iso: string): Promise<void> {
-  const [y, m, d] = iso.split('-').map(Number);
-  await act(async () => calendar(tree, id).onChange({ type: 'set' }, new Date(y, m - 1, d)));
-  await flush();
-}
-
-/** Choose a day in the calendar below "due" or "expected". */
-async function pickDay(tree: ReactTestRenderer, iso: string): Promise<void> {
-  await press(tree, 'due-date-pick');
-  await tapDay(tree, 'due-date-picker', iso);
-}
-
-/** The phone reads by itself, as it does when the app comes to the front. */
-async function readAgain(): Promise<void> {
-  await act(async () => client.invalidateQueries());
-  await flush();
-}
-
-async function saveTwiceAtOnce(tree: ReactTestRenderer): Promise<void> {
-  const { onPress } = shown(tree, 'payment-save')[0].props;
-  await act(async () => {
-    onPress();
-    onPress();
-  });
-  await flush();
 }
 
 describe('asked for it', () => {
@@ -706,10 +668,13 @@ it('an answer that comes when another page is in front does not close that page'
   server.on(RECEIVE, () => answer.answer);
   const tree = await render(<ReceiveScreen />);
   await press(tree, 'payment-save');
-  mockLoseFocus();
+  act(() => moves.loseFocus());
   await act(async () => answer.give(payment('p1', { version: 2 })));
   await flush();
   expect(mockRouter.back).not.toHaveBeenCalled();
+  // Back on this one: it is saved, so there is nothing left to do here.
+  act(() => moves.regainFocus());
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });
 
 it('"leave" does nothing any more once the save has closed the page', async () => {

@@ -12,6 +12,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useMe } from '../../src/api/hooks/useAuth';
 import { resolveApiErrorMessage } from '../../src/api/errors';
@@ -62,7 +63,8 @@ import { SummaryView } from '../../src/components/labour/SummaryView';
  * admins edit anything; contributors only their OWN entries dated today
  * or later. The mirror uses device-local "today" for UI hints only.
  *
- * Attendance/hours/days language only. No payroll concepts anywhere.
+ * Attendance/hours/days language only. No payroll concepts anywhere, but
+ * for the builder's link to pay day in the title row (DEC-PAYDAY-001).
  */
 
 // In-session memory of the last job picked lives in the
@@ -552,6 +554,16 @@ export default function LabourScreen() {
       <View style={s.tabHeader}>
         <View style={s.titleRow}>
           <Text style={s.title}>{t('labour.title')}</Text>
+          {isAdmin ? (
+            <TouchableOpacity
+              onPress={() => router.navigate('/pay-day' as never)}
+              accessibilityRole="button"
+              hitSlop={10}
+              testID="labour-pay-day"
+            >
+              <Text style={s.titleLink}>{`${t('payDay.title')} ›`}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
         {/* B4-2: second-level tabs (preview parity). Admin sees all
             four; contributors attendance+records only. Rendered OUTSIDE
@@ -780,6 +792,7 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 4,
   },
+  titleLink: { fontSize: 15, fontWeight: '700', color: tokens.primary },
   // B4-2: fixed header region (title + subtabs) above the per-tab
   // scroll containers.
   tabHeader: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 6 },

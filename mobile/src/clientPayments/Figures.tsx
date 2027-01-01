@@ -2,9 +2,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { JobClientPayments } from '../api/clientPayments';
+import { centsOf, money } from '../money/amounts';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
-import { centsOf, money } from './amounts';
 
 /**
  * How far a Job's payments are: received, asked for and still open, not

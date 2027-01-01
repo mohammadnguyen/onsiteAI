@@ -1,4 +1,5 @@
 import { queryClient } from '../api/queryClient';
+import { useReminders } from '../reminders/store';
 import { useFailuresStore } from './failures';
 import { useSiteLogDrafts } from './siteLogDrafts';
 import { useTaskPendingCreates } from './taskPendingCreates';
@@ -39,6 +40,9 @@ export function resetSessionState(): void {
   filters.setDatePreset('all');
   filters.setSupplierId(null);
   filters.setCategoryId(null);
+  // The reminders planned on this phone. Whether this account wants them is
+  // kept, so they are back once it has signed in again.
+  void useReminders.getState().clear();
 }
 
 /**

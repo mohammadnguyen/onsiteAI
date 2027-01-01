@@ -2,10 +2,10 @@
 import type { TFunction } from 'i18next';
 
 import type { ClientPayment } from '../api/clientPayments';
+import { centsOf, money } from '../money/amounts';
 import { daysBetweenISO, formatDayShort } from '../util/dates';
 import { localizeJobStatus } from '../util/jobStatus';
-import { centsOf, money } from './amounts';
-import { stageOf } from './rules';
+import { stageOf, type Stage } from './rules';
 
 const partHasArrived = (p: ClientPayment) => centsOf(p.received) > 0 && centsOf(p.outstanding) > 0;
 
@@ -48,6 +48,22 @@ export function onItsJob(p: ClientPayment, today: string, t: TFunction): string[
   const lines = standing(p, today, t);
   if (stage === 'question') return [...lines, t('clientPayments.line.question')];
   return stage === 'no_day' ? [t('clientPayments.line.no_day'), ...lines] : lines;
+}
+
+/** How many are overdue, and for how many the question is due: that one is a
+ * question and not a finding, so the two are counted apart. */
+export function counted(
+  { overdue, question }: Pick<Record<Stage, readonly ClientPayment[]>, 'overdue' | 'question'>,
+  t: TFunction,
+): string[] {
+  const parts: string[] = [];
+  if (overdue.length > 0) {
+    parts.push(t('clientPayments.home.overdue', { count: overdue.length }));
+  }
+  if (question.length > 0) {
+    parts.push(t('clientPayments.home.question', { count: question.length }));
+  }
+  return parts;
 }
 
 /** In the list over all Jobs, whose headings say how it stands. The amount

@@ -1184,6 +1184,28 @@
       "not_added": "没有加入。请核对这条记录后再试。"
     }
   },
+  "money": {
+    "saving": "正在保存…",
+    "send_again": "再发一次",
+    "not_sure": "没等到回答，不知道记下没有。再发一次就行，不会重复记。",
+    "load_failed": "读不出来。看一下网络，再试一次。",
+    "not_refreshed": "没能刷新，下面是上次读到的。",
+    "unavailable": "服务器上还没有这个功能。",
+    "refused": "服务器没有接受，没有保存。",
+    "amount_unreadable": "写成 27500 或 27500.50 这样。",
+    "to_come": "这一天还没到。",
+    "take_back": "撤回",
+    "recorded_by": "{{name}} 记的，{{when}}",
+    "taken_back_by": "{{name}} 撤回的，{{when}}",
+    "unread": "没能刷新",
+    "leave": {
+      "title": "不保存就离开？",
+      "body": "填的内容会没掉。",
+      "not_sure": "可能已经记下，也可能没有。连上网以后，页面上会看到。",
+      "confirm": "离开",
+      "cancel": "留下"
+    }
+  },
   "clientPayments": {
     "title": "要收的钱",
     "one": "一笔款",
@@ -1195,13 +1217,7 @@
     "later_sum_other": "{{count}} 笔，一共 {{sum}}",
     "unfold": "展开",
     "fold": "收起",
-    "saving": "正在保存…",
-    "send_again": "再发一次",
-    "not_sure": "没等到回答，不知道记下没有。再发一次就行，不会重复记。",
-    "load_failed": "读不出来。看一下网络，再试一次。",
-    "not_refreshed": "没能刷新，下面是上次读到的。",
     "job_unread": "项目本身没刷新出来：名字和合同金额可能没有，也可能是旧的。",
-    "unavailable": "服务器上还没有这个功能。",
     "plan": {
       "title": "收款计划",
       "new_title": "加一笔款",
@@ -1253,13 +1269,10 @@
       "postpone": "还没好，改日期",
       "edit": "修改",
       "change": "改",
-      "take_back": "撤回",
       "remove": "从单子上拿掉"
     },
     "receipt": {
-      "line": "{{day}} 收到 {{amount}}",
-      "by": "{{name}} 记的，{{when}}",
-      "taken_back": "{{name}} 撤回的，{{when}}"
+      "line": "{{day}} 收到 {{amount}}"
     },
     "undo": {
       "ask_title": "撤回这次要款？",
@@ -1282,7 +1295,6 @@
       "amount": "客户要付多少",
       "amount_note": "有 GST 的项目，写含 GST 的数。",
       "amount_asked_note": "这笔 {{day}} 已经要过款。改了金额，要款的数也跟着变。",
-      "amount_unreadable": "写成 27500 或 27500.50 这样。",
       "expected_on": "预计哪天要款（可以不写）",
       "so_far": "合同 {{contract}}，单子上已经有 {{sum}}。",
       "added": "加上了：{{name}} {{amount}}。",
@@ -1294,7 +1306,6 @@
       "asked_on": "哪天要的款",
       "due_on": "哪天到期",
       "due_first": "到期日比要款那天还早。",
-      "to_come": "这一天还没到。",
       "record_ask": "记下：{{day}} 要款 {{amount}}",
       "received_amount": "收到多少",
       "received_note": "写真正到你银行账户的数。Forey 看不到你的账户。",
@@ -1305,20 +1316,12 @@
       "after_today": "选今天以后的一天。",
       "record_postpone": "改到 {{day}}"
     },
-    "leave": {
-      "title": "不保存就离开？",
-      "body": "填的内容会没掉。",
-      "not_sure": "可能已经记下，也可能没有。连上网以后，单子上会看到。",
-      "confirm": "离开",
-      "cancel": "留下"
-    },
     "home": {
       "line": "收款：{{parts}}",
       "overdue_one": "{{count}} 笔过期",
       "overdue_other": "{{count}} 笔过期",
       "question_one": "{{count}} 笔可以要了吗？",
-      "question_other": "{{count}} 笔可以要了吗？",
-      "unread": "没能刷新"
+      "question_other": "{{count}} 笔可以要了吗？"
     },
     "refused": {
       "payment_not_found": "这笔已经不在单子上了。",
@@ -1337,8 +1340,184 @@
       "date_in_future": "这一天还没到。",
       "date_too_far": "这一天太远了。",
       "due_before_asked": "到期日比要款那天还早。",
-      "not_allowed": "只有管理员能看和改客户的付款。",
-      "other": "服务器没有接受，没有保存。"
+      "not_allowed": "只有管理员能看和改客户的付款。"
+    }
+  },
+  "payDay": {
+    "title": "发工资",
+    "one": "记过的一笔",
+    "intro": "定好哪天发工资。到了那天，这里会列出谁、做了几天、按工时是多少钱。钱还是你自己付，付了在这里记一下。",
+    "set_up": "设置发薪日",
+    "is_off": "发薪日关掉了：没有名单，也不提醒。以前记的都留着。",
+    "turn_on": "重新打开",
+    "note": "金额按工时记录算，记的时候可以改。没有扣税，也不算 super。记了付过，不会变成一笔支出。",
+    "counted_from": "{{day}} 以前的工时不上名单。在设置里可以改。",
+    "left_out": "没放在名单上：{{names}}。在设置里可以放回来。",
+    "last_one": "上一次：{{day}}，{{count}} 个人，{{amount}}",
+    "last_other": "上一次：{{day}}，{{count}} 个人，{{amount}}",
+    "list": {
+      "title": "发薪日 {{day}}",
+      "today": "今天是发薪日，{{day}}",
+      "period": "发 {{first}} 到 {{last}} 的工时",
+      "early": "还没到发薪日。现在记，就是提前付。",
+      "open_one": "还有 {{count}} 个人，按工时",
+      "open_other": "还有 {{count}} 个人，按工时",
+      "paid_one": "付了 {{count}} 个人",
+      "paid_other": "付了 {{count}} 个人",
+      "no_amount_one": "里面 {{count}} 个人有工时没填时薪，没算进去。",
+      "no_amount_other": "里面 {{count}} 个人有工时没填时薪，没算进去。",
+      "still_coming": "这几天的工时还在记。现在就付也行，后面再记的会再列出来。",
+      "done": "这张名单上的都记过了。",
+      "none": "现在没有要发的工时。记了出勤，这里就会有名单。",
+      "paid_title": "付过的"
+    },
+    "line": {
+      "work_one": "{{count}} 天，{{hours}} 小时",
+      "work_other": "{{count}} 天，{{hours}} 小时",
+      "without_rate_one": "{{count}} 条工时没填时薪，算不出金额",
+      "without_rate_other": "{{count}} 条工时没填时薪，算不出金额",
+      "without_hours_one": "{{count}} 条工时没填时间，按一天 {{hours}} 小时算",
+      "without_hours_other": "{{count}} 条工时没填时间，按一天 {{hours}} 小时算",
+      "over_a_day": "同一天记了不止一天：{{days}}",
+      "earlier": "里面有更早的工时：{{days}}",
+      "paid_before": "{{days}} 已经付过一次，看清楚再付",
+      "more_days": "{{days}}，还有 {{more}} 天",
+      "changed": "记了以后，工时又改过"
+    },
+    "badge": {
+      "no_rate": "没填时薪",
+      "paid_before": "可能付过了",
+      "paid": "已付 {{day}}",
+      "taken_back": "撤回了"
+    },
+    "action": {
+      "paid": "付了",
+      "enter_amount": "填金额",
+      "all": "全部付了",
+      "leave_out": "以后不放在名单上",
+      "put_back": "放回名单",
+      "turn_off": "关掉发薪日",
+      "older": "更早的"
+    },
+    "form": {
+      "amount": "付了多少",
+      "by_hours": "按工时是 {{cost}}，可以改。",
+      "no_rate": "有工时没填时薪，算不出来。写你付的数。现在去补时薪，只管以后记的工时。",
+      "paid_on": "哪天付的",
+      "record": "记下：{{day}} 付 {{name}} {{amount}}",
+      "days": "包含这些工时",
+      "gone": "这个人现在不在这张名单上了：可能已经记过，也可能名单改了。返回看一下现在的名单。",
+      "same_work": "要是同一份活，别再付：到“以前的发薪日”把之前那笔撤回，再重新记一次，这些工时就算在里面了。"
+    },
+    "all": {
+      "title": "几个人一起记",
+      "hint": "还没付的，把勾去掉。金额要改的，也去掉，回到名单上一个一个记。",
+      "without": "这几个人要一个一个记（没有金额，或者有一天可能付过了）：{{names}}。",
+      "none": "名单上没有能一起记的人。",
+      "over": "现在的名单是另一个发薪日的。返回看一下。",
+      "record_one": "记下：{{day}} 付 {{count}} 个人，一共 {{amount}}",
+      "record_other": "记下：{{day}} 付 {{count}} 个人，一共 {{amount}}"
+    },
+    "day": {
+      "no_hours_one": "{{count}} 天，没填时间，按 {{hours}} 小时算",
+      "no_hours_other": "{{count}} 天，没填时间，按 {{hours}} 小时算",
+      "rate": "一小时 {{rate}}",
+      "no_rate": "没填时薪",
+      "now": "现在是：{{work}}",
+      "deleted": "这条工时后来删掉了"
+    },
+    "payment": {
+      "by_hours": "当时按工时是 {{cost}}",
+      "no_rate": "当时有工时没填时薪，没有按工时的数",
+      "changed": "记了以后，工时又改过。下面写着当时是多少、现在是多少。这里不会自己变。",
+      "take_back_title": "撤回：付 {{name}} {{amount}}？",
+      "take_back_body": "这些工时会回到名单上。这笔记录留着，划掉显示。",
+      "taken_back": "撤回了，这笔不算数。"
+    },
+    "past": {
+      "title": "以前的发薪日",
+      "none": "还没有记过。"
+    },
+    "settings": {
+      "title": "发薪日设置",
+      "frequency": "多久发一次",
+      "weekly": "每周",
+      "fortnightly": "每两周",
+      "monthly": "每月",
+      "next": "下一个发薪日",
+      "no_day": "还没选",
+      "month_end": "短的月份没有这一天，就在那个月的最后一天。",
+      "up_to": "发哪几天的工时",
+      "before_weekly": "发薪日之前的整一周（周一到周日）",
+      "before_fortnightly": "发薪日之前的整两周（周一到周日）",
+      "before_monthly": "发薪日之前的整一个月",
+      "pay_day": "一直到发薪日当天",
+      "from": "从哪天的工时算起",
+      "from_note": "这天以前的工时不上名单。",
+      "from_first": "从第一次要发的那几天算起，更早的工时不上名单。保存以后，这里可以改成别的日子。",
+      "from_again": "保存以后，这里会写从哪天的工时算起，可以改。",
+      "saved": "保存了。下一个发薪日：{{day}}。",
+      "turn_off_title": "关掉发薪日？",
+      "turn_off_body": "不再有名单，也不再提醒。记过的都留着，以后可以重新打开。",
+      "left_out": "没放在名单上的人",
+      "put_back_from": "从哪天的工时起",
+      "put_back_from_day": "放回名单，从 {{day}} 的工时起",
+      "list_from": "名单本来就从 {{day}} 的工时算起，更早的不会出现。"
+    },
+    "leave_out": {
+      "title": "以后不把 {{name}} 放在名单上？",
+      "body": "比如自己开账单给你的人。出勤照样记，不会少。以后可以在发薪日设置里放回来。"
+    },
+    "home": {
+      "line": "发工资：{{parts}}",
+      "today_one": "就是今天，还有 {{count}} 个人",
+      "today_other": "就是今天，还有 {{count}} 个人",
+      "late_one": "{{day}} 的名单上还有 {{count}} 个人",
+      "late_other": "{{day}} 的名单上还有 {{count}} 个人"
+    },
+    "refused": {
+      "payment_not_found": "找不到这笔记录。",
+      "taken_back": "这笔已经记下过，后来又撤回了，这次没有保存。返回看一下名单。",
+      "worker_not_found": "找不到这个工人。",
+      "settings_changed": "设置刚才被改过了，没有保存。看一下现在的设置，再按一次。",
+      "list_changed": "名单刚才变了，没有保存，一个人也没有记下。看一下现在的工时和金额，对的话再记。",
+      "key_reused": "这张表已经存过别的数字，这次没有保存。返回看一下名单。",
+      "pay_day_missing": "选下一个发薪日。",
+      "pay_day_in_past": "下一个发薪日不能是过去的日子。",
+      "date_too_far": "这一天太远了。",
+      "date_in_future": "这一天还没到。",
+      "counted_from_too_late": "算起的那天不能晚于下一个发薪日。",
+      "worker_twice": "同一个人写了两次，没有保存。",
+      "key_twice": "同一笔写了两次，没有保存。",
+      "not_allowed": "只有管理员能看和改发工资的记录。"
+    },
+    "comma": "、"
+  },
+  "reminders": {
+    "switch": "这台手机提醒我",
+    "time": "提醒时间",
+    "about": {
+      "payDay": "到了发薪日，手机会弹出提醒。上面不显示名字和金额。",
+      "clientPayments": "预计要款的那天，还有过期的第一天，手机会弹出提醒。上面不显示名字和金额。"
+    },
+    "next": "下一次：{{day}} {{time}}。",
+    "today": "今天",
+    "none": "现在没有排好的提醒。",
+    "not_asked": "这台手机还没有允许 Forey 提醒。",
+    "allow": "允许",
+    "denied": "这台手机现在不让 Forey 提醒。到手机设置里点“通知”，打开“允许通知”，再勾上至少一个显示的地方。",
+    "phone_settings": "打开手机设置",
+    "failed": "手机没有接受提醒。把上面的开关关掉，再打开试一次。",
+    "only_iphone": "只有 iPhone 能提醒。",
+    "notice": {
+      "payDay": {
+        "title": "今天发工资",
+        "body": "打开 Forey 看名单"
+      },
+      "clientPayments": {
+        "title": "收款",
+        "body": "{{parts}}\n打开 Forey 看是哪笔"
+      }
     }
   }
 }

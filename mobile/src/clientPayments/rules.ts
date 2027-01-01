@@ -3,8 +3,8 @@
  * the reader's own day. Worked out when it is shown; never stored, never sent.
  */
 import type { ClientPayment, ClientPaymentReceipt } from '../api/clientPayments';
+import { centsOf } from '../money/amounts';
 import { daysBetweenISO } from '../util/dates';
-import { centsOf } from './amounts';
 
 /**
  * `question`: the expected day has come, and only the builder knows whether

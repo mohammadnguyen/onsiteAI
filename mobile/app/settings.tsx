@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  ScrollView,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useRouter, type Href } from 'expo-router';
@@ -143,7 +150,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom', 'left', 'right']}>
-      <View style={s.wrap}>
+      <ScrollView contentContainerStyle={s.wrap}>
         <View style={s.headerRow}>
           <TouchableOpacity
             onPress={onBack}
@@ -259,6 +266,19 @@ export default function SettingsScreen() {
             </View>
           </TouchableOpacity>
         ) : null}
+        {isAdmin ? (
+          <TouchableOpacity
+            style={s.card}
+            onPress={() => router.push('/pay-day' as unknown as Href)}
+            testID="settings-pay-day-entry"
+            accessibilityRole="button"
+          >
+            <View style={s.entryRow}>
+              <Text style={s.cardValue}>{t('payDay.title')}</Text>
+              <Text style={s.entryChevron}>{'›'}</Text>
+            </View>
+          </TouchableOpacity>
+        ) : null}
 
         {isAdmin ? (
           <Text style={s.groupLabel}>{t('settings.data')}</Text>
@@ -326,14 +346,14 @@ export default function SettingsScreen() {
         >
           <Text style={s.logoutText}>{t('settings.logout')}</Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const base = StyleSheet.create({
   safe: { flex: 1, backgroundColor: tokens.bg },
-  wrap: { flex: 1, padding: 20 },
+  wrap: { padding: 20 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 20 },
   backBtn: { minWidth: 44, minHeight: 44, justifyContent: 'center' },
   backChevron: { fontSize: 30, lineHeight: 32, color: tokens.ink2 },

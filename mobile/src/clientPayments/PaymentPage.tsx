@@ -4,11 +4,12 @@ import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import type { ClientPayment } from '../api/clientPayments';
+import { money } from '../money/amounts';
+import { Page, Read } from '../money/Page';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { useToday } from '../util/useToday';
-import { money } from './amounts';
-import { Page, Read } from './Page';
+import { CLIENT_PAYMENTS } from './area';
 import { usePayment } from './queries';
 import { standing } from './wording';
 
@@ -27,7 +28,7 @@ export function PaymentPage({
   const q = usePayment(id ?? null);
   return (
     <Page title={title} fallback={`/client-payments/${id}`}>
-      <Read q={q}>
+      <Read area={CLIENT_PAYMENTS} q={q}>
         {(p) => (
           <>
             <View>

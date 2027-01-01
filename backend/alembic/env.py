@@ -23,6 +23,7 @@ from app.models import (  # noqa: F401  # ensure metadata is registered
     job_audit_log,
     labour,
     org_settings,
+    pay_day,
     potential_variation,
     review_queue,
     site_log,

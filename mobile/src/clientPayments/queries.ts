@@ -8,12 +8,13 @@ import {
   type JobClientPayments,
   type OpenClientPayments,
 } from '../api/clientPayments';
+import { centsOf } from '../money/amounts';
 import { useAuthStore } from '../store/auth';
-import { centsOf } from './amounts';
+import { CLIENT_PAYMENTS } from './area';
 
 /** Everything about client payments sits under this key: one change to a
  * payment makes all of it old. */
-export const PAYMENTS_KEY = ['client-payments'];
+export const PAYMENTS_KEY = CLIENT_PAYMENTS.key;
 const OPEN_KEY = [...PAYMENTS_KEY, 'open'];
 const jobKey = (jobId: string) => [...PAYMENTS_KEY, 'job', jobId];
 const oneKey = (id: string) => [...PAYMENTS_KEY, 'one', id];
@@ -30,6 +31,11 @@ export function useJobPayments(jobId: string | null) {
 export function useOpenPayments() {
   const accessToken = useAuthStore((s) => s.accessToken);
   return useQuery({ queryKey: OPEN_KEY, queryFn: listOpenPayments, enabled: !!accessToken });
+}
+
+/** The same list as it was read last, by whichever page did. Asks for nothing. */
+export function useOpenPaymentsAsRead() {
+  return useQuery({ queryKey: OPEN_KEY, queryFn: listOpenPayments, enabled: false });
 }
 
 /** The payment as the lists already on the phone have it, the newest of them. */

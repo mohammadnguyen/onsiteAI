@@ -6,7 +6,7 @@ import { PrimaryButton } from '../ui/kit';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { typedAmount } from './amounts';
-import type { PaymentSaver } from './useSavePayment';
+import type { Saver } from './useSave';
 
 type Below = {
   /** Worth knowing. */
@@ -69,10 +69,20 @@ export function AmountField({ problem, ...rest }: TypedProps) {
   return (
     <TextField
       {...rest}
-      problem={unreadable ? t('clientPayments.form.amount_unreadable') : problem}
+      problem={unreadable ? t('money.amount_unreadable') : problem}
       keyboard="decimal-pad"
     />
   );
+}
+
+/** Why the last try did not go through. */
+export function Problem({ saver }: { saver: Saver }) {
+  const s = useScaledStyles(base);
+  return saver.problem ? (
+    <Text style={s.problem} testID="payment-problem">
+      {saver.problem}
+    </Text>
+  ) : null;
 }
 
 /**
@@ -85,29 +95,24 @@ export function SaveButton({
   ready,
   onSave,
 }: {
-  saver: PaymentSaver;
+  saver: Saver;
   label: string;
   /** The fields hold something that can be saved. */
   ready: boolean;
   onSave: () => void;
 }) {
-  const s = useScaledStyles(base);
   const { t } = useTranslation();
-  const { phase, problem } = saver;
+  const { phase } = saver;
   const unsure = phase === 'unsure';
   return (
     <>
-      {problem ? (
-        <Text style={s.problem} testID="payment-problem">
-          {problem}
-        </Text>
-      ) : null}
+      <Problem saver={saver} />
       <PrimaryButton
         label={
           phase === 'sending'
-            ? t('clientPayments.saving')
+            ? t('money.saving')
             : unsure
-              ? t('clientPayments.send_again')
+              ? t('money.send_again')
               : label
         }
         onPress={unsure ? saver.again : onSave}

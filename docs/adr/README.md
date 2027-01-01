@@ -77,3 +77,4 @@ adding a new test, fixing a bug, renaming a variable.
 | [0003](./0003-staging-deployment-strategy.md) | Staging Deployment Strategy | Accepted |
 | [0004](./0004-mobile-testflight-distribution.md) | Mobile TestFlight Distribution | Accepted |
 | [0005](./0005-ai-suggestions-in-the-backend.md) | AI Suggestions in the Backend | Accepted |
+| [0006](./0006-reminders-planned-on-the-phone.md) | Reminders Planned on the Phone | Accepted |

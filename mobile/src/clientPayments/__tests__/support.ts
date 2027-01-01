@@ -1,18 +1,6 @@
 /** Client payments as the server gives them, with days counted from today. */
 import type { ClientPayment, ClientPaymentReceipt } from '../../api/clientPayments';
-import { ADMIN } from '../../siteLog/__tests__/support/screens';
-import { addDaysISO, todayISO } from '../../util/dates';
-
-const BUILDER = { user_id: ADMIN.user_id, full_name: ADMIN.full_name };
-
-/** The ISO day this many days from today. */
-export const day = (n: number): string => addDaysISO(todayISO(), n);
-
-/** The same day as a list shows it: "22/12". */
-export function shortDay(n: number): string {
-  const [, month, date] = day(n).split('-').map(Number);
-  return `${date}/${month}`;
-}
+import { BUILDER } from '../../money/__tests__/support';
 
 export function receipt(
   id: string,

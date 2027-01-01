@@ -1184,6 +1184,28 @@
       "not_added": "Not added. Check the entry and try again."
     }
   },
+  "money": {
+    "saving": "Saving…",
+    "send_again": "Send again",
+    "not_sure": "No answer came back, so it may or may not be saved. Send it again: nothing is recorded twice.",
+    "load_failed": "Could not be read. Check the connection and try again.",
+    "not_refreshed": "Could not be refreshed. This is what was read last.",
+    "unavailable": "The server does not have this yet.",
+    "refused": "The server did not accept this. Nothing was saved.",
+    "amount_unreadable": "Enter an amount like 27500 or 27500.50.",
+    "to_come": "That day has not come yet.",
+    "take_back": "Take back",
+    "recorded_by": "Entered by {{name}}, {{when}}",
+    "taken_back_by": "Taken back by {{name}}, {{when}}",
+    "unread": "could not be refreshed",
+    "leave": {
+      "title": "Leave without saving?",
+      "body": "What you entered will be lost.",
+      "not_sure": "It may be saved already, or not. The app will show it once it can read it.",
+      "confirm": "Leave",
+      "cancel": "Stay"
+    }
+  },
   "clientPayments": {
     "title": "Client payments",
     "one": "Payment",
@@ -1195,13 +1217,7 @@
     "later_sum_other": "{{count}} payments, {{sum}}",
     "unfold": "Show",
     "fold": "Hide",
-    "saving": "Saving…",
-    "send_again": "Send again",
-    "not_sure": "No answer came back, so it may or may not be saved. Send it again: nothing is recorded twice.",
-    "load_failed": "Could not be read. Check the connection and try again.",
-    "not_refreshed": "Could not be refreshed. This is what was read last.",
     "job_unread": "The job itself could not be refreshed. Its name and contract value may be missing or old.",
-    "unavailable": "The server does not have this yet.",
     "plan": {
       "title": "Payment schedule",
       "new_title": "Add a payment",
@@ -1253,13 +1269,10 @@
       "postpone": "Not yet, move the day",
       "edit": "Edit",
       "change": "Change",
-      "take_back": "Take back",
       "remove": "Take off the list"
     },
     "receipt": {
-      "line": "{{amount}} received {{day}}",
-      "by": "Entered by {{name}}, {{when}}",
-      "taken_back": "Taken back by {{name}}, {{when}}"
+      "line": "{{amount}} received {{day}}"
     },
     "undo": {
       "ask_title": "Take back that you asked for it?",
@@ -1282,7 +1295,6 @@
       "amount": "Amount the client pays",
       "amount_note": "With GST, if the job has GST.",
       "amount_asked_note": "You asked for this payment on {{day}}. The new amount then also counts as the amount you asked for.",
-      "amount_unreadable": "Enter an amount like 27500 or 27500.50.",
       "expected_on": "When you expect to ask for it (optional)",
       "so_far": "Contract {{contract}}. On the list so far: {{sum}}.",
       "added": "Added: {{name}}, {{amount}}.",
@@ -1294,7 +1306,6 @@
       "asked_on": "Day you asked",
       "due_on": "Due day",
       "due_first": "The due day is before the day you asked.",
-      "to_come": "That day has not come yet.",
       "record_ask": "Record: asked for {{amount}} on {{day}}",
       "received_amount": "Amount received",
       "received_note": "What reached your bank account. Forey cannot see it.",
@@ -1305,20 +1316,12 @@
       "after_today": "Choose a day after today.",
       "record_postpone": "Move it to {{day}}"
     },
-    "leave": {
-      "title": "Leave without saving?",
-      "body": "What you entered will be lost.",
-      "not_sure": "It may be saved already, or not. The list will show it once it can be read.",
-      "confirm": "Leave",
-      "cancel": "Stay"
-    },
     "home": {
       "line": "Client payments: {{parts}}",
       "overdue_one": "{{count}} overdue",
       "overdue_other": "{{count}} overdue",
       "question_one": "can you ask for {{count}} yet?",
-      "question_other": "can you ask for {{count}} yet?",
-      "unread": "could not be refreshed"
+      "question_other": "can you ask for {{count}} yet?"
     },
     "refused": {
       "payment_not_found": "This payment is no longer on the list.",
@@ -1337,8 +1340,184 @@
       "date_in_future": "That day has not come yet.",
       "date_too_far": "That day is too far away.",
       "due_before_asked": "The due day is before the day you asked.",
-      "not_allowed": "Only an admin can see and change client payments.",
-      "other": "The server did not accept this. Nothing was saved."
+      "not_allowed": "Only an admin can see and change client payments."
+    }
+  },
+  "payDay": {
+    "title": "Pay day",
+    "one": "A payment",
+    "intro": "Choose when wages are paid. On that day this page lists who, how many days, and what their hours come to. You pay as you do now, and record here that you did.",
+    "set_up": "Set up pay day",
+    "is_off": "Pay day is switched off: no list and no reminder. What was recorded is kept.",
+    "turn_on": "Switch it on again",
+    "note": "Amounts come from recorded attendance and can be changed when you record them. No tax is taken off and super is not in them. Recording a payment here writes no expense.",
+    "counted_from": "Attendance from before {{day}} is not on the list. You can change that in the settings.",
+    "left_out": "Not on the list: {{names}}. You can put them back in the settings.",
+    "last_one": "Last pay day: {{day}}, {{count}} person, {{amount}}",
+    "last_other": "Last pay day: {{day}}, {{count}} people, {{amount}}",
+    "list": {
+      "title": "Pay day {{day}}",
+      "today": "Pay day is today, {{day}}",
+      "period": "For work from {{first}} to {{last}}",
+      "early": "This pay day has not come yet. Recording somebody now means you paid them early.",
+      "open_one": "{{count}} person to go, by their hours",
+      "open_other": "{{count}} people to go, by their hours",
+      "paid_one": "{{count}} person paid",
+      "paid_other": "{{count}} people paid",
+      "no_amount_one": "{{count}} person has attendance without an hourly rate and is not in that sum.",
+      "no_amount_other": "{{count}} people have attendance without an hourly rate and are not in that sum.",
+      "still_coming": "Attendance for these days is still being recorded. You can pay somebody now; what is recorded later is listed again.",
+      "done": "Everybody on this list is recorded.",
+      "none": "No attendance to pay for right now. The list appears once attendance is recorded.",
+      "paid_title": "Paid"
+    },
+    "line": {
+      "work_one": "{{count}} day, {{hours}} h",
+      "work_other": "{{count}} days, {{hours}} h",
+      "without_rate_one": "{{count}} entry without an hourly rate, so there is no amount",
+      "without_rate_other": "{{count}} entries without an hourly rate, so there is no amount",
+      "without_hours_one": "{{count}} entry without times, counted as {{hours}} h a day",
+      "without_hours_other": "{{count}} entries without times, counted as {{hours}} h a day",
+      "over_a_day": "More than one day recorded on {{days}}",
+      "earlier": "Includes earlier attendance: {{days}}",
+      "paid_before": "Already paid once for {{days}}: check before you pay",
+      "more_days": "{{days}} and {{more}} more",
+      "changed": "Attendance changed after it was recorded"
+    },
+    "badge": {
+      "no_rate": "No hourly rate",
+      "paid_before": "Maybe paid already",
+      "paid": "Paid {{day}}",
+      "taken_back": "Taken back"
+    },
+    "action": {
+      "paid": "Paid",
+      "enter_amount": "Enter amount",
+      "all": "All paid",
+      "leave_out": "Leave off the list from now on",
+      "put_back": "Put back",
+      "turn_off": "Switch pay day off",
+      "older": "Older ones"
+    },
+    "form": {
+      "amount": "How much you paid",
+      "by_hours": "{{cost}} by their hours. You can change it.",
+      "no_rate": "Some attendance has no hourly rate, so it cannot be worked out. Enter what you paid. A rate you add now only counts for attendance recorded after that.",
+      "paid_on": "Which day you paid",
+      "record": "Record: paid {{name}} {{amount}} on {{day}}",
+      "days": "The attendance it covers",
+      "gone": "This worker is not on this list any more. They may have been recorded already, or the list was changed. Go back and look at it as it is now.",
+      "same_work": "If it is the same work, do not pay it again. Take back the earlier payment under Past pay days and record it once more: then it covers this attendance too."
+    },
+    "all": {
+      "title": "Record several",
+      "hint": "Untick anybody you have not paid yet. If an amount needs changing, untick it too and record that worker from the list.",
+      "without": "Record these one by one, because there is no amount or a day may be paid already: {{names}}.",
+      "none": "There is nobody on the list who can be recorded together.",
+      "over": "The list is for another pay day now. Go back and look at it.",
+      "record_one": "Record: paid {{count}} person {{amount}} on {{day}}",
+      "record_other": "Record: paid {{count}} people {{amount}} on {{day}}"
+    },
+    "day": {
+      "no_hours_one": "{{count}} day, no times, counted as {{hours}} h",
+      "no_hours_other": "{{count}} days, no times, counted as {{hours}} h",
+      "rate": "{{rate}} an hour",
+      "no_rate": "No hourly rate",
+      "now": "Now: {{work}}",
+      "deleted": "This attendance was deleted later"
+    },
+    "payment": {
+      "by_hours": "{{cost}} by their hours at the time",
+      "no_rate": "Some attendance had no hourly rate, so there was no amount by hours",
+      "changed": "Attendance was changed after this was recorded. Below stands what it was then and what it is now. Nothing here changes by itself.",
+      "take_back_title": "Take back: paid {{name}} {{amount}}?",
+      "take_back_body": "This attendance goes back on the list. The record stays, crossed out.",
+      "taken_back": "Taken back. It does not count."
+    },
+    "past": {
+      "title": "Past pay days",
+      "none": "Nothing recorded yet."
+    },
+    "settings": {
+      "title": "Pay day settings",
+      "frequency": "How often",
+      "weekly": "Weekly",
+      "fortnightly": "Fortnightly",
+      "monthly": "Monthly",
+      "next": "Next pay day",
+      "no_day": "Not chosen yet",
+      "month_end": "In a month without this day it is the last day of that month.",
+      "up_to": "Which days it pays",
+      "before_weekly": "The full week before pay day (Monday to Sunday)",
+      "before_fortnightly": "The two full weeks before pay day (Monday to Sunday)",
+      "before_monthly": "The full month before pay day",
+      "pay_day": "Everything up to and including pay day",
+      "from": "Attendance counts from",
+      "from_note": "Attendance from before this day is not on the list.",
+      "from_first": "It starts with the first days there are to pay; attendance from before them is not on the list. Once this is saved you can choose another day here.",
+      "from_again": "Once this is saved, this says from which day attendance counts, and you can change it.",
+      "saved": "Saved. Next pay day: {{day}}.",
+      "turn_off_title": "Switch pay day off?",
+      "turn_off_body": "There is no list and no reminder any more. What was recorded is kept, and you can switch it on again.",
+      "left_out": "Not on the list",
+      "put_back_from": "With attendance from",
+      "put_back_from_day": "Put back, with attendance from {{day}}",
+      "list_from": "The list starts with {{day}} for everybody. Nothing from before that comes onto it."
+    },
+    "leave_out": {
+      "title": "Leave {{name}} off the list from now on?",
+      "body": "For instance because they send you a bill. Attendance is recorded as before. You can put them back in the pay day settings."
+    },
+    "home": {
+      "line": "Pay day: {{parts}}",
+      "today_one": "today, {{count}} person to go",
+      "today_other": "today, {{count}} people to go",
+      "late_one": "{{count}} person still on the list of {{day}}",
+      "late_other": "{{count}} people still on the list of {{day}}"
+    },
+    "refused": {
+      "payment_not_found": "This payment could not be found.",
+      "taken_back": "This was recorded and has been taken back since. Nothing was saved now. Go back and look at the list.",
+      "worker_not_found": "This worker could not be found.",
+      "settings_changed": "The settings were changed in the meantime, so nothing was saved. Look at them as they are now, then save again.",
+      "list_changed": "The list was changed in the meantime, so nothing was saved, for nobody on it. Look at the hours and amounts as they are now, and record again if they are right.",
+      "key_reused": "This form was already saved with other figures. Nothing was saved now. Go back and look at the list.",
+      "pay_day_missing": "Choose the next pay day.",
+      "pay_day_in_past": "The next pay day cannot be in the past.",
+      "date_too_far": "That day is too far away.",
+      "date_in_future": "That day has not come yet.",
+      "counted_from_too_late": "Attendance has to count from the next pay day at the latest.",
+      "worker_twice": "The same worker was entered twice. Nothing was saved.",
+      "key_twice": "The same payment was sent twice. Nothing was saved.",
+      "not_allowed": "Only an admin can see and change pay day."
+    },
+    "comma": ", "
+  },
+  "reminders": {
+    "switch": "Remind me on this phone",
+    "time": "At",
+    "about": {
+      "payDay": "The phone reminds you on pay day. The reminder shows no names and no amounts.",
+      "clientPayments": "The phone reminds you on the day a payment is expected, and on the first day one is overdue. The reminder shows no names and no amounts."
+    },
+    "next": "Next one: {{day}}, {{time}}.",
+    "today": "today",
+    "none": "No reminder is planned right now.",
+    "not_asked": "This phone has not allowed Forey to remind you yet.",
+    "allow": "Allow",
+    "denied": "This phone does not let Forey remind you. In its settings, tap Notifications, switch on Allow Notifications, and pick at least one place to show them.",
+    "phone_settings": "Open the phone settings",
+    "failed": "The phone did not take the reminder. Switch the reminder off above, then on again.",
+    "only_iphone": "Only an iPhone can remind you.",
+    "notice": {
+      "payDay": {
+        "title": "Pay day today",
+        "body": "Open Forey to see the list"
+      },
+      "clientPayments": {
+        "title": "Client payments",
+        "body": "{{parts}}\nOpen Forey to see which"
+      }
     }
   }
 }

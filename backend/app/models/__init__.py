@@ -37,6 +37,16 @@ from app.models.job import Job, JobAlias, JobCategoryBudget, JobStatus
 from app.models.job_audit_log import JobAuditLog
 from app.models.labour import LabourEntry, Worker
 from app.models.org_settings import OrgSettings
+from app.models.pay_day import (
+    PayDayAuditAction,
+    PayDayAuditLog,
+    PayDaySettings,
+    PayDayWorker,
+    PayFrequency,
+    PayUpTo,
+    WorkerPayment,
+    WorkerPaymentDay,
+)
 from app.models.potential_variation import (
     PotentialVariation,
     PotentialVariationAuditLog,
@@ -104,6 +114,12 @@ __all__ = [
     "LabourEntry",
     "LanguageCode",
     "OrgSettings",
+    "PayDayAuditAction",
+    "PayDayAuditLog",
+    "PayDaySettings",
+    "PayDayWorker",
+    "PayFrequency",
+    "PayUpTo",
     "PaymentMethod",
     "PotentialVariation",
     "PotentialVariationAuditLog",
@@ -130,4 +146,6 @@ __all__ = [
     "User",
     "UserRole",
     "Worker",
+    "WorkerPayment",
+    "WorkerPaymentDay",
 ]

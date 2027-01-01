@@ -127,6 +127,12 @@ export async function flush(): Promise<void> {
   }
 }
 
+/** The phone reads by itself, as it does when the app comes to the front. */
+export async function readAgain(): Promise<void> {
+  await act(async () => client.invalidateQueries());
+  await flush();
+}
+
 export async function render(screen: React.ReactElement): Promise<ReactTestRenderer> {
   let tree!: ReactTestRenderer;
   await act(async () => {

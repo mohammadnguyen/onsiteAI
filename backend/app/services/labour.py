@@ -322,6 +322,8 @@ async def batch_upsert_entries(
                         LabourEntry.worker_id == worker_id,
                         LabourEntry.work_date == work_date,
                     )
+                    # The order in which marking somebody as paid locks them.
+                    .order_by(LabourEntry.entry_id)
                     .with_for_update()
                 )
             ).scalars()

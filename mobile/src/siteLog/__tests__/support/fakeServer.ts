@@ -60,4 +60,6 @@ export const api = {
   get: (url: string, config: { params?: Sent } = {}) => ask(`GET ${url}`, config.params ?? {}),
   post: (url: string, body: Sent = {}) => ask(`POST ${url}`, body),
   patch: (url: string, body: Sent = {}) => ask(`PATCH ${url}`, body),
+  put: (url: string, body: Sent = {}) => ask(`PUT ${url}`, body),
+  delete: (url: string) => ask(`DELETE ${url}`, {}),
 };

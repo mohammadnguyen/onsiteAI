@@ -10,16 +10,17 @@ import {
   type ClientPayment,
   type ClientPaymentReceipt,
 } from '../api/clientPayments';
+import { ActionButton } from '../money/ActionButton';
+import { centsOf, money } from '../money/amounts';
+import { LinkRow } from '../money/LinkRow';
+import { Recorded } from '../money/Recorded';
+import { RowCard } from '../money/RowCard';
 import { confirmDestructive } from '../siteLog/dialogs';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
 import { formatDayShort } from '../util/dates';
 import { useOneShotBack } from '../util/navigation';
 import { useToday } from '../util/useToday';
-import { ActionButton } from './ActionButton';
-import { centsOf, money } from './amounts';
-import { LinkRow } from './LinkRow';
-import { RowCard } from './PaymentRow';
 import { forgetPayment } from './queries';
 import { stageOf } from './rules';
 import { StageBadge } from './StageBadge';
@@ -65,7 +66,7 @@ export function PaymentDetails({ p }: { p: ClientPayment }) {
       {
         title: t('clientPayments.undo.ask_title'),
         body: t('clientPayments.undo.ask_body'),
-        confirmLabel: t('clientPayments.action.take_back'),
+        confirmLabel: t('money.take_back'),
       },
       () => takeBackAsk(id, p.version),
     );
@@ -77,7 +78,7 @@ export function PaymentDetails({ p }: { p: ClientPayment }) {
           day: day(r.received_on),
         }),
         body: t('clientPayments.undo.receipt_body'),
-        confirmLabel: t('clientPayments.action.take_back'),
+        confirmLabel: t('money.take_back'),
       },
       () => takeBackReceipt(id, r.receipt_id, p.version),
     );
@@ -123,7 +124,7 @@ export function PaymentDetails({ p }: { p: ClientPayment }) {
       ) : null}
       {saver.phase === 'unsure' && !settled ? (
         <ActionButton
-          label={t('clientPayments.send_again')}
+          label={t('money.send_again')}
           onPress={saver.again}
           wide
           testID="payment-again"
@@ -166,7 +167,7 @@ export function PaymentDetails({ p }: { p: ClientPayment }) {
                       disabled={sending}
                     />
                     <ActionButton
-                      label={t('clientPayments.action.take_back')}
+                      label={t('money.take_back')}
                       onPress={undoAsk}
                       kind="danger"
                       disabled={sending}
@@ -217,30 +218,17 @@ function Receipt({
 }) {
   const s = useScaledStyles(base);
   const { t } = useTranslation();
-  const when = (at: string) => new Date(at).toLocaleString();
   const undone = r.taken_back_at !== null;
   return (
     <View style={s.record} testID={`receipt:${r.receipt_id}`}>
       <Text style={[s.recordText, undone ? s.undone : null]}>
         {t('clientPayments.receipt.line', { amount: money(r.amount), day })}
       </Text>
-      <Text style={s.by}>
-        {t('clientPayments.receipt.by', {
-          name: r.recorded_by?.full_name ?? '—',
-          when: when(r.created_at),
-        })}
-      </Text>
-      {r.taken_back_at !== null ? (
-        <Text style={s.by}>
-          {t('clientPayments.receipt.taken_back', {
-            name: r.taken_back_by?.full_name ?? '—',
-            when: when(r.taken_back_at),
-          })}
-        </Text>
-      ) : (
+      <Recorded r={r} />
+      {undone ? null : (
         <View style={s.buttons}>
           <ActionButton
-            label={t('clientPayments.action.take_back')}
+            label={t('money.take_back')}
             onPress={onUndo}
             kind="danger"
             disabled={disabled}
@@ -280,6 +268,5 @@ const base = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   undone: { color: tokens.muted, textDecorationLine: 'line-through' },
-  by: { fontSize: 12.5, color: tokens.ink3 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
 });

@@ -41,6 +41,7 @@ export function useUpdateOrgSettings() {
       // every cost view is stale the moment it changes.
       void qc.invalidateQueries({ queryKey: ['labour-summary'] });
       void qc.invalidateQueries({ queryKey: ['labour-rollup'] });
+      void qc.invalidateQueries({ queryKey: ['pay-day'] });
     },
   });
 }

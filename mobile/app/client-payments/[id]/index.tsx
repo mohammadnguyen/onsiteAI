@@ -1,10 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
-import { Page, Read } from '../../../src/clientPayments/Page';
+import { CLIENT_PAYMENTS } from '../../../src/clientPayments/area';
 import { PaymentDetails } from '../../../src/clientPayments/PaymentDetails';
 import { usePayment } from '../../../src/clientPayments/queries';
-import { shownOf } from '../../../src/clientPayments/refusals';
+import { Page, Read } from '../../../src/money/Page';
+import { shownOf } from '../../../src/money/refusals';
 
 export default function ClientPaymentScreen() {
   const { t } = useTranslation();
@@ -16,7 +17,7 @@ export default function ClientPaymentScreen() {
       fallback="/client-payments"
       onRefresh={q.refetch}
     >
-      <Read q={q}>{(p) => <PaymentDetails p={p} />}</Read>
+      <Read area={CLIENT_PAYMENTS} q={q}>{(p) => <PaymentDetails p={p} />}</Read>
     </Page>
   );
 }
