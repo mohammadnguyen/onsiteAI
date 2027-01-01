@@ -12,7 +12,7 @@ jest.mock('@react-native-community/datetimepicker', () => ({
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
-import { todayISO } from '../../util/dates';
+import { dateToISO, todayISO } from '../../util/dates';
 import { DueDateField } from '../DueDateField';
 
 const chosen = jest.fn();
@@ -62,7 +62,17 @@ it('an empty field can be given today, and the calendar closes', () => {
 it('with a day in it the calendar stands on that day, and today is tapped there', () => {
   const tree = draw(<Form first="2026-10-17" />);
   press(tree, 'due-date-pick');
-  expect(shown(tree, 'due-date-picker')).toHaveLength(1);
+  const marked: Date = shown(tree, 'due-date-picker')[0].props.value;
+  expect(dateToISO(marked)).toBe('2026-10-17');
+  expect(shown(tree, 'due-date-today')).toHaveLength(0);
+});
+
+it('taking the day out closes the calendar: today does not come under the finger', () => {
+  const tree = draw(<Form first="2026-10-17" />);
+  press(tree, 'due-date-pick');
+  press(tree, 'due-date-clear');
+  expect(chosen.mock.calls).toEqual([[null]]);
+  expect(shown(tree, 'due-date-picker')).toHaveLength(0);
   expect(shown(tree, 'due-date-today')).toHaveLength(0);
 });
 

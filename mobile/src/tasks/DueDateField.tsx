@@ -75,8 +75,11 @@ export function DueDateField({
         ) : null}
         {picking && !value ? (
           // The calendar opens with today marked, and iOS tells nothing of a
-          // tap on the day that is marked already.
+          // tap on the day that is marked already. It stands at the far end,
+          // so that a second tap does not meet "Clear", which comes next to
+          // "Pick date".
           <Pressable
+            style={s.atEnd}
             onPress={() => {
               setPicking(false);
               onChange(todayISO());
@@ -91,7 +94,11 @@ export function DueDateField({
         ) : null}
         {value && clearable ? (
           <Pressable
-            onPress={() => !disabled && onChange(null)}
+            onPress={() => {
+              // The calendar closes with it, as after choosing a day.
+              setPicking(false);
+              onChange(null);
+            }}
             disabled={disabled}
             accessibilityRole="button"
             hitSlop={8}
@@ -150,11 +157,12 @@ export function DueDateField({
 
 const s = StyleSheet.create({
   wrap: { gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6 },
   value: { color: tokens.ink, fontSize: 15, flexShrink: 1 },
   link: { color: tokens.primary, fontWeight: '600', fontSize: 15 },
   clear: { color: tokens.ink3, fontWeight: '600', fontSize: 15 },
   dim: { opacity: 0.4 },
+  atEnd: { marginLeft: 'auto' },
   input: {
     borderWidth: 1,
     borderColor: tokens.line,
