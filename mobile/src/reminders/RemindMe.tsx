@@ -8,10 +8,9 @@ import { RowCard } from '../money/RowCard';
 import { useAuthStore } from '../store/auth';
 import { useScaledStyles } from '../ui/type';
 import { tokens } from '../ui/tokens';
-import { formatNamedDay } from '../util/dates';
-import { useToday } from '../util/useToday';
+import { dateToISO, formatNamedDay } from '../util/dates';
 import { openPhoneSettings } from './phone';
-import { ahead, timeOf, type ReminderKind } from './plan';
+import { ahead, timeOf, type Moment, type ReminderKind } from './plan';
 import { choiceOf, useReminders } from './store';
 import { TimeField } from './TimeField';
 
@@ -68,22 +67,23 @@ export function RemindMe({ kind }: { kind: ReminderKind }) {
 
 const LOOK_EVERY_MS = 5_000;
 
-/** The time of day, kept right while the page stays open: once a reminder has
- * come, it is not the next one any more. */
-function useTimeOfDay(): string {
-  const [, redraw] = useState('');
+/** The day and the time of day, from one look, and kept right while the page
+ * stays open: once a reminder has come, it is not the next one any more. */
+function useNow(): Moment {
+  const [, setMinute] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => redraw(timeOf(new Date())), LOOK_EVERY_MS);
+    const look = () => setMinute(Math.floor(Date.now() / 60_000));
+    const timer = setInterval(look, LOOK_EVERY_MS);
     return () => clearInterval(timer);
   }, []);
-  return timeOf(new Date());
+  const now = new Date();
+  return { day: dateToISO(now), time: timeOf(now) };
 }
 
 function Standing({ kind }: { kind: ReminderKind }) {
   const { t, i18n } = useTranslation();
   const { permission, planned, failed, ask } = useReminders();
-  const today = useToday();
-  const now = useTimeOfDay();
+  const { day: today, time } = useNow();
 
   if (permission === 'not_asked') {
     return (
@@ -118,7 +118,7 @@ function Standing({ kind }: { kind: ReminderKind }) {
   }
   if (planned === null) return null;
   const ofThisKind = planned.filter((p) => p.kind === kind);
-  const [next] = ahead(ofThisKind, today, now);
+  const [next] = ahead(ofThisKind, today, time);
   return (
     <Note testID="remind-standing">
       {next

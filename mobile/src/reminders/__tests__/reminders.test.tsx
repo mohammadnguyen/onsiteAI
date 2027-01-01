@@ -139,8 +139,8 @@ const standStill = () =>
     doNotFake: [...REAL, 'setInterval', 'clearInterval'],
   });
 /** From ten in the morning the clock goes on when the test says so. */
-const letItGo = () =>
-  jest.useFakeTimers({ now: new Date(2027, 2, 10, 10, 0), doNotFake: [...REAL] });
+const letItGo = (from = new Date(2027, 2, 10, 10, 0)) =>
+  jest.useFakeTimers({ now: from, doNotFake: [...REAL] });
 async function minutesLater(minutes: number): Promise<void> {
   await act(async () => void jest.advanceTimersByTime(minutes * 60_000));
   await settle();
@@ -277,7 +277,7 @@ describe('the time', () => {
 });
 
 describe('the line below the switch, on a page that stays open', () => {
-  beforeEach(letItGo);
+  beforeEach(() => void letItGo());
   afterEach(standStill);
 
   it('names the one after it as soon as a reminder has come', async () => {
@@ -290,6 +290,22 @@ describe('the line below the switch, on a page that stays open', () => {
     expect(standing(tree)).toBe('Next one: today, 10:05.');
     await minutesLater(1);
     expect(standing(tree)).toBe('Next one: Wed 17/3, 10:05.');
+  });
+
+  it('does not go back to it at midnight', async () => {
+    letItGo(new Date(2027, 2, 10, 23, 50, 20));
+    server.on(NOW, () => weekly('2027-03-10', '2027-03-17'));
+    const tree = await start(PAY);
+    await turn(tree, true);
+    await setTime(tree, 23, 58);
+    await minutesLater(9);
+    const said = new Set<string>();
+    // Each look at the clock, until well into the next day.
+    for (let look = 0; look < 30; look += 1) {
+      await minutesLater(5 / 60);
+      said.add(standing(tree));
+    }
+    expect([...said]).toEqual(['Next one: Wed 17/3, 23:58.']);
   });
 });
 
