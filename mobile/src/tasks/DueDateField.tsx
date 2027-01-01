@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { dateToISO, formatDateAU, parseLooseDate } from '../util/dates';
+import { dateToISO, formatDateAU, parseLooseDate, todayISO } from '../util/dates';
 import { tokens } from '../ui/tokens';
 
 // The native calendar, required lazily so the web build never evaluates the
@@ -71,6 +71,22 @@ export function DueDateField({
             testID="due-date-pick"
           >
             <Text style={[s.link, disabled ? s.dim : null]}>{t('tasks.due.pick')}</Text>
+          </Pressable>
+        ) : null}
+        {picking && !value ? (
+          // The calendar opens with today marked, and iOS tells nothing of a
+          // tap on the day that is marked already.
+          <Pressable
+            onPress={() => {
+              setPicking(false);
+              onChange(todayISO());
+            }}
+            disabled={disabled}
+            accessibilityRole="button"
+            hitSlop={8}
+            testID="due-date-today"
+          >
+            <Text style={[s.link, disabled ? s.dim : null]}>{t('capture.date_today')}</Text>
           </Pressable>
         ) : null}
         {value && clearable ? (
