@@ -6,7 +6,7 @@ import XCTest
 final class WalkTrial: Person {
   func testWalk() {
     continueAfterFailure = true
-    say("iOS \(UIDevice.current.systemVersion)")
+    say("=== \(trial), iOS \(UIDevice.current.systemVersion)")
     signIn()
     scrollThrough("home")
     wages()

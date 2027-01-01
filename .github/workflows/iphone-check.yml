@@ -10,85 +10,31 @@ permissions:
   contents: read
 
 concurrency:
-  group: iphone-check-4
+  group: iphone-check-5
   cancel-in-progress: true
 
 defaults:
   run:
     shell: bash
 
+# Both apps were built by earlier runs of this branch:
+#   before = the same code as test build 17, after = the same as test build 18.
 jobs:
-  app:
-    name: app after
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      COMMIT: 2fc7316646a41119528bd8305d35d46d95e8762c
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      EXPO_PUBLIC_API_URL: http://localhost:8000
-      EXPO_NO_TELEMETRY: "1"
-      EXPO_NO_GIT_STATUS: "1"
-      LANG: en_US.UTF-8
-    steps:
-      - name: Built before?
-        id: kept
-        uses: actions/cache@v6
-        with:
-          path: app.tar
-          key: iphone-check-app-xcode26.2-${{ env.COMMIT }}
-
-      - uses: actions/checkout@v7
-        if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          ref: ${{ env.COMMIT }}
-          path: src
-          persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          node-version: 20
-
-      - name: Build for the simulator
-        if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          cd src/mobile
-          npm ci --no-audit --no-fund
-          npx expo prebuild --platform ios --no-install
-          cd ios
-          pod install
-          xcodebuild -workspace Forey.xcworkspace -scheme Forey -configuration Release \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            COMPILER_INDEX_STORE_ENABLE=NO build >"$RUNNER_TEMP/build.txt" 2>&1 \
-            || { grep -E 'error:|FAILED' "$RUNNER_TEMP/build.txt" | head -60; tail -60 "$RUNNER_TEMP/build.txt"; exit 1; }
-          cd "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator"
-          ls Forey.app | head -60
-          # It talks to this machine and to nothing else.
-          grep -o '"apiUrl":"[^"]*"' Forey.app/EXConstants.bundle/app.config
-          grep -q '"apiUrl":"http://localhost:8000"' Forey.app/EXConstants.bundle/app.config
-          if grep -l 'fly\.dev' Forey.app/main.jsbundle Forey.app/EXConstants.bundle/app.config; then exit 1; fi
-          tar -cf "$GITHUB_WORKSPACE/app.tar" Forey.app
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: app-after
-          path: app.tar
-          retention-days: 3
-          if-no-files-found: error
-
-  # The same code as test build 17. Its app was built by an earlier run.
-  before:
-    name: ${{ matrix.trial }} before on iOS ${{ matrix.ios }}
+  trial:
+    name: ${{ matrix.as }} ${{ matrix.version }} on iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.ios == '26.2' && 'macos-26' || 'xcode-27' }}
-    timeout-minutes: 45
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { trial: ReminderTrial, ios: "26.2" }
-          - { trial: JamTrial, ios: "26.2" }
-          - { trial: ReminderTrial, ios: "27.2" }
+          - { as: picker, trials: PickerTrial StuckTrial, version: before, commit: 21485826037999ebda73870e520e1f57ea871f92, ios: "26.2" }
+          - { as: reminder, trials: ReminderTrial, version: after, commit: 2fc7316646a41119528bd8305d35d46d95e8762c, ios: "26.2" }
+          - { as: picker, trials: PickerTrial TodayTrial, version: after, commit: 2fc7316646a41119528bd8305d35d46d95e8762c, ios: "26.2" }
+          - { as: reminder, trials: ReminderTrial, version: after, commit: 2fc7316646a41119528bd8305d35d46d95e8762c, ios: "27.2" }
+          - { as: walk, trials: StuckTrial WalkTrial, version: after, commit: 2fc7316646a41119528bd8305d35d46d95e8762c, ios: "26.2" }
+          - { as: picker, trials: PickerTrial WalkTrial, version: after, commit: 2fc7316646a41119528bd8305d35d46d95e8762c, ios: "27.2" }
+          - { as: picker, trials: PickerTrial, version: before, commit: 21485826037999ebda73870e520e1f57ea871f92, ios: "27.2" }
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios }}.app/Contents/Developer
     steps:
@@ -98,52 +44,16 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: app.tar
-          key: iphone-check-app-xcode26.2-21485826037999ebda73870e520e1f57ea871f92
+          key: iphone-check-app-xcode26.2-${{ matrix.commit }}
           fail-on-cache-miss: true
       - name: Trial
         run: |
           mkdir app
           tar -xf app.tar -C app
-          bash iphone-check/trial.sh "$PWD/app" "${{ matrix.ios }}" "iPhone 17" "${{ matrix.trial }}"
+          bash iphone-check/trial.sh "$PWD/app" "${{ matrix.ios }}" "iPhone 17" "${{ matrix.trials }}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: seen-${{ matrix.trial }}-before-${{ matrix.ios }}
-          path: /tmp/iphone-check-out
-          retention-days: 7
-
-  after:
-    name: ${{ matrix.trial }} after on iOS ${{ matrix.ios }}
-    needs: app
-    runs-on: ${{ matrix.ios == '26.2' && 'macos-26' || 'xcode-27' }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { trial: ReminderTrial, ios: "26.2" }
-          - { trial: ReminderTrial, ios: "27.2" }
-          - { trial: TodayTrial, ios: "26.2" }
-          - { trial: JamTrial, ios: "26.2" }
-          - { trial: WalkTrial, ios: "26.2" }
-          - { trial: WalkTrial, ios: "27.2" }
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios }}.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: app-after
-          path: app
-      - name: Trial
-        run: |
-          tar -xf app/app.tar -C app
-          bash iphone-check/trial.sh "$PWD/app" "${{ matrix.ios }}" "iPhone 17" "${{ matrix.trial }}"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: seen-${{ matrix.trial }}-after-${{ matrix.ios }}
+          name: seen-${{ matrix.as }}-${{ matrix.version }}-${{ matrix.ios }}
           path: /tmp/iphone-check-out
           retention-days: 7

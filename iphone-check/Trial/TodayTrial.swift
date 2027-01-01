@@ -6,7 +6,7 @@ import XCTest
 final class TodayTrial: Person {
   func testToday() {
     continueAfterFailure = true
-    say("iOS \(UIDevice.current.systemVersion)")
+    say("=== \(trial), iOS \(UIDevice.current.systemVersion)")
     signIn()
     notNow()
     guard go("home-payments"), tapFirst("payment:"), go("payment-job"), go("plan-add") else { return finish() }

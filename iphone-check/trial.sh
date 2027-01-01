@@ -1,15 +1,15 @@
 #!/bin/bash
-# One trial on one simulated iPhone: the app, the real server code over a
+# One or more trials on one simulated iPhone: the app, the real server code over a
 # database of its own on the same machine, and somebody who taps.
 #
-#   trial.sh <folder with Forey.app> <iOS version, 26.2> <kind of iPhone> <trial>
+#   trial.sh <folder with Forey.app> <iOS version, 26.2> <kind of iPhone> "<trial> <trial>"
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$1/Forey.app"
 ios="$2"
 kind="$3"
-trial="$4"
+trials="$4"
 work="${RUNNER_TEMP:-/tmp}/trial"
 export OUT="/tmp/iphone-check-out"
 rm -rf "$work" "$OUT"
@@ -73,10 +73,12 @@ xcodebuild build-for-testing -project "$work/Trial.xcodeproj" -scheme Trial \
 step "go"
 started="$(date '+%Y-%m-%d %H:%M:%S')"
 result=0
+only=()
+for trial in $trials; do only+=("-only-testing:Trial/$trial"); done
 TEST_RUNNER_OUT="$OUT" TEST_RUNNER_DEMO_WORD="$DEMO_WORD" \
   xcodebuild test-without-building -project "$work/Trial.xcodeproj" -scheme Trial \
   -destination "platform=iOS Simulator,id=$phone" -derivedDataPath "$work/dd" \
-  -only-testing:"Trial/$trial" -parallel-testing-enabled NO -resultBundlePath "$work/trial.xcresult" >"$OUT/xcodebuild.txt" 2>&1 || result=$?
+  "${only[@]}" -parallel-testing-enabled NO -resultBundlePath "$work/trial.xcresult" >"$OUT/xcodebuild.txt" 2>&1 || result=$?
 
 step "what it saw"
 cat "$OUT/report.txt" || true
@@ -90,7 +92,7 @@ wc -l "$OUT/iphone-log.txt"
 xcrun simctl listapps "$phone" >/dev/null 2>&1 || true
 find "$HOME/Library/Logs/DiagnosticReports" -name 'Forey*' -exec cp {} "$OUT/" \; 2>/dev/null || true
 # Broken off: the pictures Xcode took by itself say why.
-if ! grep -q RESULT "$OUT/report.txt" 2>/dev/null; then
+if [ "$(grep -c 'RESULT of' "$OUT/report.txt" 2>/dev/null || true)" != "${#only[@]}" ]; then
   xcrun xcresulttool export attachments --path "$work/trial.xcresult" --output-path "$OUT/attachments" >/dev/null 2>&1 || true
 fi
 kill "$server" || true

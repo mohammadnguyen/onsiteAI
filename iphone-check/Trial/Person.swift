@@ -9,6 +9,10 @@ class Person: XCTestCase {
   let out = ProcessInfo.processInfo.environment["OUT"] ?? NSTemporaryDirectory()
   var pictures = 0
   var faults: [String] = []
+  /// What the field and the line showed after the last choice, as "15:07".
+  var shown: String?
+  var said: String?
+  var trial: String { String(describing: Swift.type(of: self)).replacingOccurrences(of: "Trial", with: "") }
 
   // MARK: The ways
 
@@ -20,11 +24,21 @@ class Person: XCTestCase {
   }
 
   func turnAndCloseAtOnce(_ hour: Int, _ minute: Int) {
-    setWheels(hour, minute == 0 ? 0 : minute - 1)
-    rest(2)
-    let wheels = app.pickerWheels
-    let next = wheels.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      .withOffset(CGVector(dx: 0, dy: 32))
+    let last = minute == 0 ? -1 : 1
+    setWheels(hour, minute - last)
+    rest(1.5)
+    let next = row(last, of: app.pickerWheels.element(boundBy: 1))
+    Patience.without {
+      next.tap()
+      tapOutside()
+    }
+  }
+
+  /// The last turn is two minutes. Before it the time had passed already.
+  func hurry(_ hour: Int, _ minute: Int) {
+    setWheels(hour, minute - 2)
+    rest(1.5)
+    let next = row(2, of: app.pickerWheels.element(boundBy: 1))
     Patience.without {
       next.tap()
       tapOutside()
@@ -59,10 +73,13 @@ class Person: XCTestCase {
   // MARK: The field and the line
 
   /// Opens the small window, lets "how" choose, and compares. Nil: no such time today.
-  func choose(_ name: String, minutesAhead: Int, how: @MainActor (Int, Int) -> Void) -> Date? {
+  func choose(_ name: String, minutesAhead: Double, fromMinute: Int = 0, how: @MainActor (Int, Int) -> Void) -> Date? {
+    shown = nil
+    said = nil
     let calendar = Calendar.current
-    let earliest = Date().addingTimeInterval(TimeInterval(minutesAhead * 60))
-    let at = calendar.nextDate(after: earliest, matching: DateComponents(second: 0), matchingPolicy: .nextTime)!
+    let earliest = Date().addingTimeInterval(minutesAhead * 60)
+    var at = calendar.nextDate(after: earliest, matching: DateComponents(second: 0), matchingPolicy: .nextTime)!
+    while calendar.component(.minute, from: at) < fromMinute { at.addTimeInterval(60) }
     guard calendar.isDateInToday(at) else { say("too late in the day for: \(name)"); return nil }
     let hour = calendar.component(.hour, from: at), minute = calendar.component(.minute, from: at)
     say("— \(name): \(String(format: "%02d:%02d", hour, minute))")
@@ -81,6 +98,9 @@ class Person: XCTestCase {
     rest(3)
     picture(name)
     let shows = time(in: texts(of: field)), says = time(in: line(name))
+    shown = shows
+    said = says
+    if shows == nil { dump("field") }
     say("  the field shows \(shows ?? "?") [\(texts(of: field))], the line says \(says ?? "?")")
     if shows == nil || shows != says {
       faults.append("\(name): the field shows \(shows ?? "?"), the line says \(says ?? "?")")
@@ -106,17 +126,35 @@ class Person: XCTestCase {
     say("  turned to: \(wheels.allElementsBoundByIndex.map { "\($0.value ?? "-")" })")
   }
 
-  /// A tap on the row below the chosen one moves the wheel by one; far away ones are flicked to.
+  /// A tap on a row below or above the chosen one brings that row.
   func turn(_ wheel: XCUIElement, to want: Int, of size: Int) {
-    guard number(wheel) != want else { return }
-    var tries = 0
-    while let now = number(wheel), now != want, tries < 70 {
-      let down = (want - now + size) % size <= size / 2
-      wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        .withOffset(CGVector(dx: 0, dy: down ? 32 : -32)).tap()
-      tries += 1
+    var taps = 0
+    while let now = settled(wheel), now != want, taps < 45 {
+      let down = (want - now + size) % size
+      let rows = down <= size / 2 ? min(down, 2) : -min(size - down, 2)
+      row(rows, of: wheel).tap()
+      taps += 1
     }
-    if tries > 0 { say("  \(tries) taps to get to \(want)") }
+    if taps > 0 { say("  \(taps) taps to get to \(want)") }
+  }
+
+  /// A place on the wheel, one or two rows from the chosen one.
+  func row(_ rows: Int, of wheel: XCUIElement) -> XCUICoordinate {
+    let away: CGFloat = abs(rows) == 1 ? 32 : 57
+    return wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .withOffset(CGVector(dx: 0, dy: rows < 0 ? -away : away))
+  }
+
+  /// The number the wheel shows, once it stands still.
+  func settled(_ wheel: XCUIElement) -> Int? {
+    var last = number(wheel)
+    for _ in 0..<12 {
+      rest(0.25)
+      let now = number(wheel)
+      if now == last { return now }
+      last = now
+    }
+    return last
   }
 
   func number(_ wheel: XCUIElement) -> Int? {
@@ -132,14 +170,14 @@ class Person: XCTestCase {
   }
 
   func texts(of element: XCUIElement) -> String {
-    element.descendants(matching: .any).allElementsBoundByIndex
+    ([element] + element.descendants(matching: .any).allElementsBoundByIndex)
       .flatMap { [$0.label, $0.value as? String ?? ""] }
       .filter { !$0.isEmpty }.joined(separator: " | ")
   }
 
   /// "3:07 pm", "15:07": as "15:07".
   func time(in text: String) -> String? {
-    let pattern = try! NSRegularExpression(pattern: "(\\d{1,2}):(\\d{2})[\\s\\u{202F}\\u{00A0}]*([AaPp][Mm])?")
+    guard let pattern = try? NSRegularExpression(pattern: "(\\d{1,2}):(\\d{2})\\s*([AaPp][Mm])?") else { return nil }
     let whole = text as NSString
     guard let m = pattern.firstMatch(in: text, range: NSRange(location: 0, length: whole.length)) else { return nil }
     var hour = Int(whole.substring(with: m.range(at: 1)))!
@@ -147,6 +185,13 @@ class Person: XCTestCase {
       hour = hour % 12 + (whole.substring(with: m.range(at: 3)).lowercased() == "pm" ? 12 : 0)
     }
     return String(format: "%02d:%@", hour, whole.substring(with: m.range(at: 2)))
+  }
+
+  /// That time of today.
+  func today(at time: String?) -> Date? {
+    let parts = (time ?? "").split(separator: ":").compactMap { Int($0) }
+    guard parts.count == 2 else { return nil }
+    return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: Date())
   }
 
   // MARK: Waiting for it
@@ -200,7 +245,11 @@ class Person: XCTestCase {
 
   func signIn() {
     app.launch()
-    guard find("login-email").waitForExistence(timeout: 90) else {
+    let email = find("login-email"), home = find("home-capture-entry")
+    let until = Date().addingTimeInterval(90)
+    while Date() < until && !email.exists && !home.exists { rest(0.5) }
+    if home.exists { say("signed in already"); return }
+    guard email.exists else {
       picture("no sign-in"); dump("no-sign-in"); faults.append("no sign-in page"); return
     }
     tap(find("login-lang-zh"))
@@ -277,6 +326,11 @@ class Person: XCTestCase {
   }
 
   func switchOn() {
+    if find("remind-time").exists {
+      say("is on already")
+      reach(find("remind-time"))
+      return
+    }
     tap(find("remind-switch"))
     let allow = phone.alerts.buttons["Allow"]
     if allow.waitForExistence(timeout: 8) {
@@ -354,7 +408,8 @@ class Person: XCTestCase {
   // MARK: What is kept
 
   func finish() {
-    say(faults.isEmpty ? "RESULT: right" : "RESULT: \(faults.count) faults\n  " + faults.joined(separator: "\n  "))
+    let list = faults.joined(separator: "\n  ")
+    say("RESULT of \(trial): " + (faults.isEmpty ? "right" : "\(faults.count) faults\n  \(list)"))
     for fault in faults { XCTFail(fault) }
   }
 
@@ -388,7 +443,7 @@ class Person: XCTestCase {
   func picture(_ name: String) {
     pictures += 1
     let shot = XCUIScreen.main.screenshot()
-    let title = String(format: "%02d-", pictures) + name.replacingOccurrences(of: " ", with: "-")
+    let title = trial + String(format: "-%02d-", pictures) + name.replacingOccurrences(of: " ", with: "-")
     try? shot.pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/\(title).png"))
     let kept = XCTAttachment(screenshot: shot)
     kept.name = title

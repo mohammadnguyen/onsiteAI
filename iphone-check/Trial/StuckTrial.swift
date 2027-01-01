@@ -3,10 +3,10 @@ import XCTest
 /// A reminder comes while an expense is being saved over a bad connection, and
 /// is tapped. Its page has to stay, and the expense sheet has to be gone after.
 @MainActor
-final class JamTrial: Person {
+final class StuckTrial: Person {
   func testTapWhileSaving() {
     continueAfterFailure = true
-    say("iOS \(UIDevice.current.systemVersion); \(Patience.install())")
+    say("=== \(trial), iOS \(UIDevice.current.systemVersion); \(Patience.install())")
     signIn()
     guard openPayDaySettings() else { return finish() }
     switchOn()
