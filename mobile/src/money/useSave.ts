@@ -1,5 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
@@ -46,13 +45,10 @@ export function useSave<T>(
   const busy = useRef(false);
 
   // Only after the render that says "saved": until then a form still asks
-  // before it lets go of what was typed. And only for a page in front: one
-  // with another page on top of it goes on once it is in front again.
-  useFocusEffect(
-    useCallback(() => {
-      if (phase === 'saved') afterwards.current?.();
-    }, [phase]),
-  );
+  // before it lets go of what was typed.
+  useEffect(() => {
+    if (phase === 'saved') afterwards.current?.();
+  }, [phase]);
 
   const again = () => {
     if (busy.current || attempt.current === null) return;
