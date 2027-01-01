@@ -201,13 +201,30 @@ class Person: XCTestCase {
       picture("no sign-in"); dump("no-sign-in"); faults.append("no sign-in page"); return
     }
     find("login-lang-zh").tap()
-    find("login-email").tap()
-    find("login-email").typeText("boss@example.com")
-    find("login-password").tap()
-    find("login-password").typeText((ProcessInfo.processInfo.environment["DEMO_WORD"] ?? "") + "\n")
+    type("boss@example.com", into: "login-email")
+    type(ProcessInfo.processInfo.environment["DEMO_WORD"] ?? "", into: "login-password", hidden: true)
     find("login-submit").tap()
     if !find("home-pay-day").waitForExistence(timeout: 20) { notNow() }
     picture("signed in")
+  }
+
+  /// Letter by letter, as somebody does: a whole word at once arrives with gaps.
+  /// Then it looks whether all of it is there.
+  func type(_ text: String, into id: String, hidden: Bool = false) {
+    let field = find(id)
+    _ = field.waitForExistence(timeout: 20)
+    field.tap()
+    _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+    rest(1)
+    for _ in 1...4 {
+      for letter in text { field.typeText(String(letter)) }
+      rest(0.5)
+      let now = field.value as? String ?? ""
+      if hidden ? now.count == text.count : now == text { return }
+      say("only \(now.count) of \(text.count) letters arrived in \(id), once more")
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: now.count))
+      rest(1)
+    }
   }
 
   /// iOS offers to keep the password.
@@ -262,6 +279,22 @@ class Person: XCTestCase {
     return true
   }
 
+  func all(_ start: String) -> XCUIElementQuery {
+    app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", start))
+  }
+
+  func tapFirst(_ start: String) -> Bool {
+    let first = all(start).firstMatch
+    guard first.waitForExistence(timeout: 15) else {
+      say("no \(start)"); picture("no \(start.dropLast())"); faults.append("no \(start)")
+      return false
+    }
+    reach(first)
+    first.tap()
+    rest(2)
+    return true
+  }
+
   /// Scrolls until it stands clear of the edges.
   func reach(_ element: XCUIElement) {
     _ = element.waitForExistence(timeout: 10)
@@ -269,8 +302,10 @@ class Person: XCTestCase {
       let height = app.frame.height, middle = element.frame.midY
       if middle > 130 && middle < height - 330 && element.isHittable { return }
       let up = middle >= height - 330
-      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: up ? 0.7 : 0.4))
-      let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: up ? 0.5 : 0.6))
+      // Not on the keyboard, while there is one.
+      let low = app.keyboards.count > 0 ? 0.5 : 0.7
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: up ? low : low - 0.3))
+      let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: up ? low - 0.2 : low - 0.1))
       let before = element.frame.midY
       from.press(forDuration: 0.05, thenDragTo: to)
       rest(0.6)

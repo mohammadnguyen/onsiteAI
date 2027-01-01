@@ -1,0 +1,54 @@
+import XCTest
+
+/// A field without a day yet: its calendar opens with today marked. Does a tap
+/// on today choose it?
+@MainActor
+final class TodayTrial: Person {
+  func testToday() {
+    continueAfterFailure = true
+    say("iOS \(UIDevice.current.systemVersion)")
+    signIn()
+    notNow()
+    guard go("home-payments"), tapFirst("payment:"), go("payment-job"), go("plan-add") else { return finish() }
+    let value = find("due-date-value")
+    say("before: \(value.label)")
+    guard go("due-date-pick") else { return finish() }
+    picture("calendar open")
+    dump("calendar")
+
+    let empty = value.label
+    guard let today = cell(for: Date()) else { faults.append("today is not in the calendar"); return finish() }
+    say("taps \(today.label) at \(today.frame)")
+    today.tap()
+    rest(2)
+    picture("after a tap on today")
+    say("after a tap on today: \(value.label)")
+    if value.label == empty { say("FAULT: today cannot be chosen"); faults.append("today cannot be chosen") }
+
+    // Another day, to see that the calendar works at all.
+    if !app.datePickers.firstMatch.exists { _ = go("due-date-pick") }
+    let other = Calendar.current.date(byAdding: .day, value: 1, to: Date())!
+    if let tomorrow = cell(for: other) {
+      tomorrow.tap()
+      rest(2)
+      say("after a tap on tomorrow: \(value.label)")
+      picture("after a tap on tomorrow")
+    }
+    finish()
+  }
+
+  /// The day in the calendar, by the words a screen reader says.
+  private func cell(for day: Date) -> XCUIElement? {
+    let words = DateFormatter()
+    words.locale = Locale(identifier: "en_US")
+    for format in ["EEEE, MMMM d", "EEEE d MMMM", "MMMM d", "d MMMM"] {
+      words.dateFormat = format
+      let found = app.datePickers.descendants(matching: .any)
+        .matching(NSPredicate(format: "label CONTAINS %@", words.string(from: day))).firstMatch
+      if found.exists { return found }
+    }
+    words.dateFormat = "d"
+    let found = app.datePickers.staticTexts[words.string(from: day)].firstMatch
+    return found.exists ? found : nil
+  }
+}

@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: iphone-check-2
+  group: iphone-check-3
   cancel-in-progress: true
 
 defaults:
@@ -94,11 +94,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { trial: JamTrial, app: before, ios: "26.2" }
-          - { trial: JamTrial, app: after, ios: "26.2" }
-          - { trial: WalkTrial, app: after, ios: "26.2" }
           - { trial: ReminderTrial, app: after, ios: "26.2" }
           - { trial: ReminderTrial, app: after, ios: "27.2" }
+          - { trial: ReminderTrial, app: before, ios: "26.2" }
+          - { trial: TodayTrial, app: after, ios: "26.2" }
+          - { trial: JamTrial, app: after, ios: "26.2" }
+          - { trial: JamTrial, app: before, ios: "26.2" }
+          - { trial: WalkTrial, app: after, ios: "26.2" }
+          - { trial: ReminderTrial, app: before, ios: "27.2" }
           - { trial: WalkTrial, app: after, ios: "27.2" }
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios }}.app/Contents/Developer

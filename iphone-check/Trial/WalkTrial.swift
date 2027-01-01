@@ -36,8 +36,7 @@ final class WalkTrial: Person {
 
     // The one without a rate: the amount is typed.
     guard tapFirst("pay:") else { return }
-    find("payment-amount").tap()
-    find("payment-amount").typeText("1500")
+    type("1500", into: "payment-amount")
     picture("typed an amount")
     save("typed amount saved")
     expect(0, of: "pay:", "open at the end")
@@ -73,22 +72,6 @@ final class WalkTrial: Person {
   }
 
   // MARK: Helpers
-
-  private func all(_ start: String) -> XCUIElementQuery {
-    app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", start))
-  }
-
-  private func tapFirst(_ start: String) -> Bool {
-    let first = all(start).firstMatch
-    guard first.waitForExistence(timeout: 15) else {
-      say("no \(start)"); picture("no \(start.dropLast())"); faults.append("no \(start)")
-      return false
-    }
-    reach(first)
-    first.tap()
-    rest(2)
-    return true
-  }
 
   private func expect(_ n: Int, of start: String, _ what: String) {
     let found = Set(all(start).allElementsBoundByIndex.map(\.identifier)).count

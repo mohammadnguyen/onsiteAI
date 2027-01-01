@@ -16,9 +16,7 @@ final class JamTrial: Person {
     app.launch()
     guard go("home-capture-entry") else { return finish() }
     let text = find("capture-textarea")
-    _ = text.waitForExistence(timeout: 20)
-    text.tap()
-    text.typeText("$12 screws")
+    type("$12 screws", into: "capture-textarea")
     rest(2)
     // A tap beside the field puts the keyboard away.
     point(text.frame.midX, text.frame.minY - 14).tap()
