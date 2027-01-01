@@ -36,6 +36,16 @@ final class ReminderTrial: Person {
     finish()
   }
 
+  func testDClosed() {
+    begin("app closed")
+    guard openPayDaySettings() else { return finish() }
+    switchOn()
+    if let at = choose("app closed", minutesAhead: 1.5, how: turnWheels) {
+      waitClosed(for: "今天发工资", at: at, opens: "pay-list")
+    }
+    finish()
+  }
+
   private func begin(_ what: String) {
     continueAfterFailure = true
     say("=== \(trial), \(what), iOS \(UIDevice.current.systemVersion), \(TimeZone.current.identifier); \(Patience.install())")

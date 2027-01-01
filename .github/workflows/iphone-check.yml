@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: iphone-check-7
+  group: iphone-check-8
   cancel-in-progress: true
 
 defaults:
@@ -26,9 +26,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { as: reminder-after, ios: "27.2", trials: "ReminderTrial PickerTrial", commit: 2fc7316646a41119528bd8305d35d46d95e8762c }
-          - { as: stuck-after, ios: "26.2", trials: "StuckTrial WalkTrial", commit: 2fc7316646a41119528bd8305d35d46d95e8762c }
-          - { as: stuck-before, ios: "26.2", trials: "StuckTrial", commit: 21485826037999ebda73870e520e1f57ea871f92 }
+          - { as: open-after, ios: "26.2", trials: "ReminderTrial/testAPageOpen ReminderTrial/testDClosed", commit: 3d759579c9ecd24aadf87358ece3a3428da7e4c7 }
+          - { as: open-before, ios: "26.2", trials: "ReminderTrial/testAPageOpen ReminderTrial/testDClosed", commit: 21485826037999ebda73870e520e1f57ea871f92 }
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios }}.app/Contents/Developer
     steps:

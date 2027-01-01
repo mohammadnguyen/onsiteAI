@@ -211,6 +211,15 @@ class Person: XCTestCase {
     came(title, at: at, opens: page)
   }
 
+  /// The app is swiped away. iOS alone holds the reminder then.
+  func waitClosed(for title: String, at: Date, opens page: String) {
+    XCUIDevice.shared.press(.home)
+    rest(1.5)
+    app.terminate()
+    say("  the app is closed: \(app.state == .notRunning)")
+    came(title, at: at, opens: page)
+  }
+
   func waitInFront(for title: String, at: Date) {
     came(title, at: at, opens: nil)
     rest(8)
@@ -283,18 +292,38 @@ class Person: XCTestCase {
   func type(_ text: String, into id: String, hidden: Bool = false) {
     let field = find(id)
     _ = field.waitForExistence(timeout: 20)
-    tap(field)
-    _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
-    rest(1)
-    for _ in 1...4 {
-      for letter in text { field.typeText(String(letter)) }
+    var there = 0
+    for _ in 1...6 {
+      guard focus(field) else { continue }
+      if there > 0 { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: there)) }
+      for letter in text where hasKeyboard(field) { field.typeText(String(letter)) }
       rest(0.5)
       let now = field.value as? String ?? ""
       if hidden ? now.count == text.count : now == text { return }
-      say("only \(now.count) of \(text.count) letters arrived in \(id), once more")
-      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: now.count))
-      rest(1)
+      there = now.count
+      say("\(there) letters in \(id) instead of \(text.count), once more")
+      picture("typing")
     }
+  }
+
+  /// typeText() ends the trial when the field has lost the keyboard.
+  func hasKeyboard(_ field: XCUIElement) -> Bool {
+    (field.value(forKey: "hasKeyboardFocus") as? Bool) == true
+  }
+
+  func focus(_ field: XCUIElement) -> Bool {
+    for _ in 1...3 {
+      notNow()
+      tap(field)
+      let until = Date().addingTimeInterval(4)
+      while Date() < until {
+        if hasKeyboard(field) { rest(1); return hasKeyboard(field) }
+        rest(0.3)
+      }
+    }
+    say("no keyboard for it")
+    picture("no keyboard")
+    return false
   }
 
   /// iOS offers to keep the password, a moment after the sign-in.
