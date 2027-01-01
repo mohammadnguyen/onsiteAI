@@ -89,7 +89,8 @@ xcrun simctl spawn "$phone" log show --style compact --start "$started" \
 wc -l "$OUT/iphone-log.txt"
 xcrun simctl listapps "$phone" >/dev/null 2>&1 || true
 find "$HOME/Library/Logs/DiagnosticReports" -name 'Forey*' -exec cp {} "$OUT/" \; 2>/dev/null || true
-if [ ! -e "$OUT/01"* ] 2>/dev/null; then
+# Broken off: the pictures Xcode took by itself say why.
+if ! grep -q RESULT "$OUT/report.txt" 2>/dev/null; then
   xcrun xcresulttool export attachments --path "$work/trial.xcresult" --output-path "$OUT/attachments" >/dev/null 2>&1 || true
 fi
 kill "$server" || true

@@ -49,7 +49,7 @@ final class WalkTrial: Person {
     let answers = app.alerts.buttons.allElementsBoundByIndex
     say("the question's buttons: \(answers.map(\.label))")
     guard let sure = answers.last, answers.count > 1 else { faults.append("no question before taking back"); return }
-    sure.tap()
+    tap(sure)
     rest(3)
     picture("taken back")
     _ = go("site-log-back")
@@ -84,7 +84,7 @@ final class WalkTrial: Person {
     reach(button)
     say("button: \(button.label)")
     picture("before " + name)
-    button.tap()
+    tap(button)
     rest(3)
     picture(name)
   }

@@ -19,17 +19,28 @@ final class TodayTrial: Person {
     let empty = value.label
     guard let today = cell(for: Date()) else { faults.append("today is not in the calendar"); return finish() }
     say("taps \(today.label) at \(today.frame)")
-    today.tap()
+    tap(today)
     rest(2)
     picture("after a tap on today")
     say("after a tap on today: \(value.label)")
+    if value.label == empty {
+      say("iOS says nothing of a tap on the marked day")
+      let button = find("due-date-today")
+      if button.exists {
+        tap(button)
+        rest(2)
+        picture("today by its button")
+        say("after the button: \(value.label)")
+        if app.datePickers.firstMatch.exists { faults.append("the calendar stayed open") }
+      }
+    }
     if value.label == empty { say("FAULT: today cannot be chosen"); faults.append("today cannot be chosen") }
 
     // Another day, to see that the calendar works at all.
     if !app.datePickers.firstMatch.exists { _ = go("due-date-pick") }
     let other = Calendar.current.date(byAdding: .day, value: 1, to: Date())!
     if let tomorrow = cell(for: other) {
-      tomorrow.tap()
+      tap(tomorrow)
       rest(2)
       say("after a tap on tomorrow: \(value.label)")
       picture("after a tap on tomorrow")

@@ -38,7 +38,7 @@ final class JamTrial: Person {
       faults.append("the reminder did not come"); picture("did not come"); return finish()
     }
     picture("it came while saving")
-    Patience.without { it.tap() }
+    Patience.without { tap(it) }
     say("tapped \(String(format: "%.1f", -sent.timeIntervalSinceNow)) s after saving began")
     let opened = find("pay-list").waitForExistence(timeout: 6)
     picture("its page")
@@ -50,9 +50,9 @@ final class JamTrial: Person {
     if !stayed { faults.append("the page went away by itself") }
 
     if stayed {
-      find("site-log-back").tap()
+      tap(find("site-log-back"))
     } else if find("capture-back").exists {
-      find("capture-back").tap()
+      tap(find("capture-back"))
     }
     rest(4)
     picture("after going back")

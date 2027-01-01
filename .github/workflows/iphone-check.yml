@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: iphone-check-3
+  group: iphone-check-4
   cancel-in-progress: true
 
 defaults:
@@ -19,19 +19,11 @@ defaults:
 
 jobs:
   app:
-    name: app ${{ matrix.name }}
+    name: app after
     runs-on: macos-26
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # The same code as test build 17.
-          - name: before
-            commit: 21485826037999ebda73870e520e1f57ea871f92
-          - name: after
-            commit: 4c96a72470a8214f450195b9953018d0129f6602
     env:
+      COMMIT: 2fc7316646a41119528bd8305d35d46d95e8762c
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       EXPO_PUBLIC_API_URL: http://localhost:8000
       EXPO_NO_TELEMETRY: "1"
@@ -43,12 +35,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: app.tar
-          key: iphone-check-app-xcode26.2-${{ matrix.commit }}
+          key: iphone-check-app-xcode26.2-${{ env.COMMIT }}
 
       - uses: actions/checkout@v7
         if: steps.kept.outputs.cache-hit != 'true'
         with:
-          ref: ${{ matrix.commit }}
+          ref: ${{ env.COMMIT }}
           path: src
           persist-credentials: false
 
@@ -80,13 +72,48 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: app-${{ matrix.name }}
+          name: app-after
           path: app.tar
           retention-days: 3
           if-no-files-found: error
 
-  trial:
-    name: ${{ matrix.trial }} ${{ matrix.app }} on iOS ${{ matrix.ios }}
+  # The same code as test build 17. Its app was built by an earlier run.
+  before:
+    name: ${{ matrix.trial }} before on iOS ${{ matrix.ios }}
+    runs-on: ${{ matrix.ios == '26.2' && 'macos-26' || 'xcode-27' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { trial: ReminderTrial, ios: "26.2" }
+          - { trial: JamTrial, ios: "26.2" }
+          - { trial: ReminderTrial, ios: "27.2" }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios }}.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v6
+        with:
+          path: app.tar
+          key: iphone-check-app-xcode26.2-21485826037999ebda73870e520e1f57ea871f92
+          fail-on-cache-miss: true
+      - name: Trial
+        run: |
+          mkdir app
+          tar -xf app.tar -C app
+          bash iphone-check/trial.sh "$PWD/app" "${{ matrix.ios }}" "iPhone 17" "${{ matrix.trial }}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: seen-${{ matrix.trial }}-before-${{ matrix.ios }}
+          path: /tmp/iphone-check-out
+          retention-days: 7
+
+  after:
+    name: ${{ matrix.trial }} after on iOS ${{ matrix.ios }}
     needs: app
     runs-on: ${{ matrix.ios == '26.2' && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 45
@@ -94,15 +121,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { trial: ReminderTrial, app: after, ios: "26.2" }
-          - { trial: ReminderTrial, app: after, ios: "27.2" }
-          - { trial: ReminderTrial, app: before, ios: "26.2" }
-          - { trial: TodayTrial, app: after, ios: "26.2" }
-          - { trial: JamTrial, app: after, ios: "26.2" }
-          - { trial: JamTrial, app: before, ios: "26.2" }
-          - { trial: WalkTrial, app: after, ios: "26.2" }
-          - { trial: ReminderTrial, app: before, ios: "27.2" }
-          - { trial: WalkTrial, app: after, ios: "27.2" }
+          - { trial: ReminderTrial, ios: "26.2" }
+          - { trial: ReminderTrial, ios: "27.2" }
+          - { trial: TodayTrial, ios: "26.2" }
+          - { trial: JamTrial, ios: "26.2" }
+          - { trial: WalkTrial, ios: "26.2" }
+          - { trial: WalkTrial, ios: "27.2" }
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios }}.app/Contents/Developer
     steps:
@@ -111,7 +135,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: app-${{ matrix.app }}
+          name: app-after
           path: app
       - name: Trial
         run: |
@@ -120,6 +144,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: seen-${{ matrix.trial }}-${{ matrix.app }}-${{ matrix.ios }}
+          name: seen-${{ matrix.trial }}-after-${{ matrix.ios }}
           path: /tmp/iphone-check-out
           retention-days: 7

@@ -49,7 +49,7 @@ class Person: XCTestCase {
     let of12 = hour % 12 == 0 ? 12 : hour % 12
     for digit in String(format: "%02d%02d", of12, minute) {
       let key = app.keys[String(digit)]
-      if key.exists { key.tap() } else { say("  no key \(digit)") }
+      if key.exists { tap(key) } else { say("  no key \(digit)") }
     }
     rest(1)
     picture("typed")
@@ -93,19 +93,22 @@ class Person: XCTestCase {
     let wheels = app.pickerWheels
     say("  wheels: \(wheels.allElementsBoundByIndex.map { "\($0.value ?? "-")" })")
     let twelve = wheels.count > 2
-    turn(wheels.element(boundBy: 0), to: twelve ? (hour % 12 == 0 ? 12 : hour % 12) : hour, of: twelve ? 12 : 24, as: "%d")
-    turn(wheels.element(boundBy: 1), to: minute, of: 60, as: "%02d")
+    turn(wheels.element(boundBy: 0), to: twelve ? (hour % 12 == 0 ? 12 : hour % 12) : hour, of: twelve ? 12 : 24)
+    turn(wheels.element(boundBy: 1), to: minute, of: 60)
     if twelve {
       let half = wheels.element(boundBy: 2), now = (half.value as? String ?? "").lowercased()
-      if now.hasPrefix(hour < 12 ? "p" : "a") { half.swipe(up: hour >= 12) }
+      if now.hasPrefix(hour < 12 ? "p" : "a") {
+        half.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+          .withOffset(CGVector(dx: 0, dy: hour < 12 ? -32 : 32)).tap()
+        rest(1)
+      }
     }
     say("  turned to: \(wheels.allElementsBoundByIndex.map { "\($0.value ?? "-")" })")
   }
 
   /// A tap on the row below the chosen one moves the wheel by one; far away ones are flicked to.
-  func turn(_ wheel: XCUIElement, to want: Int, of size: Int, as format: String) {
+  func turn(_ wheel: XCUIElement, to want: Int, of size: Int) {
     guard number(wheel) != want else { return }
-    wheel.adjust(toPickerWheelValue: String(format: format, want))
     var tries = 0
     while let now = number(wheel), now != want, tries < 70 {
       let down = (want - now + size) % size <= size / 2
@@ -183,7 +186,7 @@ class Person: XCTestCase {
     say("  CAME \(String(format: "%.1f", -at.timeIntervalSinceNow)) s after the chosen minute began: \(it.label)")
     picture("it came")
     guard let page else { return }
-    it.tap()
+    tap(it)
     let opened = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier == %@ OR label == %@", page, page))
       .firstMatch.waitForExistence(timeout: 20)
@@ -200,11 +203,12 @@ class Person: XCTestCase {
     guard find("login-email").waitForExistence(timeout: 90) else {
       picture("no sign-in"); dump("no-sign-in"); faults.append("no sign-in page"); return
     }
-    find("login-lang-zh").tap()
+    tap(find("login-lang-zh"))
     type("boss@example.com", into: "login-email")
     type(ProcessInfo.processInfo.environment["DEMO_WORD"] ?? "", into: "login-password", hidden: true)
-    find("login-submit").tap()
-    if !find("home-pay-day").waitForExistence(timeout: 20) { notNow() }
+    tap(find("login-submit"))
+    _ = find("home-pay-day").waitForExistence(timeout: 20)
+    notNow(within: 15)
     picture("signed in")
   }
 
@@ -213,7 +217,7 @@ class Person: XCTestCase {
   func type(_ text: String, into id: String, hidden: Bool = false) {
     let field = find(id)
     _ = field.waitForExistence(timeout: 20)
-    field.tap()
+    tap(field)
     _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
     rest(1)
     for _ in 1...4 {
@@ -227,12 +231,33 @@ class Person: XCTestCase {
     }
   }
 
-  /// iOS offers to keep the password.
-  func notNow() {
-    for place in [app, phone] {
-      let no = place.buttons["Not Now"]
-      if no.exists { no.tap(); say("no password kept"); return }
+  /// iOS offers to keep the password, a moment after the sign-in.
+  func notNow(within seconds: TimeInterval = 0) {
+    let until = Date().addingTimeInterval(seconds)
+    repeat {
+      for place in [app, phone] {
+        let no = place.buttons["Not Now"]
+        if no.exists {
+          tap(no)
+          rest(1)
+          say("no password kept")
+          return
+        }
+      }
+      if seconds > 0 { rest(0.5) }
+    } while Date() < until
+  }
+
+  /// A tap in the middle of it. tap() itself ends the trial when something else
+  /// seems to lie on top.
+  func tap(_ element: XCUIElement) {
+    guard element.exists else {
+      say("nothing there to tap: \(element)")
+      picture("nothing to tap")
+      faults.append("nothing there to tap: \(element)")
+      return
     }
+    element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
   }
 
   func openPayDaySettings() -> Bool {
@@ -252,11 +277,11 @@ class Person: XCTestCase {
   }
 
   func switchOn() {
-    find("remind-switch").tap()
+    tap(find("remind-switch"))
     let allow = phone.alerts.buttons["Allow"]
     if allow.waitForExistence(timeout: 8) {
       picture("may it")
-      allow.tap()
+      tap(allow)
       say("allowed")
     } else {
       say("was not asked")
@@ -274,7 +299,8 @@ class Person: XCTestCase {
       return false
     }
     reach(there)
-    there.tap()
+    if !there.isHittable { notNow() }
+    tap(there)
     rest(2)
     return true
   }
@@ -290,7 +316,7 @@ class Person: XCTestCase {
       return false
     }
     reach(first)
-    first.tap()
+    tap(first)
     rest(2)
     return true
   }
@@ -368,11 +394,5 @@ class Person: XCTestCase {
     kept.name = title
     kept.lifetime = .keepAlways
     add(kept)
-  }
-}
-
-extension XCUIElement {
-  fileprivate func swipe(up: Bool) {
-    if up { swipeUp(velocity: .slow) } else { swipeDown(velocity: .slow) }
   }
 }
