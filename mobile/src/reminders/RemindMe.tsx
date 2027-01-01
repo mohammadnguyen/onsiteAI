@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -66,10 +66,24 @@ export function RemindMe({ kind }: { kind: ReminderKind }) {
   );
 }
 
+const LOOK_EVERY_MS = 5_000;
+
+/** The time of day, kept right while the page stays open: once a reminder has
+ * come, it is not the next one any more. */
+function useTimeOfDay(): string {
+  const [, redraw] = useState('');
+  useEffect(() => {
+    const timer = setInterval(() => redraw(timeOf(new Date())), LOOK_EVERY_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return timeOf(new Date());
+}
+
 function Standing({ kind }: { kind: ReminderKind }) {
   const { t, i18n } = useTranslation();
   const { permission, planned, failed, ask } = useReminders();
   const today = useToday();
+  const now = useTimeOfDay();
 
   if (permission === 'not_asked') {
     return (
@@ -104,12 +118,15 @@ function Standing({ kind }: { kind: ReminderKind }) {
   }
   if (planned === null) return null;
   const ofThisKind = planned.filter((p) => p.kind === kind);
-  const [next] = ahead(ofThisKind, today, timeOf(new Date()));
+  const [next] = ahead(ofThisKind, today, now);
   return (
     <Note testID="remind-standing">
       {next
         ? t('reminders.next', {
-            day: formatNamedDay(next.day, today, i18n.language),
+            day:
+              next.day === today
+                ? t('reminders.today')
+                : formatNamedDay(next.day, today, i18n.language),
             time: next.time,
           })
         : t('reminders.none')}

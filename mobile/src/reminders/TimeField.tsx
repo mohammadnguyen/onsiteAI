@@ -37,7 +37,10 @@ export function TimeField({
       display="compact"
       themeVariant="light"
       accessibilityLabel={label}
-      onChange={(_event: unknown, picked?: Date) => {
+      onChange={(event: { type?: string } | undefined, picked?: Date) => {
+        // Closing its small window is no choice. It reports the time of the last
+        // drawing, and that is the old one when both come in the same moment.
+        if (event?.type === 'dismissed') return;
         if (picked) onChange(timeOf(picked));
       }}
       testID={pickerTestID}

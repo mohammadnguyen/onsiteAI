@@ -123,21 +123,31 @@ async function setTime(tree: ReactTestRenderer, hour: number, minute: number): P
 }
 const standing = (tree: ReactTestRenderer) => linesIn(tree, 'remind-standing').join('');
 
-beforeAll(async () => {
+const REAL = [
+  'setImmediate',
+  'clearImmediate',
+  'setTimeout',
+  'clearTimeout',
+  'nextTick',
+  'queueMicrotask',
+  'performance',
+] as const;
+/** Ten in the morning, and it stays ten: the intervals of the pages are real. */
+const standStill = () =>
   jest.useFakeTimers({
     now: new Date(2027, 2, 10, 10, 0),
-    doNotFake: [
-      'setImmediate',
-      'clearImmediate',
-      'setTimeout',
-      'clearTimeout',
-      'setInterval',
-      'clearInterval',
-      'nextTick',
-      'queueMicrotask',
-      'performance',
-    ],
+    doNotFake: [...REAL, 'setInterval', 'clearInterval'],
   });
+/** From ten in the morning the clock goes on when the test says so. */
+const letItGo = () =>
+  jest.useFakeTimers({ now: new Date(2027, 2, 10, 10, 0), doNotFake: [...REAL] });
+async function minutesLater(minutes: number): Promise<void> {
+  await act(async () => void jest.advanceTimersByTime(minutes * 60_000));
+  await settle();
+}
+
+beforeAll(async () => {
+  standStill();
   await initI18n();
 });
 afterAll(() => jest.useRealTimers());
@@ -202,6 +212,10 @@ describe('switching it on', () => {
     await settle();
     expect(iphone.says()[0]).toBe('2027-03-12 15:00 今天发工资: 打开 Forey 看名单');
     expect(standing(tree)).toBe('下一次：周五 12/3 15:00。');
+    server.on(NOW, () => weekly('2027-03-10'));
+    await readAgain();
+    await settle();
+    expect(standing(tree)).toBe('下一次：今天 15:00。');
   });
 
   it('is there again after the app was closed', async () => {
@@ -240,8 +254,42 @@ describe('the time', () => {
     const tree = await start(PAY);
     await turn(tree, true);
     expect(iphone.moments()).toEqual(['2027-03-10 15:00', '2027-03-17 15:00']);
+    expect(standing(tree)).toBe('Next one: today, 15:00.');
     await setTime(tree, 9, 0);
     expect(iphone.moments()).toEqual(['2027-03-17 09:00']);
+    expect(standing(tree)).toBe('Next one: Wed 17/3, 09:00.');
+  });
+
+  it('stays the chosen one when the small window of the time closes', async () => {
+    const tree = await start(PAY);
+    await turn(tree, true);
+    // Both come before anything is drawn again, and closing it reports the time
+    // that was drawn last.
+    const { onChange, value } = shown(tree, 'remind-time')[0].props;
+    await act(async () => {
+      onChange({ type: 'set' }, new Date(2000, 0, 1, 10, 20));
+      onChange({ type: 'dismissed' }, value);
+    });
+    await settle();
+    expect(iphone.moments()).toEqual(['2027-03-12 10:20', '2027-03-19 10:20']);
+    expect(standing(tree)).toBe('Next one: Fri 12/3, 10:20.');
+  });
+});
+
+describe('the line below the switch, on a page that stays open', () => {
+  beforeEach(letItGo);
+  afterEach(standStill);
+
+  it('names the one after it as soon as a reminder has come', async () => {
+    server.on(NOW, () => weekly('2027-03-10', '2027-03-17'));
+    const tree = await start(PAY);
+    await turn(tree, true);
+    await setTime(tree, 10, 5);
+    expect(standing(tree)).toBe('Next one: today, 10:05.');
+    await minutesLater(4);
+    expect(standing(tree)).toBe('Next one: today, 10:05.');
+    await minutesLater(1);
+    expect(standing(tree)).toBe('Next one: Wed 17/3, 10:05.');
   });
 });
 
@@ -407,10 +455,21 @@ describe('for client payments', () => {
     expect(iphone.moments()).toEqual(['2027-03-20 09:00']);
   });
 
-  it('says that there is no day to remind of, while there is none', async () => {
+  it('says that none is planned, while there is none', async () => {
     const tree = await start(CLIENTS);
     await turn(tree, true);
-    expect(standing(tree)).toBe('There is no day to remind you of right now.');
+    expect(standing(tree)).toBe('No reminder is planned right now.');
+  });
+
+  it('expected today, after the time: says so too, and a later time plans it', async () => {
+    server.on(OPEN, () => open(payment('p3', { expected_on: day(0) })));
+    const tree = await start(CLIENTS);
+    await turn(tree, true);
+    expect(iphone.moments()).toEqual([]);
+    expect(standing(tree)).toBe('No reminder is planned right now.');
+    await setTime(tree, 10, 1);
+    expect(iphone.moments()).toEqual(['2027-03-10 10:01']);
+    expect(standing(tree)).toBe('Next one: today, 10:01.');
   });
 
   it('does not touch the one for pay day', async () => {

@@ -1501,7 +1501,8 @@
       "clientPayments": "The phone reminds you on the day a payment is expected, and on the first day one is overdue. The reminder shows no names and no amounts."
     },
     "next": "Next one: {{day}}, {{time}}.",
-    "none": "There is no day to remind you of right now.",
+    "today": "today",
+    "none": "No reminder is planned right now.",
     "not_asked": "This phone has not allowed Forey to remind you yet.",
     "allow": "Allow",
     "denied": "This phone does not let Forey remind you. In its settings, tap Notifications, switch on Allow Notifications, and pick at least one place to show them.",
