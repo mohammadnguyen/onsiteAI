@@ -89,6 +89,10 @@ xcrun simctl spawn "$phone" log show --style compact --start "$started" \
   --predicate 'eventMessage CONTAINS "com.forey.app" AND (subsystem BEGINSWITH "com.apple.UserNotifications" OR process == "usernotificationsd" OR category CONTAINS[c] "notif")' \
   >"$OUT/iphone-log.txt" 2>/dev/null || true
 wc -l "$OUT/iphone-log.txt"
+# What went wrong on the way to the server, in iOS's words.
+xcrun simctl spawn "$phone" log show --style compact --start "$started" \
+  --predicate 'process == "Forey" AND (messageType == error OR messageType == fault)' 2>/dev/null \
+  | tail -400 >"$OUT/app-errors.txt" || true
 xcrun simctl listapps "$phone" >/dev/null 2>&1 || true
 find "$HOME/Library/Logs/DiagnosticReports" -name 'Forey*' -exec cp {} "$OUT/" \; 2>/dev/null || true
 # Broken off: the pictures Xcode took by itself say why.

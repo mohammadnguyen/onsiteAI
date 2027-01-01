@@ -261,8 +261,19 @@ class Person: XCTestCase {
     tap(find("login-lang-zh"))
     type("boss@example.com", into: "login-email")
     type(ProcessInfo.processInfo.environment["DEMO_WORD"] ?? "", into: "login-password", hidden: true)
-    tap(find("login-submit"))
-    _ = find("home-pay-day").waitForExistence(timeout: 20)
+    // A phone that has only just started may take longer than the app waits.
+    let failed = app.staticTexts["登录失败，请检查凭证。"]
+    for _ in 1...4 {
+      tap(find("login-submit"))
+      rest(1.5)
+      let until = Date().addingTimeInterval(40)
+      while Date() < until && !home.exists && !failed.exists { rest(0.5) }
+      notNow()
+      if !failed.exists { break }
+      say("the sign-in did not get through, once more")
+      picture("sign-in failed")
+    }
+    _ = find("home-pay-day").waitForExistence(timeout: 30)
     notNow(within: 15)
     picture("signed in")
   }

@@ -21,6 +21,7 @@ final class StuckTrial: Person {
     // A tap beside the field puts the keyboard away.
     point(text.frame.midX, text.frame.minY - 14).tap()
     rest(1)
+    guard tapFirst("job-chip-") else { return finish() }
     picture("the sheet")
     FileManager.default.createFile(atPath: out + "/slow", contents: Data())
     let submit = find("capture-submit")

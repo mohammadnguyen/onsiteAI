@@ -52,7 +52,6 @@ final class WalkTrial: Person {
     tap(sure)
     rest(3)
     picture("taken back")
-    _ = go("site-log-back")
     expect(1, of: "pay:", "open after taking one back")
     if go("pay-day-past") { picture("past pay days") }
   }
